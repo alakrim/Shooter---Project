@@ -1,3 +1,4 @@
+import { trialSeed } from './seeds.js'
 import { advance, create, step } from '../src/battle.js'
 import { formations } from '../src/formations.js'
 import { route, objectives } from '../src/navigation.js'
@@ -11,7 +12,7 @@ for (const plan of formations) {
   const owned = [0, 0, 0],
     shots = [0, 0, 0]
   for (let i = 0; i < trials; i++) {
-    const s = create(plan.orders(), Math.imul(i + 1, 2654435761) >>> 0)
+    const s = create(plan.orders(), trialSeed(i))
     let opened = false
     while (s.winner === -1) {
       advance(s)

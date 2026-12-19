@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { random, cover, objectives, clamp } from './battle.js'
-import { height, craters } from './ground.js'
+import { height, craters, gridZ, reserveLine, linkX, links } from './ground.js'
 import { field } from './navigation.js'
 import { Model, shard } from './models.js'
 
@@ -26,13 +26,13 @@ const track = (x, slope, z) => x + slope * (z - 21) + Math.sin(z * 0.62) * 0.33
 // values are water depth in cm. Footsteps reuse this map without ray casts.
 function surfaces() {
   const width = 1216,
-    rows = 832
+    rows = 1152
   const cells = new Int8Array(width * rows)
   function add(a, b, c, plank = false) {
     const minX = Math.max(-608, Math.floor(Math.min(a[0], b[0], c[0]) * 8))
     const maxX = Math.min(607, Math.floor(Math.max(a[0], b[0], c[0]) * 8))
-    const minZ = Math.max(-416, Math.floor(Math.min(a[2], b[2], c[2]) * 8))
-    const maxZ = Math.min(415, Math.floor(Math.max(a[2], b[2], c[2]) * 8))
+    const minZ = Math.max(-576, Math.floor(Math.min(a[2], b[2], c[2]) * 8))
+    const maxZ = Math.min(575, Math.floor(Math.max(a[2], b[2], c[2]) * 8))
     const dx = b[0] - a[0],
       dz = b[2] - a[2],
       ex = c[0] - a[0],
@@ -47,11 +47,11 @@ function surfaces() {
         if (u < 0 || v < 0 || u + v > 1) continue
         const y = a[1] + u * (b[1] - a[1]) + v * (c[1] - a[1])
         const cm = Math.min(127, Math.round((y - height(x, z)) * 100))
-        const index = i + 608 + (j + 416) * width
+        const index = i + 608 + (j + 576) * width
         if (cm > Math.abs(cells[index])) cells[index] = plank ? -cm : cm
       }
   }
-  return { add, at: (x, z) => cells[Math.floor(x * 8) + 608 + (Math.floor(z * 8) + 416) * width] || 0 }
+  return { add, at: (x, z) => cells[Math.floor(x * 8) + 608 + (Math.floor(z * 8) + 576) * width] || 0 }
 }
 
 function soil(tiles, tile, r, surface) {
@@ -66,13 +66,14 @@ function soil(tiles, tile, r, surface) {
     let shade = clamp(1.02 - hollow * 0.48, 0.29, 1)
     const side = z < 0 ? -1 : 1,
       depth = Math.abs(z)
-    if (depth > 7 && depth < 32) {
+    if (depth > 7 && depth < 48) {
       for (const [a, b] of paths) {
         const d = Math.abs(track(a, b, depth) - x * side)
         if (d < 1.6) shade *= 0.48 + 0.31 * d
       }
     }
     if (Math.abs(depth - trench(x)) < 1.62) shade *= 0.61
+    if (Math.abs(depth - reserveLine(side * x)) < 1.6) shade *= 0.58
     for (const c of cover) {
       const d = Math.max(Math.abs(x - c.x) - c.w * 0.5, Math.abs(z - c.z) - c.d * 0.5)
       if (d < 1.2) shade *= 0.44 + 0.44 * Math.max(d, 0)
@@ -80,13 +81,14 @@ function soil(tiles, tile, r, surface) {
     return { p: [x, y, z], shade }
   }
   const vertices = []
-  for (let j = -56; j <= 56; j++) for (let i = -76; i <= 76; i++) vertices.push(vertex(i * 1.1, j * 1.1))
+  for (let j = -gridZ; j <= gridZ; j++)
+    for (let i = -76; i <= 76; i++) vertices.push(vertex(i * 1.1, j * 1.1))
   for (let i = -76; i < 76; i++)
-    for (let j = -56; j < 56; j++) {
+    for (let j = -gridZ; j < gridZ; j++) {
       const x = i * 1.1,
         z = j * 1.1,
         m = tile(x, z)
-      const k = (j + 56) * 153 + i + 76
+      const k = (j + gridZ) * 153 + i + 76
       const a = vertices[k],
         b = vertices[k + 1],
         c = vertices[k + 153],
@@ -178,6 +180,40 @@ function timber(tile, r, pick, surface) {
     }
   }
   for (const s of [-1, 1]) {
+    // Tie the stepped reserve trench to its approaches with timberwork.
+    // Use long sleepers here so this extra line stays cheap at a distance.
+    for (let i = -82; i <= 82; i++) {
+      const u = i * 0.8,
+        x = s * u,
+        d = reserveLine(u),
+        z = s * d
+      if (links.some((base) => Math.abs(u - linkX(base, d)) < 1.6)) continue
+      const angle = Math.atan(0.3135 * Math.cos(u * 0.19) + 0.3024 * Math.cos(u * 0.54))
+      if (i % 13 !== 0) plank(x, z, 0.735, 1.64, -angle)
+      if (i % 2 !== 0) continue
+      for (const edge of [-1, 1]) {
+        const v = z + edge * 1.52,
+          level = height(x, v)
+        const m = tile(x, v)
+        for (let l = 0; l < 3; l++)
+          m.box(x, level - 0.43 + l * 0.29, v, 1.76, 0.28, 0.14, pick(wood), 0, -angle, 0.018 * r())
+        m.box(x - 0.28, level - 0.07, v - edge * 0.14, 0.16, 1.31, 0.19, pick(wood), edge * 0.09, -angle, 0)
+      }
+    }
+    for (const base of links) {
+      for (let j = 0; j < 41; j++) {
+        const d = 19.8 + j * 0.72,
+          x = linkX(base, d)
+        if (j % 11 !== 0)
+          plank(s * x, s * d, 1.29, 0.635, Math.atan(0.12 + 0.686 * Math.cos(d * 0.47 + base)))
+        if (j % 3 === 0 && Math.abs(d - reserveLine(x)) > 2.5) {
+          const edge = j % 2 ? 1 : -1,
+            z = s * d,
+            u = s * x + edge * 1.42
+          tile(u, z).box(u, height(u, z) - 0.23, z, 0.19, 1.21, 0.2, pick(wood), 0.05, 0, edge * 0.07)
+        }
+      }
+    }
     for (let i = -169; i < 170; i++) {
       const x = i * 0.397,
         z = s * trench(x)
@@ -209,7 +245,13 @@ function timber(tile, r, pick, surface) {
       for (let i = 0; i < 80; i++) {
         const d = 37.5 - i * 0.394,
           x = track(x0, slope, d)
-        if (Math.abs(d - trench(x * s)) < 1.07 || r() < 0.077 || (d < 9 && r() < 0.62)) continue
+        if (
+          Math.abs(d - reserveLine(x)) < 1.45 ||
+          Math.abs(d - trench(x * s)) < 1.07 ||
+          r() < 0.077 ||
+          (d < 9 && r() < 0.62)
+        )
+          continue
         const a = Math.atan(slope + 0.202 * Math.cos(d * 0.62))
         plank(s * x, s * d, 1.63 + r() * 0.25, 0.342, a + 0.087 * (r() - 0.5))
       }
@@ -289,13 +331,16 @@ function obstacles(tile, r, pick) {
 function woods(tile, r, pick) {
   for (let i = 0; i < 245; i++) {
     const x = r() * 140 - 70,
-      site = r() * 100 - 50
-    const edge = Math.abs(x) > 52 || Math.abs(site) > 32
+      site = r() * 138 - 69
+    const edge = Math.abs(x) > 57 || Math.abs(site) > 45
     if (!edge && (i % 4 || Math.abs(site) > 14)) continue
     // Keep decorative trunks and boulders out of the deployment strip
     // and the extra space occupied by the shoulder camera behind it.
     const rear = field.rear + 5
-    const z = site >= field.front - 1 && site < rear ? rear + (site - field.front + 1) * 0.26 : site
+    const z =
+      Math.abs(site) >= field.front - 1 && Math.abs(site) < rear
+        ? Math.sign(site) * (rear + (Math.abs(site) - field.front + 1) * 0.26)
+        : site
     const y = height(x, z),
       m = tile(x, z)
     const h = (edge ? 3.9 : 1.55) + r() * 4.25
@@ -335,7 +380,7 @@ function woods(tile, r, pick) {
     let prev
     for (let i = -4; i <= 4; i++) {
       const x = i * 14 + 3,
-        z = s * 34,
+        z = s * 51,
         y = height(x, z)
       const top = y + 5.5 + r()
       const m = tile(x, z)
@@ -371,9 +416,9 @@ function scatter(tile, r, pick) {
     }
   }
   // The tail of each tile's buffer holds only small nearby dressing.
-  for (let i = 0; i < 2880; i++) {
-    const x = r() * 116 - 58,
-      z = r() * 78 - 39,
+  for (let i = 0; i < 3800; i++) {
+    const x = r() * 138 - 69,
+      z = r() * 116 - 58,
       y = height(x, z),
       m = tile(x, z)
     const size = 0.045 + r() ** 4 * 0.251

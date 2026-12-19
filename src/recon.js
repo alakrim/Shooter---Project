@@ -9,7 +9,7 @@ const { width: w, depth: h } = field
 export function firingLanes(order, role, columns = 192) {
   const origin = { x: order.x, z: order.z }
   move(origin, 0, 0)
-  const rows = Math.round((columns * 2) / 3),
+  const rows = Math.round((columns * h) / w),
     range = roles[role].range
   const cells = new Uint8Array(columns * rows)
   const target = { x: 0, z: 0 }
@@ -64,8 +64,9 @@ export function surveys(map, canvas) {
   const ctx = canvas.getContext('2d')
   function render(order, role, coarse) {
     base ??= relief()
-    const factor = canvas.width / w
-    ctx.setTransform(factor, 0, 0, factor, (w / 2) * factor, (h / 2) * factor)
+    const factor = canvas.width / w,
+      vertical = canvas.height / h
+    ctx.setTransform(factor, 0, 0, vertical, (w / 2) * factor, (h / 2) * vertical)
     ctx.drawImage(base, -w / 2, -h / 2, w, h)
     if (order) {
       const { origin, range, mist, columns, rows, cells } = firingLanes(order, role, coarse ? 84 : 192)

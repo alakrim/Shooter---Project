@@ -1,3 +1,4 @@
+import { field } from '../src/navigation.js'
 import { firingLanes } from '../src/recon.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -101,9 +102,10 @@ test('survey colors match the center soldier’s range and cover checks after de
       clear = 0
     for (let i = 0; i < cells.length; i += 7) {
       const x = (((i % columns) + 0.5) * 168) / columns - 84
-      const z = ((Math.floor(i / columns) + 0.5) * 112) / rows - 56
+      const z = ((Math.floor(i / columns) + 0.5) * field.depth) / rows - field.depth / 2
       const target = { x, z, crouch: false }
-      const inReach = Math.abs(x) <= 72 && Math.abs(z) <= 48 && Math.hypot(x - center.x, z - center.z) < range
+      const inReach =
+        Math.abs(x) <= 72 && Math.abs(z) <= field.z && Math.hypot(x - center.x, z - center.z) < range
       const expected = inReach && visible(center, target, deployment)
       assert.equal(cells[i], Number(expected))
       if (inReach) expected ? clear++ : blocked++

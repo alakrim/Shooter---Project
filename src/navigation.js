@@ -2,7 +2,7 @@ import { height } from './ground.js'
 export const clamp = (n, a, b) => Math.max(a, Math.min(n, b))
 export const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
 // The planning canvas includes an unplayable margin for labels and controls.
-export const field = { width: 168, depth: 112, x: 72, z: 48, deployX: 67, front: 19, rear: 38 }
+export const field = { width: 168, depth: 154, x: 72, z: 66, deployX: 67, front: 27, rear: 52 }
 export const objectives = [
   { name: 'A', site: 'Quarry', x: -48, z: 7 },
   { name: 'B', site: 'Relay', x: 0, z: 0 },
@@ -10,18 +10,18 @@ export const objectives = [
 ]
 export const plan = () =>
   [
-    [-49, 31],
-    [-11, 28],
-    [6, 37],
-    [52, 34],
-    [36, 29],
+    [-49, 41],
+    [-11, 39],
+    [6, 48],
+    [52, 44],
+    [36, 37],
   ].map(([x, z]) => ({ x, z }))
 export const opposing = () => [
-  { x: 53, z: -22 },
-  { x: 1, z: -27 },
-  { x: 40, z: -24 },
-  { x: -58, z: -25 },
-  { x: -42, z: -31 },
+  { x: 53, z: -35 },
+  { x: 1, z: -39 },
+  { x: 40, z: -41 },
+  { x: -58, z: -36 },
+  { x: -42, z: -44 },
 ]
 export const route = (p) =>
   objectives.find((f) => f.name === p.flag) ??
@@ -64,6 +64,31 @@ for (const side of [-1, 1]) {
   ])
     cover.push({ x: x * side, z: z * side, w, d, h, kind })
 }
+// Broken dugouts and the rear parapets. Keep the four traverses open
+// and append to the existing cover IDs so breach packets remain stable.
+for (const sign of [-1, 1]) {
+  for (const [x, z, w, d, h, kind] of [
+    [-63, 27.8, 5, 1.2, 1.12, 'bags'],
+    [-49, 28, 5, 1.2, 1.13, 'bags'],
+    [-38, 26, 2, 4, 1.92, 'timber'],
+    [-21, 29, 6, 1.3, 1.06, 'bags'],
+    [-15, 24, 1.4, 6, 2.18, 'stone'],
+    [-2, 28, 7, 1.1, 1.06, 'bags'],
+    [15, 29, 5, 1.3, 1.1, 'bags'],
+    [28, 25, 1.3, 6, 2.3, 'timber'],
+    [45, 28, 4, 1.1, 1.1, 'bags'],
+    [59, 27, 6, 1.3, 1.4, 'timber'],
+    [-52, 37, 5, 1.1, 1.18, 'timber'],
+    [-25, 40, 2, 5, 2.4, 'stone'],
+    [-21, 38, 5, 1.35, 1.52, 'stone'],
+    [1, 39, 6, 1.2, 1.2, 'bags'],
+    [28, 41, 4, 1.4, 2.25, 'timber'],
+    [54, 36, 6, 1.2, 1.05, 'bags'],
+    [65, 4, 2, 6, 1.74, 'stone'],
+    [-30, 1, 1.3, 4, 2, 'stone'],
+  ])
+    cover.push({ x: x * sign, z: z * sign, w, d, h, kind })
+}
 cover.forEach((c, id) => {
   c.id = id
   c.top = height(c.x, c.z) + c.h
@@ -90,6 +115,7 @@ export function move(p, dx, dz, obstacles = cover) {
   p.x = clamp(p.x + dx, -field.x, field.x)
   p.z = clamp(p.z + dz, -field.z, field.z)
   for (const c of obstacles) {
+    if (Math.abs(p.x - c.x) > c.w * 0.5 + 0.32 || Math.abs(p.z - c.z) > c.d * 0.5 + 0.32) continue
     const x = p.x - c.x,
       z = p.z - c.z,
       ox = c.w * 0.5 + 0.32 - Math.abs(x),

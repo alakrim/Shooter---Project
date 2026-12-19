@@ -60,7 +60,7 @@ export function lighting(scene, renderer) {
   renderer.shadowMap.needsUpdate = true
   sun.castShadow = true
   sun.shadow.mapSize.set(2048, 2048)
-  Object.assign(sun.shadow.camera, { left: -70, right: 70, bottom: -62, top: 62, near: 1, far: 210 })
+  Object.assign(sun.shadow.camera, { left: -90, right: 90, bottom: -69, top: 69, near: 1, far: 210 })
   sun.shadow.normalBias = 0.044
   sun.shadow.bias = -0.00015
   const fill = new T.HemisphereLight(0xc0ddff, 0x837678, 1.29)

@@ -281,6 +281,7 @@ function mapPoint(e, low) {
 function relocate(e) {
   const p = mapPoint(e, field.front)
   move(p, 0, 0)
+  p.z = clamp(p.z, field.front, field.rear)
   // Snap occupied drops to the nearest free space, including on narrow screens.
   const free = (v) => orders.every((q, i) => selected === i || distance(q, v) >= 11)
   let target = p
@@ -314,7 +315,7 @@ map.onpointerdown = (e) => {
 }
 $('#plans').onclick = () => {
   modal.innerHTML =
-    '<label>BLACK RIDGE / 144 × 96 M</label><h2>BATTLE PLANS</h2><p>Choose a starting plan to replace your orders.</p>'
+    '<label>BLACK RIDGE / 144 × 132 M</label><h2>BATTLE PLANS</h2><p>Choose a starting plan to replace your orders.</p>'
   for (const f of formations) {
     const b = document.createElement('button')
     b.className = 'formation'

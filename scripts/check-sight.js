@@ -1,9 +1,10 @@
+import { trialSeed } from './seeds.js'
 import assert from 'node:assert/strict'
 import { advance, create, identified, plan } from '../src/battle.js'
 
 let shots = 0
 for (let i = 0; i < 24; i++) {
-  const seed = Math.imul(i + 1, 2654435761) >>> 0
+  const seed = trialSeed(i)
   const s = create(plan(), seed)
   for (const u of s.units) {
     // At the end of a tick the intended target may already have moved,

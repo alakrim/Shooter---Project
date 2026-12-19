@@ -1,3 +1,4 @@
+import { command, opening, shelter } from './command.js'
 import { strideLength } from './stride.js'
 import { height, random, terrainHit } from './ground.js'
 import { recognition } from './conditions.js'
@@ -143,44 +144,25 @@ export function create(orders = plan(), seed = Math.floor(Math.random() * 2 ** 3
   if (!sizes.includes(size)) throw new RangeError('Use 5 to 50 troops in steps of five')
   const rng = random(seed)
   const units = []
-  // Red plans independently of blue orders. Its five starting positions
-  // are always visible in recon, but roles and the reserve's orders vary.
-  const posts = opposing()
-  const assignments = [
-    [3, 0, 4, 2, 1], // both flanks, central reserve
-    [1, 3, 4, 2, 0], // fast quarry attack
-    [3, 1, 2, 4, 0], // rush the relay
-    [0, 4, 2, 3, 1], // two approaches to the quarry
-    [1, 0, 2, 3, 4], // mill assault
-  ]
-  const doctrine = Math.floor(rng() * assignments.length)
-  const enemy = assignments[doctrine].map((i) => posts[i])
-  if (rng() < 0.42) enemy[1].tactic = 'Flank'
-  if (doctrine === 0) enemy[3].flag = 'B'
-  // Cover the south road from inside the mill, or screen its timber wall.
-  if (doctrine === 2 || doctrine === 4) {
-    Object.assign(enemy[2], { tactic: 'Hold', via: [{ x: 48, z: -4 }] })
-  }
-  if (doctrine === 1) enemy[0].flag = 'C'
-
-  if (doctrine === 3)
-    enemy[0].via = [
-      { x: 60, z: -11 },
-      { x: 57, z: 1 },
-    ]
-  if (rng() < 0.35 && !enemy[2].via) enemy[2].tactic = 'Flank'
+  const strategy = opening(rng)
+  const enemy = strategy.orders
   for (const [side, army] of [orders, enemy].entries()) {
     army.forEach((p, r) => {
       for (let i = 0; i < size / 5; i++) {
         const slot = size === 25 ? i : [2, 1, 3, 0, 4][i % 5]
         const spawn = i < 5 ? p : { ...p, z: p.z + (side ? -1 : 1) * 3.2 }
-        units.push(soldier(units.length, spawn, r, side, slot, rng))
+        const u = soldier(units.length, spawn, r, side, slot, rng)
+        if (i >= 5 && (u.tactic !== 'Hold' || p.via?.length)) {
+          u.gz += (side ? -1 : 1) * 2.34
+        }
+        units.push(u)
       }
     })
   }
   return {
     rng,
     size,
+    command: strategy,
     units,
     flags: objectives.map((o) => ({ ...o, meter: 0, owner: -1, held: [0, 0] })),
     tick: 0,
@@ -406,7 +388,7 @@ function bot(s, u) {
     (s.tick + u.id) % 90 === 0 &&
     u.role !== 2 &&
     u.role !== 3 &&
-    u.id % 5 >= 2 &&
+    u.id % (s.size / 5) >= Math.ceil((s.size / 5) * 0.4) &&
     s.flags.find((f) => f.name === u.order)?.owner === u.side
   ) {
     const choices = s.flags.filter((f) => f.owner !== u.side)
@@ -434,6 +416,40 @@ function bot(s, u) {
       }
     }
   }
+  if (
+    !s.drill &&
+    u.side &&
+    u.role === 1 &&
+    target &&
+    !s.command.screen &&
+    u.smoke &&
+    (u.suppression > 0.1 || u.hp < 100) &&
+    distance(u, target) > 8 &&
+    distance(u, target) < 21 &&
+    !holding
+  ) {
+    // Screen a contested crossing once. The cloud also blocks red sight.
+    const yaw = Math.atan2(target.x - u.x, u.z - target.z)
+    throwSmoke(s, u, Math.sin(yaw), Math.cos(yaw), Math.min(10, distance(u, target) * 0.65))
+    s.command.screen = true
+  }
+  if (
+    !s.drill &&
+    target &&
+    !holding &&
+    !staging &&
+    (u.load > 0 || u.suppression > 0.46) &&
+    (s.tick + u.id) % 12 === 0 &&
+    s.tick >= (u.coverUntil ?? 0)
+  ) {
+    u.shelter = shelter(u, target, s.obstacles)
+    u.coverUntil = s.tick + 48
+  }
+  const diving = u.shelter && s.tick < u.coverUntil && !holding
+  if (diving) {
+    x = u.shelter.x
+    z = u.shelter.z
+  }
   const goal = { x, z }
   move(goal, 0, 0, s.obstacles)
   const d = distance(goal, u)
@@ -446,12 +462,16 @@ function bot(s, u) {
     d > 2 &&
     (Math.floor((s.tick + u.role * 25) / 88) + (u.id % 5)) % 2 === 0
   const stop =
+    !diving &&
     target &&
     (overwatch ||
       (!staging && !holding && (u.role === 3 || (u.role === 2 && d < 8))) ||
       distance(target, u) < 5)
   const brace = s.impact && fuze(s.tick) < 0.58 && distance(s.impact, u) < 9
-  u.crouch = !!brace || (!!target && (u.suppression > 0.54 || ((stop || holding) && u.cd > 0.4)))
+  u.crouch =
+    !!brace ||
+    !!(diving && d < 1.6) ||
+    (!!target && (u.suppression > 0.54 || ((stop || holding) && u.cd > 0.4)))
   if (d > 0.8 && !stop) {
     // Reuse a route until its destination changes, the unit is displaced or cover falls.
     const path = u.path
@@ -470,12 +490,26 @@ function bot(s, u) {
     const dx = (wp.x - u.x) / len,
       dz = (wp.z - u.z) / len
     const patrol = !holding && u.alertUntil < s.tick && Math.abs(u.z) > 8 && s.tick < 750
-    const pace = u.crouch ? 0.39 : patrol ? 0.36 + (u.id % 5) * 0.012 : target ? 0.62 : 0.83
+    const pace = u.crouch
+      ? 0.39
+      : diving
+        ? 0.98
+        : patrol
+          ? (Math.abs(u.z) > 28 ? 0.61 : 0.36) + (u.id % 5) * 0.012
+          : target
+            ? 0.62
+            : 0.83
     const speed = r.speed * step * pace * (1 - 0.4 * u.suppression)
     move(u, dx * speed, dz * speed, s.obstacles)
     u.walking = true
     u.moveYaw = Math.atan2(dx, -dz)
     if (!target) u.yaw = u.moveYaw
+  }
+  if (!target && !u.walking && u.side && !s.drill && s.tick > 60 && s.tick > u.alertUntil) {
+    // Scan the approach after reaching a post, including after a turn
+    // around a sandbag that would otherwise leave the guard facing away.
+    const yaw = Math.PI + 0.78 * Math.sin(s.tick * 0.022 + u.id)
+    u.yaw += clamp(Math.atan2(Math.sin(yaw - u.yaw), Math.cos(yaw - u.yaw)), -0.074, 0.074)
   }
   if (target) {
     // Movement and bracing can put a wall between the eyes and the target
@@ -492,6 +526,20 @@ function bot(s, u) {
       shoot(s, u, u.yaw, (eye(target) - 0.22 - eye(u)) / Math.max(0.5, distance(u, target)), false)
     }
   }
+}
+function throwSmoke(s, u, a, b, range) {
+  u.smoke = 0
+  const length = wall(u.x, eye(u) + 0.8, u.z, a, 0, -b, range, s.obstacles)
+  const cloud = {
+    x: clamp(u.x + a * length, -field.x, field.x),
+    z: clamp(u.z - b * length, -field.z, field.z),
+    birth: s.tick + 21,
+    id: u.id,
+    sx: u.x,
+    sz: u.z,
+  }
+  s.screens.push(cloud)
+  s.events.push({ kind: 'throw', id: u.id, x: u.x, z: u.z })
 }
 function player(s, u, input) {
   const r = roles[u.role]
@@ -523,21 +571,7 @@ function player(s, u, input) {
     })
     s.events.push({ kind: 'throw', id: u.id, x: u.x, z: u.z })
   }
-  if (input.smoke && u.smoke) {
-    u.smoke = 0
-    const range = clamp(13 + input.pitch * 11, 5, 19)
-    const length = wall(u.x, eye(u) + 0.8, u.z, a, 0, -b, range, s.obstacles)
-    const cloud = {
-      x: clamp(u.x + a * length, -field.x, field.x),
-      z: clamp(u.z - b * length, -field.z, field.z),
-      birth: s.tick + 21,
-      id: u.id,
-      sx: u.x,
-      sz: u.z,
-    }
-    s.screens.push(cloud)
-    s.events.push({ kind: 'throw', id: u.id, x: u.x, z: u.z })
-  }
+  if (input.smoke && u.smoke) throwSmoke(s, u, a, b, clamp(13 + input.pitch * 11, 5, 19))
   u.walking = !!(input.x || input.z)
   if (input.reload && !u.load && u.ammo < r.magazine) u.load = 1.85
   if (input.fire && !u.load && u.cd <= 0 && u.ammo) {
@@ -631,6 +665,7 @@ export function advance(s, inputs = {}) {
   s.events.length = 0
   if (s.winner !== -1) return
   s.tick++
+  if (!s.drill && s.tick >= 480 && s.tick % 60 === 0) command(s)
   for (const u of s.units) {
     if (!u.hp) continue
     u.cd -= step

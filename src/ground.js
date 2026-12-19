@@ -16,8 +16,41 @@ for (const [x, z, r] of [
 ]) {
   craters.push({ x, z, r }, { x: -x, z: -z, r })
 }
+// The reserve line steps back in traverses. Four sunken communication
+// trenches join it to the old forward line. The renderer samples this cut too.
+export const reserveLine = (x) => 32 + 1.65 * Math.sin(x * 0.19) + 0.56 * Math.sin(x * 0.54)
+export const links = [-57, -30, 10, 38]
+export const linkX = (base, z) => base + Math.sin(z * 0.47 + base) * 1.46 + 0.12 * (z - 28)
+for (const side of [-1, 1]) {
+  for (const [x, z, r] of [
+    [-60, 47, 3],
+    [-32, 44, 2.4],
+    [-14, 38, 3],
+    [16, 49, 3],
+    [48, 41, 3.8],
+    [29, 40, 2.6],
+    [-39, 52, 4.2],
+  ]) {
+    craters.push({ x: x * side, z: z * side, r })
+  }
+}
+function earthwork(x, z) {
+  const depth = Math.abs(z)
+  if (depth < 15 || depth > 51) return 0
+  const side = Math.sign(z)
+  const d = Math.abs(depth - reserveLine(x * side))
+  const cut = Math.min(1, Math.max(0, (2.86 - d) * 0.61))
+  const lip = Math.max(0, 1 - Math.abs(d - 3.32) * 0.76)
+  let passage = 0
+  for (const base of links) {
+    const dist = Math.abs(x * side - linkX(base, depth))
+    passage = Math.max(passage, Math.min(1, (2.15 - dist) * 0.72, (depth - 15) * 0.27, (51 - depth) * 0.25))
+  }
+  return 0.49 * lip * (1 - passage) - Math.max(1.48 * cut, 1.18 * passage)
+}
+
 function raw(x, z) {
-  const edge = Math.max(Math.abs(x) - 71, Math.abs(z) - 47, 0)
+  const edge = Math.max(Math.abs(x) - 71, Math.abs(z) - 65, 0)
   let y =
     0.14 * Math.sin(x * 0.48 + z * 0.24) +
     0.1 * Math.sin(z * 0.77 - x * 0.19) +
@@ -26,6 +59,7 @@ function raw(x, z) {
     Math.min(7.7, edge * 0.31) *
     (0.86 + 0.27 * Math.cos(x * 0.26 + z * 0.14) + 0.35 * Math.sin(x * 0.13 - z * 0.29))
   y -= Math.max(0, 1 - Math.abs(Math.abs(z) - 19 - Math.sin(x * 0.5)) * 0.44) * 0.81
+  y += earthwork(x, z)
   // Two reverse slopes screen lateral movement. The gap on each ridge is
   // a crossing, not a blanket sight penalty. Rays use this exact mesh.
   const side = x < 0 ? -1 : 1
@@ -46,16 +80,17 @@ function raw(x, z) {
 }
 
 // Cache once. Interpolate on the same diagonal used in the mesh.
-const data = new Float32Array(153 * 113)
+export const gridZ = 75
+const data = new Float32Array(153 * (2 * gridZ + 1))
 let peak = -Infinity
-for (let z = 0; z < 113; z++)
+for (let z = 0; z <= gridZ * 2; z++)
   for (let x = 0; x < 153; x++) {
-    const h = (data[x + z * 153] = raw((x - 76) * 1.1, (z - 56) * 1.1))
-    if (Math.abs(x - 76) <= 48 && Math.abs(z - 56) <= 32) peak = Math.max(peak, h)
+    const h = (data[x + z * 153] = raw((x - 76) * 1.1, (z - gridZ) * 1.1))
+    if (Math.abs(x - 76) <= 48 && Math.abs(z - gridZ) <= 32) peak = Math.max(peak, h)
   }
 export function height(x, z) {
   const u = Math.max(0, Math.min(151.99999, x / 1.1 + 76)),
-    v = Math.max(0, Math.min(111.99999, z / 1.1 + 56))
+    v = Math.max(0, Math.min(2 * gridZ - 0.00001, z / 1.1 + gridZ))
   const i = Math.floor(u),
     j = Math.floor(v),
     t = i + j * 153,

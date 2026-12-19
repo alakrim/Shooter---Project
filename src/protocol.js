@@ -24,6 +24,8 @@ export function snapshot(s) {
   const round = (n) => (typeof n === 'number' ? Math.round(n * 1000) / 1000 : n)
   return {
     tick: s.tick,
+    // Reveal the enemy plan only in the final debrief.
+    operation: s.winner === -1 ? undefined : [s.command.index, s.command.reserve],
     size: s.size,
     alive: s.alive,
     score: s.score,
@@ -41,6 +43,10 @@ export function snapshot(s) {
   }
 }
 export function receive(s, { units, ...rest }) {
+  if (rest.operation) {
+    s.command.index = rest.operation[0]
+    s.command.reserve = rest.operation[1]
+  }
   if (rest.destroyed.length !== s.destroyed.length)
     s.obstacles = cover.filter((c) => !rest.destroyed.includes(c.id))
   for (const key of [

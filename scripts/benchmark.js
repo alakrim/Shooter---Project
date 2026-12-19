@@ -1,3 +1,4 @@
+import { trialSeed } from './seeds.js'
 import { advance, create, plan, step } from '../src/battle.js'
 
 const balance = process.argv.includes('--balance')
@@ -9,7 +10,7 @@ let total = 0,
 for (let i = 0; i < (balance ? 96 : 18); i++) {
   const orders = plan()
   const formation = balance ? 0 : i % 3,
-    seed = balance ? Math.imul(i + 1, 2654435761) >>> 0 : Math.floor(i / 3) * 451
+    seed = balance ? trialSeed(i) : Math.floor(i / 3) * 451
   if (formation === 1) orders.forEach((v, j) => (v.x = j * 7 - 48))
   if (formation === 2) orders.forEach((v, j) => (v.x = j * 7 - 14))
   const s = create(orders, seed)

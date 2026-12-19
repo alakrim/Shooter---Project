@@ -1,3 +1,4 @@
+import { operations } from './command.js'
 import { roles, step, objectives } from './battle.js'
 import { icon, symbols } from './icons.js'
 
@@ -68,6 +69,9 @@ export function report(s, frags, online) {
           's</em></span>',
       )
       .join('') +
+    '</div><div class="summary">ENEMY · ' +
+    operations[s.command.index].name.toUpperCase() +
+    (s.command.reserve >= 0 ? '  /  RESERVE → ' + 'ABC'[s.command.reserve] : '') +
     '</div><div class="actions"><button id="leave">' +
     (online ? 'RETURN TO MAP' : 'CHANGE ORDERS') +
     '</button><button class="primary" ' +

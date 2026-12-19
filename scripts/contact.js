@@ -1,3 +1,4 @@
+import { trialSeed } from './seeds.js'
 import { advance, assign, create, plan, step } from '../src/battle.js'
 
 // Compare the same 24 seeds with different approaches. Time to a battlefield
@@ -10,8 +11,8 @@ function run(approach) {
     wounds = []
   for (let i = 0; i < trials; i++) {
     const orders = plan()
-    if (approach === 'Front line') for (const p of orders) p.z = 19
-    const s = create(orders, Math.imul(i + 1, 2654435761) >>> 0)
+    if (approach === 'Front line') for (const p of orders) p.z = 27
+    const s = create(orders, trialSeed(i))
     const sprint = approach === 'Push forward'
     const p = sprint || approach === 'Stay crouched' ? s.units[assign(s)] : null
     const inputs = p ? { [p.id]: { x: 0, z: sprint ? 1 : 0, crouch: !sprint, yaw: p.yaw, pitch: 0 } } : {}

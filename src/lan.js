@@ -1,3 +1,4 @@
+import { operations } from './command.js'
 import { sizes } from './battle.js'
 import { cover } from './navigation.js'
 import { match, valid } from './match.js'
@@ -41,6 +42,12 @@ export function validPacket(packet, first, expectedSize) {
   )
     return false
   return (
+    (s.operation === undefined ||
+      (Array.isArray(s.operation) &&
+        s.operation.length === 2 &&
+        Number.isInteger(s.operation[0]) &&
+        !!operations[s.operation[0]] &&
+        [-1, 0, 1, 2].includes(s.operation[1]))) &&
     Number.isInteger(s.tick) &&
     s.tick >= 0 &&
     s.tick <= 5400 &&
@@ -66,7 +73,7 @@ export function validPacket(packet, first, expectedSize) {
     s.routes.length === size &&
     list(s.destroyed, cover.length, coverId) &&
     list(s.grenades, size, (g) => position(g) && soldier(g.id, size) && [g.y, g.fuse].every(number)) &&
-    list(s.screens, size, (c) => position(c) && [c.birth, c.sx, c.sz].every(number)) &&
+    list(s.screens, size + 1, (c) => position(c) && [c.birth, c.sx, c.sz].every(number)) &&
     (!s.impact || position(s.impact)) &&
     (!s.dust || (position(s.dust) && number(s.dust.birth))) &&
     [s.alive, s.score].every((xs) => list(xs, 2, number) && xs.length === 2) &&
