@@ -1,0 +1,9 @@
+node_modules/
+dist/
+out/
+*.jks
+*.keystore
+*.apk
+*.log
+.DS_Store
+.env*
