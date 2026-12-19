@@ -84,6 +84,7 @@ The build produces `out/Ashline-debug.apk` and verifies it with apksigner. The l
 - `npm test` covers deployment, assignment, cover, combat, healing, flanking, smoke, shell breaches, match completion, phone packet validation and a two-client WebSocket session.
 - Run `bash scripts/test-lan.sh` with a JDK and a private IPv4 network interface to exercise the Java transport locally. It checks room codes, rejection of a wrong code, 50 two-way message exchanges and disconnection.
 - `npm run benchmark` runs 18 seeded bot matches across three deployments. It measures the fixed-step simulation without browser rendering.
+- `npm run benchmark -- --balance` runs 96 matches with the default deployment and a wider range of seeds. On version 0.2, blue won 52 and red won 44. There were 52 objective wins and 44 eliminations, with matches averaging 60.76 simulated seconds. This measures bot play only.
 - Rendering uses instanced infantry, close-range equipment detail, tiled terrain, cached static shadows, capped effects and adaptive resolution. AI, shooting and terrain meshes share a cached height field. Only nearby visible enemies receive world markers.
 - Two touch-emulated Chromium clients were paired through the Java socket transport with a test bridge. Physical Android Wi-Fi pairing and the native WebView bridge still need verification. Phone frame times, memory, audio quality and thermal behavior need physical-device testing. Profile a sustained 25v25 match on midrange Android hardware before raising the unit cap.
 
