@@ -1,16 +1,22 @@
 # Ashline — Black Ridge
 
-A playable Android-first tactical shooter. You deploy 25 soldiers, then fight as one of them. The 25 opponents are bots. You can play alone offline or together with one other player using the LAN browser host.
+**Version 0.2** is a playable Android-first tactical shooter. You deploy 25 soldiers, then fight as one of them. The 25 opponents are bots. Play offline or team up with one other player on your Wi-Fi network. One Android phone can now host the match.
 
-[Android test build](builds/Ashline-debug.apk) · [Deployment](docs/deployment.webp) · [Combat](docs/combat.webp)
+[Android test build](builds/Ashline-debug.apk) · [Orders](docs/orders.webp) · [Combat](docs/combat.webp) · [Smoke screen](docs/smoke.webp)
 
-![Black Ridge deployment screen](docs/deployment.webp)
+![Assault squad flanking objective A on the Black Ridge planning map](docs/orders.webp)
 
 ## Play
 
-On Android, download the APK from the file's raw download button. This is a debug-signed test build. It requires Android 8 or later, a current Android System WebView, WebGL 2 and a compatible GPU. The offline WebView loads the packaged game without network permissions. There is no store release or native iOS build.
+On Android, download the APK from the file's raw download button. This is a debug-signed test build. It requires Android 8 or later, a current Android System WebView, WebGL 2 and a compatible GPU. All game assets are bundled. Android network permissions allow the app to check for Wi-Fi and open a local game connection for co-op. Solo play works without Wi-Fi. There is no store release or native iOS build.
 
-Drag the five blue markers, or select a squad and tap an open spot in the blue zone. Each squad moves toward the closest objective. The highlighted line shows its initial assignment. Placement sets the starting distance, approach, and supporting fire for that lane. The planning illustration shows the broad layout. Individual obstacles differ in the 3D terrain.
+Drag the blue squad markers into position. Select a squad to give orders. Tap a flag to pin it, or tap the assigned flag again to return to automatic targeting. The route icon at the top shows the whole plan.
+
+- **Advance** approaches the flag. Support and marksmen stand back to cover the advance.
+- **Flank** sends the squad to a side approach before converging on the flag. Place the squad to the left or right of the objective to choose a side.
+- **Hold** keeps the squad at its deployment position. A soldier you release returns to that position.
+
+An automatic squad starts with the nearest objective and can reinforce other lanes later. Pinned squads stay committed to their objective. Medics can break away to treat wounded allies. The dashed line previews the squad center's planned approach. Each soldier navigates independently, and artillery can open new gaps in cover. The map is an illustration, so the exact positions of obstacles in combat can differ.
 
 | Squad | Use |
 | --- | --- |
@@ -24,9 +30,19 @@ Try sending assault and medics to B, riflemen and support to A, and marksmen to 
 
 ![Third-person combat on Black Ridge](docs/combat.webp)
 
-**Touch** — Play in landscape. Use the left stick to move and drag on the right to look. Hold the bullet button and drag to aim while firing. Tap the scope to zoom, crouch behind cover, and tap the ammo count to reload. Avoid the orange artillery warning. Swap gives you a random surviving ally with an eight-second cooldown. Death automatically switches soldiers when one is available.
+**Touch** — Play in landscape. Use the left stick to move and drag on the right to look. Hold the bullet button and drag to aim while firing. Tap the scope to zoom, crouch behind cover, and tap the ammo count to reload. Tap the canister to throw smoke. Each soldier carries one. Smoke interrupts targeting for both sides for up to nine seconds, but shots can travel through it. Avoid the orange artillery warning. Swap gives you a random surviving ally with an eight-second cooldown. Death automatically switches soldiers when one is available.
 
-**Keyboard and mouse** — WASD moves. Click the field for mouse look and fire. Space also fires. Right click zooms. C crouches, R reloads, Q swaps and P pauses. Arrow keys adjust aim.
+**Keyboard and mouse** — WASD moves. Click the field for mouse look and fire. Space also fires. Right click zooms. C crouches, G throws smoke, R reloads, Q swaps and P pauses. Arrow keys adjust aim.
+
+After the battle, compare squad orders, kills and survivors in the [after-action report](docs/report.webp). Redeploy repeats your plan with a new battle seed.
+
+## Two Android phones on Wi-Fi
+
+1. Install the same 0.2 APK on both devices. Connect both to a trusted Wi-Fi network with private IPv4 addresses and communication between devices enabled.
+2. On the first phone, position the squads, tap the group icon and select **Host match**.
+3. On the second phone, tap the group icon, enter the ten-character room code and select **Join match** within two minutes. Keep both apps in the foreground. The gold marker shows your partner.
+
+The code encodes the host's local address and a random room ID. The first phone runs the match over a direct connection on TCP port 38471. The connection is unencrypted. Use a trusted network and keep this port off the public internet. If pairing fails, check for a guest network with client isolation, a VPN or an IPv6-only network. Disconnecting ends the room. Co-op menus do not pause the other player.
 
 ## Run locally
 
@@ -40,13 +56,15 @@ npm run dev
 
 Open the development server on port 5173. For production assets, run `npm run build` and serve `dist/` over HTTP. The game ships with all fonts, artwork, geometry and synthesized sound locally. No accounts or API keys are needed.
 
-## Two-player LAN co-op
+## Browser co-op using a computer on the LAN
+
+This separate mode uses a six-character code. Both players use a browser for this mode.
 
 1. On a computer on your trusted Wi-Fi network run `npm run build` and then `PORT=5281 npm run host`.
 2. Both players open `http://<computer-LAN-IP>:5281/` in their mobile browsers. Use the group icon beside sound. The host sets the deployment and selects **Host match**.
 3. The other player enters the six-character room code and selects **Join match** within two minutes. Both get distinct allied soldiers. The gold marker identifies your partner.
 
-The Node server owns movement, swaps, hits, objectives and bot decisions at 30 Hz. It sends snapshots at 15 Hz. The match stays live when one player pauses and ends on disconnect. The prototype uses an in-memory room and plain HTTP on a trusted LAN. Keep it off the public internet. Online matchmaking, reconnects and co-op in the offline APK remain future work.
+The Node server owns movement, swaps, hits, objectives and bot decisions at 30 Hz. It sends snapshots at 15 Hz. The match stays live when one player pauses and ends on disconnect. The prototype uses an in-memory room and plain HTTP on a trusted LAN. Keep it off the public internet. Online matchmaking and reconnects remain future work.
 
 ## Build the APK
 
@@ -63,9 +81,10 @@ The build produces `out/Ashline-debug.apk` and verifies it with apksigner. The l
 
 ## Performance and verification
 
-- `npm test` covers deployment, assignment, cover, combat, healing, match completion and a two-client WebSocket session.
+- `npm test` covers deployment, assignment, cover, combat, healing, flanking, smoke, shell breaches, match completion, phone packet validation and a two-client WebSocket session.
+- Run `bash scripts/test-lan.sh` with a JDK and a private IPv4 network interface to exercise the Java transport locally. It checks room codes, rejection of a wrong code, 50 two-way message exchanges and disconnection.
 - `npm run benchmark` runs 18 seeded bot matches across three deployments. It measures the fixed-step simulation without browser rendering.
 - Rendering uses instanced infantry, close-range equipment detail, tiled terrain, cached static shadows, capped effects and adaptive resolution. AI, shooting and terrain meshes share a cached height field. Only nearby visible enemies receive world markers.
-- Chromium touch emulation and APK signature checks are part of the initial validation. Phone frame times, memory, audio quality and thermal behavior need physical-device testing. Profile a sustained 25v25 match on midrange Android hardware before raising the unit cap.
+- Two touch-emulated Chromium clients were paired through the Java socket transport with a test bridge. Physical Android Wi-Fi pairing and the native WebView bridge still need verification. Phone frame times, memory, audio quality and thermal behavior need physical-device testing. Profile a sustained 25v25 match on midrange Android hardware before raising the unit cap.
 
 Third-party notices are in [public/NOTICE.txt](public/NOTICE.txt).
