@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { random, cover, objectives, clamp } from './battle.js'
 import { height, craters } from './ground.js'
+import { field } from './navigation.js'
 import { Model, shard } from './models.js'
 
 const iron = 0x332e2b
@@ -288,11 +289,15 @@ function obstacles(tile, r, pick) {
 function woods(tile, r, pick) {
   for (let i = 0; i < 245; i++) {
     const x = r() * 140 - 70,
-      z = r() * 100 - 50,
-      y = height(x, z),
+      site = r() * 100 - 50
+    const edge = Math.abs(x) > 52 || Math.abs(site) > 32
+    if (!edge && (i % 4 || Math.abs(site) > 14)) continue
+    // Keep decorative trunks and boulders out of the deployment strip
+    // and the extra space occupied by the shoulder camera behind it.
+    const rear = field.rear + 5
+    const z = site >= field.front - 1 && site < rear ? rear + (site - field.front + 1) * 0.26 : site
+    const y = height(x, z),
       m = tile(x, z)
-    const edge = Math.abs(x) > 52 || Math.abs(z) > 32
-    if (!edge && (i % 4 || Math.abs(z) > 14)) continue
     const h = (edge ? 3.9 : 1.55) + r() * 4.25
     const bark = pick([0x332e2b, 0x453731, 0x242427])
     const dx = (r() - 0.5) * h * 0.31,

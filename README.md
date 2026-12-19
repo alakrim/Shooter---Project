@@ -125,7 +125,7 @@ The build produces `out/Ashline-debug.apk` and verifies it with apksigner. The l
 
 The drill uses a fixed seed and a stationary camera soldier facing a dense firefight. All five roles, AI, collision, weather, lighting, animation and combat effects run. Soldiers stay alive for a constant load. Audio and the combat HUD are off. Resolution stays at the game’s full capped setting. Real matches can lower it dynamically. FPS uses measured wall time between animation callbacks, including stalls. Draw counts and triangles are means per frame. The fixed 30 Hz simulation caps catch-up at six ticks per frame, so check the tick count on slow runs.
 
-The included [30 measurements](docs/benchmark.csv) come from Chromium 156 on Linux using SwiftShader software rendering at 640 × 360, 960 × 540 and 1344 × 756. These are three render resolutions on the same cloud CPU. They provide no Android FPS estimate. The low frame counts make the percentiles noisy. The offline viewer separates imported device runs from the software measurements.
+The included [30 measurements](docs/benchmark.csv) come from Chromium 156 on Linux using SwiftShader software rendering at 640 × 360, 960 × 540 and 1344 × 756. These are three render resolutions on the same cloud CPU. They provide no Android FPS estimate. The low frame counts make the percentiles noisy. The offline viewer separates imported device runs from the software measurements. The three sweeps preceded a final adjustment to scenery behind the starting zone. A follow-up 50v50 run on the packaged web assets at 844 × 390 recorded 2.0 FPS and 37 draw calls per frame with the same software renderer.
 
 ### Simulation cost
 
@@ -190,7 +190,8 @@ Run `npm run dev` and open [the rendering check](http://localhost:5173/scripts/r
 | 0.3.1 (`a9fb07b`) | 30.5 | 108,571 | 0 |
 | 0.4.0 (`9397cdf`) | 30.3 | 89,256 | 1,960 |
 | 0.6.0 (`d7f5cf7`) | 30.2 | 86,221 | 1,960 |
+| 0.7.0 | 28.7 | 86,308 | 1,960 |
 
-Version 0.6.0 uses the new starting positions and removes the staged opening explosion, so these rows describe different opening scenes. Rain uses a single draw call and reduces its line count as adaptive resolution falls. The counters measure submitted geometry and draw calls. Device frame times also depend on shading, transparency, resolution and the hardware.
+Version 0.6.0 changed starting positions and removed the staged opening explosion. Version 0.7.0 uses the enlarged map and a new deployment, so these rows describe different opening scenes. Rain uses a single draw call and reduces its line count as adaptive resolution falls. The counters measure submitted geometry and draw calls. Device frame times also depend on shading, transparency, resolution and the hardware.
 
 Third-party notices are in [public/NOTICE.txt](public/NOTICE.txt).
