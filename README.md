@@ -1,10 +1,12 @@
 # Ashline — Black Ridge
 
-**Version 0.2** is a playable Android-first tactical shooter. You deploy 25 soldiers, then fight as one of them. The 25 opponents are bots. Play offline or team up with one other player on your Wi-Fi network. One Android phone can now host the match.
+**Version 0.3.1** is an Android-first tactical shooter. Deploy five squads of five, then take control of a randomly chosen soldier against 25 bots. Fight offline or team up with one other player on your Wi-Fi network. One Android phone can host the match.
 
-[Android test build](builds/Ashline-debug.apk) · [Orders](docs/orders.webp) · [Combat](docs/combat.webp) · [Smoke screen](docs/smoke.webp)
+[Android test build](builds/Ashline-debug.apk) · [Deployment](docs/deployment.webp) · [Terrain survey](docs/terrain.webp) · [Smoke screen](docs/smoke.webp)
 
-![Assault squad flanking objective A on the Black Ridge planning map](docs/orders.webp)
+![Support soldier following two squads across the duckboards under artillery fire](docs/combat.webp)
+
+The new shoulder camera brings the fight closer. Soldiers shoulder their weapons, reload and run through timber trenches under drifting smoke. Look for muzzle flashes in the fog, use the radar to find nearby cover and watch the screen edges for the direction of incoming fire.
 
 ## Play
 
@@ -16,7 +18,11 @@ Drag the blue squad markers into position. Select a squad to give orders. Tap a 
 - **Flank** sends the squad to a side approach before converging on the flag. Place the squad to the left or right of the objective to choose a side.
 - **Hold** keeps the squad at its deployment position. A soldier you release returns to that position.
 
-An automatic squad starts with the nearest objective and can reinforce other lanes later. Pinned squads stay committed to their objective. Medics can break away to treat wounded allies. The dashed line previews the squad center's planned approach. Each soldier navigates independently, and artillery can open new gaps in cover. The map is an illustration, so the exact positions of obstacles in combat can differ.
+An automatic squad starts with the nearest objective and can reinforce other lanes later. Pinned squads stay committed to their objective. Medics can break away to treat wounded allies. The dashed line previews the squad center's planned approach. Each soldier navigates independently.
+
+**Check a firing lane.** Select Support, tap the binoculars and drag the squad until the amber area covers an approach to a flag. Choose Hold to keep them there. The survey uses the battle's terrain heights and cover. Light bars mark barriers and the dashed circle marks the role's spotting range. Amber estimates where the center soldier can see a standing enemy from the starting position. Movement, crouching, smoke and artillery breaches can change those sight lines during combat.
+
+![Terrain and firing lanes from the selected support position](docs/terrain.webp)
 
 | Squad | Use |
 | --- | --- |
@@ -28,7 +34,7 @@ An automatic squad starts with the nearest objective and can reinforce other lan
 
 Try sending assault and medics to B, riflemen and support to A, and marksmen to C. If C stays empty, move onto it yourself. Outnumber the enemy within 7 m of a flag to take it. Captured flags earn one point per second. Reach 100 points, eliminate the other platoon, or lead at three minutes. Surviving soldiers break a score tie.
 
-![Third-person combat on Black Ridge](docs/combat.webp)
+![Assault squad flanking objective A on the Black Ridge planning map](docs/orders.webp)
 
 **Touch** — Play in landscape. Use the left stick to move and drag on the right to look. Hold the bullet button and drag to aim while firing. Tap the scope to zoom, crouch behind cover, and tap the ammo count to reload. Tap the canister to throw smoke. Each soldier carries one. Smoke interrupts targeting for both sides for up to nine seconds, but shots can travel through it. Avoid the orange artillery warning. Swap gives you a random surviving ally with an eight-second cooldown. Death automatically switches soldiers when one is available.
 
@@ -38,7 +44,7 @@ After the battle, compare squad orders, kills and survivors in the [after-action
 
 ## Two Android phones on Wi-Fi
 
-1. Install the same 0.2 APK on both devices. Connect both to a trusted Wi-Fi network with private IPv4 addresses and communication between devices enabled.
+1. Install the same 0.3.1 APK on both devices. Connect both to a trusted Wi-Fi network with private IPv4 addresses and communication between devices enabled.
 2. On the first phone, position the squads, tap the group icon and select **Host match**.
 3. On the second phone, tap the group icon, enter the ten-character room code and select **Join match** within two minutes. Keep both apps in the foreground. The gold marker shows your partner.
 
@@ -81,11 +87,22 @@ The build produces `out/Ashline-debug.apk` and verifies it with apksigner. The l
 
 ## Performance and verification
 
-- `npm test` covers deployment, assignment, cover, combat, healing, flanking, smoke, shell breaches, match completion, phone packet validation and a two-client WebSocket session.
+- `npm test` covers deployment, firing lanes, assignment, cover, combat, healing, flanking, smoke, shell breaches, match completion, phone packet validation and a two-client WebSocket session.
 - Run `bash scripts/test-lan.sh` with a JDK and a private IPv4 network interface to exercise the Java transport locally. It checks room codes, rejection of a wrong code, 50 two-way message exchanges and disconnection.
 - `npm run benchmark` runs 18 seeded bot matches across three deployments. It measures the fixed-step simulation without browser rendering.
-- `npm run benchmark -- --balance` runs 96 matches with the default deployment and a wider range of seeds. On version 0.2, blue won 52 and red won 44. There were 52 objective wins and 44 eliminations, with matches averaging 60.76 simulated seconds. This measures bot play only.
+- `npm run benchmark -- --balance` runs 96 matches with the default deployment and a wider range of seeds. On version 0.3.1, blue won 49 and red won 47. There were 55 objective wins, 41 eliminations and zero timeouts. Matches averaged 60.89 simulated seconds. This measures bot play only.
 - Rendering uses instanced infantry, close-range equipment detail, tiled terrain, cached static shadows, capped effects and adaptive resolution. AI, shooting and terrain meshes share a cached height field. Only nearby visible enemies receive world markers.
 - Two touch-emulated Chromium clients were paired through the Java socket transport with a test bridge. Physical Android Wi-Fi pairing and the native WebView bridge still need verification. Phone frame times, memory, audio quality and thermal behavior need physical-device testing. Profile a sustained 25v25 match on midrange Android hardware before raising the unit cap.
+
+### Compare rendering workload
+
+Run `npm run dev` and open [the rendering check](http://localhost:5173/scripts/render-check.html) at 1280 × 720 with a device pixel ratio of 1. The page renders five roles and a zoomed view on seed 17. It records the second frame of each view after warming the static shadows. The table shows the means from Chromium with SwiftShader.
+
+| Version | Draw calls per frame | Triangles per frame |
+| --- | ---: | ---: |
+| 0.2 (`d5fa037`) | 33.7 | 160,813 |
+| 0.3.1 (`a9fb07b`) | 30.5 | 108,571 |
+
+These six views averaged 32.5% fewer triangles. The counters measure submitted geometry and draw calls. Device frame times also depend on shading, transparency, resolution and the hardware.
 
 Third-party notices are in [public/NOTICE.txt](public/NOTICE.txt).
