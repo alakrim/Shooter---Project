@@ -3,10 +3,7 @@ import { randomBytes } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { WebSocketServer, WebSocket } from 'ws'
-import { create, assign, advance, clamp } from './src/battle.js'
-import { tactics } from './src/navigation.js'
-import { snapshot } from './src/protocol.js'
-
+import { valid, match } from './src/match.js'
 const mime = {
   html: 'text/html',
   css: 'text/css',
@@ -21,34 +18,6 @@ const base = fileURLToPath(new URL('./dist/', import.meta.url))
 const send = (peer, value) => {
   if (peer.readyState === WebSocket.OPEN) peer.send(JSON.stringify(value))
 }
-const valid = (orders) =>
-  Array.isArray(orders) &&
-  orders.length === 5 &&
-  orders.every(
-    (p) =>
-      Number.isFinite(p?.x) &&
-      Math.abs(p.x) <= 51 &&
-      Number.isFinite(p.z) &&
-      p.z >= 16 &&
-      p.z <= 27 &&
-      (p.flag === undefined || ['A', 'B', 'C'].includes(p.flag)) &&
-      (p.tactic === undefined || tactics.includes(p.tactic)),
-  )
-const num = (x) => (Number.isFinite(x) ? x : 0)
-function controls(msg) {
-  return {
-    x: clamp(num(msg.x), -1, 1),
-    z: clamp(num(msg.z), -1, 1),
-    yaw: num(msg.yaw) % (2 * Math.PI),
-    pitch: clamp(num(msg.pitch), -0.73, 0.63),
-    fire: !!msg.fire,
-    zoom: !!msg.zoom,
-    reload: !!msg.reload,
-    smoke: !!msg.smoke,
-    crouch: !!msg.crouch,
-  }
-}
-
 export function host() {
   const rooms = new Map()
   const server = http.createServer(async (req, res) => {
@@ -84,55 +53,17 @@ export function host() {
   }
   function begin(room) {
     clearTimeout(room.expiry)
-    const s = create(room.orders)
-    const peers = room.players
-    function transfer(peer) {
-      const id = assign(
-        s,
-        peers.map((p) => p.id),
-      )
-      if (id < 0) return false
-      peer.id = id
-      peer.input = controls({ yaw: s.units[id].yaw, pitch: -0.152 })
-      peer.spawn = 0
-      return true
-    }
-    for (const peer of peers) {
-      transfer(peer)
-      peer.cooldown = 0
-    }
-    const initial = snapshot(s)
-    for (const peer of peers) send(peer, { start: room.orders, id: peer.id, state: initial })
-    let events = []
+    const game = (room.game = match(room.orders))
+    const messages = game.initial()
+    room.players.forEach((peer, i) => send(peer, messages[i]))
     room.timer = setInterval(() => {
-      const inputs = {}
-      for (const peer of peers) {
-        if (!s.units[peer.id].hp) {
-          peer.spawn ||= s.tick + 45
-          if (s.tick >= peer.spawn) transfer(peer)
-        } else if (peer.swap && s.tick >= peer.cooldown && transfer(peer)) peer.cooldown = s.tick + 240
-        peer.swap = false
-        if (Date.now() - peer.last > 350) Object.assign(peer.input, { fire: false, x: 0, z: 0 })
-        inputs[peer.id] = peer.input
-      }
-      advance(s, inputs)
-      events.push(...s.events)
-      for (const peer of peers) peer.input.reload = peer.input.smoke = false
-      if (s.tick % 2 === 0 || s.winner !== -1) {
-        const state = snapshot(s)
-        for (const peer of peers) {
-          if (peer.bufferedAmount > 65536 && s.winner === -1) continue
-          send(peer, {
-            state,
-            id: peer.id,
-            ally: peers.find((other) => other !== peer).id,
-            cooldown: peer.cooldown,
-            events,
-          })
-        }
-        events = []
-      }
-      if (s.winner !== -1) close(room)
+      const updates = game.tick()
+      if (!updates) return
+      const ended = updates[0].state.winner !== -1
+      room.players.forEach((peer, i) => {
+        if (ended || peer.bufferedAmount <= 65536) send(peer, updates[i])
+      })
+      if (ended) close(room)
     }, 1000 / 30)
   }
   sockets.on('connection', (peer) => {
@@ -162,13 +93,7 @@ export function host() {
         } else peer.close(1008, 'Room unavailable')
         return
       }
-      if (!peer.input || msg.id !== peer.id) return
-      peer.last = Date.now()
-      peer.swap ||= !!msg.swap
-      const next = controls(msg)
-      next.smoke ||= peer.input.smoke
-      next.reload ||= peer.input.reload
-      peer.input = next
+      room.game?.input(room.players.indexOf(peer), msg)
     })
     peer.on('close', () => {
       clearTimeout(timeout)

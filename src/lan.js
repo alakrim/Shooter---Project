@@ -1,0 +1,128 @@
+import { cover } from './navigation.js'
+import { match, valid } from './match.js'
+import { fields } from './protocol.js'
+
+const number = Number.isFinite
+const position = (v) => number(v?.x) && number(v.z)
+const soldier = (id) => Number.isInteger(id) && id >= 0 && id < 25
+const list = (xs, max, check) => Array.isArray(xs) && xs.length <= max && xs.every(check)
+const coverId = (id) => Number.isInteger(id) && id >= 0 && id < cover.length
+function event(e) {
+  if (!position(e)) return false
+  if (e.kind === 'shell') return list(e.breached, cover.length, coverId)
+  if (!Number.isInteger(e.id) || e.id < 0 || e.id >= 50) return false
+  if (e.kind === 'throw') return true
+  if (e.kind === 'hit') return number(e.y)
+  return e.kind === 'shot' && [e.y, e.ex, e.ey, e.ez, e.dx, e.dz, e.role].every(number)
+}
+
+export function validPacket(packet, first) {
+  const s = packet?.state
+  if (!s || !soldier(packet.id)) return false
+  if (
+    first
+      ? !valid(packet.start)
+      : !list(packet.events, 240, event) || !number(packet.cooldown) || !soldier(packet.ally)
+  )
+    return false
+  return (
+    Number.isInteger(s.tick) &&
+    s.tick >= 0 &&
+    s.tick <= 5400 &&
+    [-1, 0, 1, 2].includes(s.winner) &&
+    list(
+      s.flags,
+      3,
+      (f, i) => position(f) && f.name === 'ABC'[i] && [-1, 0, 1].includes(f.owner) && number(f.meter),
+    ) &&
+    s.flags.length === 3 &&
+    list(s.destroyed, cover.length, coverId) &&
+    list(s.screens, 25, (c) => position(c) && [c.birth, c.sx, c.sz].every(number)) &&
+    (!s.impact || position(s.impact)) &&
+    [s.alive, s.score].every((xs) => list(xs, 2, number) && xs.length === 2) &&
+    list(
+      s.units,
+      50,
+      (values) =>
+        list(values, fields.length, (v) => typeof v === 'boolean' || number(v)) &&
+        values.length === fields.length,
+    ) &&
+    s.units.length === 50
+  )
+}
+
+// WebMessagePort carries framed messages to a native Wi-Fi socket. Give the
+// existing client the same send/message/close interface as a browser room.
+export function phoneRoom(port) {
+  let active = false,
+    leader = false,
+    game,
+    timer,
+    ready = false,
+    finished = false
+  const post = (data) => port.postMessage(data)
+  const deliver = (packet) => link.onmessage?.({ data: JSON.stringify(packet) })
+  function finish(reason) {
+    if (link.readyState === 3) return
+    clearInterval(timer)
+    link.readyState = 3
+    port.onmessage = null
+    if (!finished) post('close')
+    link.onclose?.({ reason })
+  }
+  function hostTick() {
+    if (!ready) return
+    const frames = game.tick()
+    if (!frames) return
+    finished = frames[0].state.winner !== -1
+    post((finished ? 'last ' : 'data ') + JSON.stringify(frames[1]))
+    deliver(frames[0])
+  }
+  const link = {
+    readyState: 1,
+    close() {
+      finish('closed')
+    },
+    send(data) {
+      const msg = JSON.parse(data)
+      if (!active) {
+        active = true
+        leader = !!msg.host
+        if (leader) {
+          game = match(msg.host)
+          post('host')
+        } else post('join ' + msg.join)
+      } else if (leader) game.input(0, msg)
+      else post('data ' + data)
+    },
+  }
+  let first = true
+  port.onmessage = ({ data }) => {
+    if (data === 'wifi' || data === 'closed') return finish(data)
+    if (data.startsWith('code ')) return deliver({ code: data.slice(5) })
+    if (data === 'open' && leader) {
+      const frames = game.initial()
+      post('data ' + JSON.stringify(frames[1]))
+      timer = setInterval(hostTick, 1000 / 30)
+      deliver(frames[0])
+    }
+    if (!data.startsWith('data ')) return
+    try {
+      const payload = JSON.parse(data.slice(5))
+      if (leader) {
+        if (!soldier(payload?.id)) return finish('invalid')
+        game.input(1, payload)
+        ready = true
+      } else {
+        if (!validPacket(payload, first)) return finish('invalid')
+        first = false
+        deliver(payload)
+      }
+    } catch (error) {
+      console.error(error)
+      finish('invalid')
+    }
+  }
+  queueMicrotask(() => link.onopen?.())
+  return link
+}

@@ -11,7 +11,7 @@ dir=$(mktemp -d "$PWD/out/build.XXXXXX")
 mkdir -p "$dir"/{classes,dex}
 "$tools/aapt2" compile --dir android/res -o "$dir/res.zip"
 "$tools/aapt2" link -I "$jar" --manifest android/AndroidManifest.xml -A dist -o "$dir/base.apk" "$dir/res.zip"
-java -m jdk.compiler/com.sun.tools.javac.Main -source 8 -target 8 -bootclasspath "$jar" -d "$dir/classes" android/BattleActivity.java
+java -m jdk.compiler/com.sun.tools.javac.Main -source 8 -target 8 -bootclasspath "$jar:$tools/core-lambda-stubs.jar" -d "$dir/classes" android/BattleActivity.java android/LanRoom.java
 "$tools/d8" --min-api 26 --lib "$jar" --output "$dir/dex" "$dir"/classes/game/ashline/ridge/*.class
 (cd "$dir/dex" && zip -q -0 ../base.apk classes.dex)
 "$tools/zipalign" -f -p 4 "$dir/base.apk" "$dir/aligned.apk"

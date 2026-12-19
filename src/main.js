@@ -1,4 +1,5 @@
 import './style.css'
+import { phoneRoom } from './lan.js'
 import { preview } from './navigation.js'
 import { roles, objectives, plan, opposing, route, clamp, distance } from './battle.js'
 import { icon, symbols } from './icons.js'
@@ -220,8 +221,14 @@ $('#start').onclick = () => {
   start(orders, soundButton)
 }
 
-// The companion server advertises co-op only when a match host is available.
-if (document.querySelector('meta[name=coop]')) {
+if (document.querySelector('meta[name=coop]')) installCoop()
+if (location.origin === 'https://appassets.androidplatform.net') {
+  window.addEventListener('message', (e) => {
+    if (e.data === 'ashline-lan' && e.ports.length === 1) installCoop(e.ports[0])
+  })
+}
+function installCoop(port) {
+  const size = port ? 10 : 6
   const coop = document.createElement('button')
   coop.innerHTML = icon('people')
   coop.setAttribute('aria-label', 'Co-op')
@@ -229,7 +236,14 @@ if (document.querySelector('meta[name=coop]')) {
   $('.tools').prepend(coop)
   coop.onclick = () => {
     modal.innerHTML =
-      '<label>LOCAL NETWORK / 2 PLAYERS</label><h2>CO-OP ASSAULT</h2><p>Lead a platoon together against 25 bots. Host with your current deployment, or enter a host’s code to use theirs.</p><button class="primary" id="host">HOST MATCH</button><input id="code" placeholder="6-CHARACTER CODE" maxlength="6" autocomplete="off" aria-label="Room code"><button id="join">JOIN MATCH</button><button id="cancel">CANCEL</button>'
+      '<label>LOCAL NETWORK / 2 PLAYERS</label><h2>CO-OP ASSAULT</h2><p>Lead a platoon together against 25 bots. Host with your current deployment, or enter a host’s code to use theirs.</p><button class="primary" id="host">HOST MATCH</button><input id="code" placeholder="' +
+      size +
+      '-CHARACTER CODE" maxlength="' +
+      size +
+      '" autocomplete="off" aria-label="Room code"><button id="join">JOIN MATCH</button><button id="cancel">CANCEL</button>'
+    if (port)
+      modal.querySelector('p').textContent =
+        'Use the same trusted Wi-Fi on both phones. Host with your current deployment or enter your partner’s code.'
     $('#cancel').onclick = () => modal.close()
     $('#host').onclick = () => connect({ host: orders })
     $('#join').onclick = () => connect({ join: $('#code').value.toUpperCase().trim() })
@@ -237,9 +251,9 @@ if (document.querySelector('meta[name=coop]')) {
   }
   function connect(request) {
     audio.init()
-    const socket = new WebSocket(
-      (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/battle',
-    )
+    const socket = port
+      ? phoneRoom(port)
+      : new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/battle')
     let cancelled = false
     modal.innerHTML =
       '<label>CO-OP</label><h2>CONNECTING…</h2><p>Waiting for the host.</p><button id="cancel">CANCEL</button>'
@@ -258,19 +272,22 @@ if (document.querySelector('meta[name=coop]')) {
       const msg = JSON.parse(e.data)
       if (msg.code) {
         modal.querySelector('h2').textContent = 'ROOM ' + msg.code
-        modal.querySelector('p').textContent =
-          'Have your partner open this server on the same network and join with this code. Match starts when they arrive. Code expires in two minutes.'
+        modal.querySelector('p').textContent = port
+          ? 'On the other phone, open Co-op and enter this code. Both phones must be on the same trusted Wi-Fi. Code expires in two minutes.'
+          : 'Have your partner open this server on the same network and join with this code. Match starts when they arrive. Code expires in two minutes.'
       } else if (msg.start) {
         modal.removeEventListener('cancel', cancel)
         modal.close()
         start(msg.start, soundButton, { socket, msg })
       }
     }
-    socket.onclose = () => {
+    socket.onclose = (event) => {
       if (cancelled) return
       cancel()
       modal.innerHTML =
         '<h2>ROOM UNAVAILABLE</h2><p>Check the room code and network, or create a new room.</p><button class="primary">BACK</button>'
+      if (event.reason === 'wifi')
+        modal.querySelector('p').textContent = 'Connect to a private IPv4 Wi-Fi network and try again.'
       modal.querySelector('button').onclick = () => modal.close()
       modal.showModal()
     }

@@ -1,0 +1,97 @@
+import { create, assign, advance, clamp } from './battle.js'
+import { tactics } from './navigation.js'
+import { snapshot } from './protocol.js'
+
+export const valid = (orders) =>
+  Array.isArray(orders) &&
+  orders.length === 5 &&
+  orders.every(
+    (p) =>
+      Number.isFinite(p?.x) &&
+      Math.abs(p.x) <= 51 &&
+      Number.isFinite(p.z) &&
+      p.z >= 16 &&
+      p.z <= 27 &&
+      (p.flag === undefined || ['A', 'B', 'C'].includes(p.flag)) &&
+      (p.tactic === undefined || tactics.includes(p.tactic)),
+  )
+const num = (x) => (Number.isFinite(x) ? x : 0)
+function controls(msg) {
+  return {
+    x: clamp(num(msg.x), -1, 1),
+    z: clamp(num(msg.z), -1, 1),
+    yaw: num(msg.yaw) % (2 * Math.PI),
+    pitch: clamp(num(msg.pitch), -0.73, 0.63),
+    fire: !!msg.fire,
+    zoom: !!msg.zoom,
+    reload: !!msg.reload,
+    smoke: !!msg.smoke,
+    crouch: !!msg.crouch,
+  }
+}
+
+// One authority for both the Node host and the Android room leader.
+export function match(orders) {
+  const peers = [{}, {}]
+  const s = create(orders)
+  function transfer(peer) {
+    const id = assign(
+      s,
+      peers.map((p) => p.id),
+    )
+    if (id < 0) return false
+    peer.id = id
+    peer.input = controls({ yaw: s.units[id].yaw, pitch: -0.152 })
+    peer.spawn = 0
+    return true
+  }
+  for (const peer of peers) {
+    transfer(peer)
+    peer.cooldown = 0
+  }
+
+  let events = []
+  function input(index, msg) {
+    const peer = peers[index]
+    if (!peer.input || msg.id !== peer.id) return
+    peer.last = Date.now()
+    peer.swap ||= !!msg.swap
+    const next = controls(msg)
+    next.smoke ||= peer.input.smoke
+    next.reload ||= peer.input.reload
+    peer.input = next
+  }
+  function initial() {
+    const state = snapshot(s)
+    return peers.map((peer) => ({ start: orders, id: peer.id, state }))
+  }
+  function tick() {
+    const inputs = {}
+    for (const peer of peers) {
+      if (!s.units[peer.id].hp) {
+        peer.spawn ||= s.tick + 45
+        if (s.tick >= peer.spawn) transfer(peer)
+      } else if (peer.swap && s.tick >= peer.cooldown && transfer(peer)) peer.cooldown = s.tick + 240
+      peer.swap = false
+      if (Date.now() - peer.last > 350) Object.assign(peer.input, { fire: false, x: 0, z: 0 })
+      inputs[peer.id] = peer.input
+    }
+    advance(s, inputs)
+    events.push(...s.events)
+    for (const peer of peers) peer.input.reload = peer.input.smoke = false
+    if (s.tick % 2 === 0 || s.winner !== -1) {
+      const state = snapshot(s)
+
+      const messages = peers.map((peer, i) => ({
+        state,
+        id: peer.id,
+        ally: peers[1 - i].id,
+        cooldown: peer.cooldown,
+        events,
+      }))
+      events = []
+      return messages
+    }
+  }
+  return { initial, input, tick }
+}

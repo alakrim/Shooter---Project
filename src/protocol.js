@@ -36,6 +36,7 @@ export function snapshot(s) {
 export function receive(s, { units, ...rest }) {
   if (rest.destroyed.length !== s.destroyed.length)
     s.obstacles = cover.filter((c) => !rest.destroyed.includes(c.id))
-  Object.assign(s, rest)
+  for (const key of ['tick', 'alive', 'score', 'flags', 'winner', 'impact', 'screens', 'destroyed'])
+    s[key] = rest[key]
   units.forEach((v, i) => fields.forEach((key, j) => (s.units[i][key] = v[j])))
 }
