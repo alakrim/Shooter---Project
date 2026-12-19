@@ -1,22 +1,30 @@
 # Ashline — Black Ridge
 
-**Version 0.5.0** is an Android-first tactical shooter. Deploy five squads of five, then take control of a randomly chosen soldier against 25 bots. Fight offline or team up with one other player on your Wi-Fi network. One Android phone can host the match.
+**Version 0.6.0** is an Android-first tactical shooter. Deploy five squads of five, then take control of a randomly chosen soldier against 25 bots. Fight offline or team up with one other player on your Wi-Fi network. One Android phone can host the match.
 
-[Android test build](builds/Ashline-debug.apk) · [Watch 9 seconds of combat](docs/assault.mp4) · [Compare the stereo mixes](docs/audio-comparison.mp3) · [Deployment](docs/deployment.webp) · [Terrain survey](docs/terrain.webp) · [Smoke screen](docs/smoke.webp)
+[Android test build](builds/Ashline-debug.apk) · [Watch the 17-second approach and first contact](docs/assault.mp4) · [Hear the 0.4 and 0.5 mixes](docs/audio-comparison.mp3) · [Deployment](docs/deployment.webp) · [Terrain survey](docs/terrain.webp) · [Smoke screen](docs/smoke.webp)
 
-![Support soldier following two squads across the duckboards under artillery fire](docs/combat.webp)
+![Support #13 approaching B in the rain](docs/combat.webp)
+
+**Before contact**, squads walk towards their lanes. Stay low as you cross the duckboards or push ahead and risk drawing fire. A flare rises at 11 seconds, illuminating a different stretch of the front on each pass. Moving figures and muzzle flashes stand out against the fog. Both armies can use the light.
+
+![Illumination over the central approach](docs/flare.webp)
+
+**Once you spot movement**, listen for a short intake of breath and your pulse. Enemy markers appear after a third of a second of confirmed sight. Turning away, ducking behind cover or breaking sight with smoke removes the marker from the view and radar. Bots need time to turn and acquire you again. They alternate covering fire with short advances. Automatic squads stay on their original lanes for at least 45 seconds before they can reinforce other objectives.
+
+**Check your muzzle.** The shoulder camera sits above your weapon. An amber reticle warns when nearby cover blocks the shot while crouching, aiming or firing. A low parapet can protect a crouched soldier while leaving a standing one exposed. Shots and sight lines use the full depth of stone and sandbag cover and the triangular ground surface. Thin props such as barbed wire are scenery.
 
 Rain blows across the ridge. Boots knock on timber and splash through flooded shell holes. You can hear a round pass your ear before the distant rifle report. A wall muffles the gunfire until a shell tears through it.
 
 **When you're hit**, your soldier gasps, his breathing quickens and his pulse starts pounding. Even a light wound triggers the response. Another hit prolongs it. The initial panic subsides over 7.5 seconds, though low health and incoming fire can keep your breathing heavy.
 
-**When you hear the whistle**, look for the orange circle on the radar. Its rim fills as the shell approaches. Move outside the 9 m blast radius or crouch behind cover. A bank of earth or a barrier that survives the hit cuts fragment damage by 76%. A wall destroyed by that shell offers no protection. Watch for bots ducking just before impact and new gaps opening through the scorched line.
+The first live shell lands at 23.5 seconds. Its dust briefly obscures sight. **When you hear the whistle**, look for the orange circle on the radar. Its rim fills as the shell approaches. Move outside the 9 m blast radius or crouch behind cover. A bank of earth or a barrier that survives the hit cuts fragment damage by 76%. A wall destroyed by that shell offers no protection. Watch for bots ducking just before impact and new gaps opening through the scorched line.
 
 Shells landing within 16 m splash mud across the edges of your view. Surviving cover reduces the spray. The rain washes the mud away, and switching soldiers clears it immediately.
 
 ![A shell explodes beside Support #13, spattering mud around the edges of the screen](docs/barrage.webp)
 
-The gameplay clip follows Support #13 toward B. It was captured frame by frame in Chromium at 960 × 540 using scripted controls and the game’s audio engine. The export plays at 24 fps. In the [audio comparison](docs/audio-comparison.mp3) the same eight seconds play twice. Version 0.4.0 plays first and 0.5.0 starts at 0:09. Both excerpts measure −17.5 LUFS. The gameplay video retains the in-game levels.
+The gameplay clip follows Support #13 toward B on the default deployment, seed 908. It was captured frame by frame in Chromium at 960 × 540 using scripted controls and the game’s audio engine. The export plays at 24 fps. The earlier barrage image is from 0.5.0. In the [audio comparison](docs/audio-comparison.mp3) the same eight seconds play twice. Version 0.4.0 plays first and 0.5.0 starts at 0:09. Both excerpts measure −17.5 LUFS. The gameplay video retains the in-game levels.
 
 ### Sound on mobile
 
@@ -36,7 +44,7 @@ Drag the blue squad markers into position. Select a squad to give orders. Tap a 
 
 An automatic squad starts with the nearest objective and can reinforce other lanes later. Pinned squads stay committed to their objective. Medics can break away to treat wounded allies. The dashed line previews the squad center's planned approach. Each soldier navigates independently.
 
-**Check a firing lane.** Select Support, tap the binoculars and drag the squad until the amber area covers an approach to a flag. Choose Hold to keep them there. The survey uses the battle's terrain heights and cover. Light bars mark barriers and the dashed circle marks the role's spotting range. Amber estimates where the center soldier can see a standing enemy from the starting position. Movement, crouching, smoke and artillery breaches can change those sight lines during combat.
+**Check a firing lane.** Select Support, tap the binoculars and drag the squad until the amber area covers an approach to a flag. Choose Hold to keep them there. The survey uses the battle's terrain heights and cover. Light bars mark barriers. The dashed amber circle marks weapon range. Amber shading shows clear firing lanes towards standing targets. The blue ring estimates how far the squad can identify a moving, upright soldier in the opening fog. Crouching, smoke and artillery breaches change those sight lines during combat.
 
 ![Terrain and firing lanes from the selected support position](docs/terrain.webp)
 
@@ -60,7 +68,7 @@ After the battle, compare squad orders, kills and survivors in the [after-action
 
 ## Two Android phones on Wi-Fi
 
-1. Install the same 0.5.0 APK on both devices. Connect both to a trusted Wi-Fi network with private IPv4 addresses and communication between devices enabled.
+1. Install the same 0.6.0 APK on both devices. Connect both to a trusted Wi-Fi network with private IPv4 addresses and communication between devices enabled.
 2. On the first phone, position the squads, tap the group icon and select **Host match**.
 3. On the second phone, tap the group icon, enter the ten-character room code and select **Join match** within two minutes. Keep both apps in the foreground. The gold marker shows your partner.
 
@@ -106,9 +114,24 @@ The build produces `out/Ashline-debug.apk` and verifies it with apksigner. The l
 - `npm test` covers deployment, firing lanes, assignment, cover, combat, healing, flanking, smoke, shell breaches, mud splashes, footing, sound direction and occlusion, injury response, audio cue ranges, weather, match completion, phone packet validation and a two-client WebSocket session.
 - Run `bash scripts/test-lan.sh` with a JDK and a private IPv4 network interface to exercise the Java transport locally. It checks room codes, rejection of a wrong code, 50 two-way message exchanges and disconnection.
 - `npm run benchmark` runs 18 seeded bot matches across three deployments. It measures the fixed-step simulation without browser rendering.
-- `npm run benchmark -- --balance` runs 96 matches with the default deployment and a wider range of seeds. On version 0.4.0, blue won 54 and red won 42. There were 61 objective wins, 35 eliminations and zero timeouts. Matches averaged 63.49 simulated seconds. This measures bot play only.
+- `npm run benchmark -- --balance` runs 96 matches with the default deployment and a wider range of seeds. On version 0.6.0, blue won 47 and red won 49. There were 89 objective wins, seven eliminations and zero timeouts. Matches averaged 75.23 simulated seconds. This measures bot play only.
 - Rendering uses instanced infantry, close-range equipment detail, tiled terrain, cached static shadows, capped effects and adaptive resolution. AI, shooting and terrain meshes share a cached height field. Only nearby visible enemies receive world markers.
 - Two touch-emulated Chromium clients were paired through the Java socket transport with a test bridge. Physical Android Wi-Fi pairing and the native WebView bridge still need verification. Phone frame times, memory, audio quality and thermal behavior need physical-device testing. Profile a sustained 25v25 match on midrange Android hardware before raising the unit cap.
+
+### First contact
+
+Run `node scripts/contact.js` to replay the same 24 seeds per approach. The first two rows use only bots. The other rows give one random soldier a constant movement command and leave the rest of the platoon on default orders. All times are medians, in seconds from deployment. First fire counts the first shot anywhere on the field. A shot may miss or hit another soldier.
+
+| Approach | First shot | First damage | Player wounded within 22 s |
+| --- | ---: | ---: | ---: |
+| Default | 11.90 | 12.20 | — |
+| All squads on the front line | 9.40 | 9.73 | — |
+| Push forward without firing | 11.20 | 11.60 | 23 of 24 |
+| Remain crouched at deployment | 11.90 | 12.12 | 1 of 24 |
+
+Version 0.5.0 opened fire at 2.70 seconds on every default seed. The new simulation has no opening immunity. Players can fire immediately.
+
+Run `node scripts/check-sight.js` to check the intended target at the instant a bot spends a round. This avoids counting a target that moved behind cover later in the same tick. In 24 complete seeded battles, all 15,663 shots passed the visibility and reaction-time checks. Separate collision tests exercise the shot trajectory, top surfaces, corners and trench lips.
 
 ### Compare rendering workload
 
@@ -119,7 +142,8 @@ Run `npm run dev` and open [the rendering check](http://localhost:5173/scripts/r
 | 0.2 (`d5fa037`) | 33.7 | 160,813 | 0 |
 | 0.3.1 (`a9fb07b`) | 30.5 | 108,571 | 0 |
 | 0.4.0 (`9397cdf`) | 30.3 | 89,256 | 1,960 |
+| 0.6.0 (`d7f5cf7`) | 30.2 | 86,221 | 1,960 |
 
-These six views averaged 17.8% fewer triangles than 0.3.1. Rain uses a single draw call and reduces its line count as adaptive resolution falls. The counters measure submitted geometry and draw calls. Device frame times also depend on shading, transparency, resolution and the hardware.
+Version 0.6.0 uses the new starting positions and removes the staged opening explosion, so these rows describe different opening scenes. Rain uses a single draw call and reduces its line count as adaptive resolution falls. The counters measure submitted geometry and draw calls. Device frame times also depend on shading, transparency, resolution and the hardware.
 
 Third-party notices are in [public/NOTICE.txt](public/NOTICE.txt).
