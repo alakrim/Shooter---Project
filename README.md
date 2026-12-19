@@ -1,12 +1,18 @@
 # Ashline — Black Ridge
 
-**Version 0.3.1** is an Android-first tactical shooter. Deploy five squads of five, then take control of a randomly chosen soldier against 25 bots. Fight offline or team up with one other player on your Wi-Fi network. One Android phone can host the match.
+**Version 0.4.0** is an Android-first tactical shooter. Deploy five squads of five, then take control of a randomly chosen soldier against 25 bots. Fight offline or team up with one other player on your Wi-Fi network. One Android phone can host the match.
 
-[Android test build](builds/Ashline-debug.apk) · [Deployment](docs/deployment.webp) · [Terrain survey](docs/terrain.webp) · [Smoke screen](docs/smoke.webp)
+[Android test build](builds/Ashline-debug.apk) · [Watch 8 seconds of combat with stereo sound](docs/assault.mp4) · [Deployment](docs/deployment.webp) · [Terrain survey](docs/terrain.webp) · [Smoke screen](docs/smoke.webp)
 
 ![Support soldier following two squads across the duckboards under artillery fire](docs/combat.webp)
 
-The new shoulder camera brings the fight closer. Soldiers shoulder their weapons, reload and run through timber trenches under drifting smoke. Look for muzzle flashes in the fog, use the radar to find nearby cover and watch the screen edges for the direction of incoming fire.
+Rain blows across the ridge. Boots knock on timber and splash through flooded shell holes. In stereo you can hear a round pass your ear before the distant rifle report. A nearby blast briefly muffles the fighting, bringing your breathing and pulse to the foreground.
+
+**When you hear the whistle**, look for the orange circle on the radar. Its rim fills as the shell approaches. Move outside the 9 m blast radius or crouch behind cover. A bank of earth or a barrier that survives the hit cuts fragment damage by 76%. A wall destroyed by that shell offers no protection. Watch for bots ducking just before impact and new gaps opening through the scorched line.
+
+![Crouched behind the line as artillery breaches the sandbags](docs/barrage.webp)
+
+The gameplay clip follows Support #13 toward B. It was captured frame by frame in Chromium at 960 × 540 using scripted controls and the game’s audio engine. The export plays at 24 fps. See the [rendering check](#compare-rendering-workload) for measured geometry counts.
 
 ## Play
 
@@ -44,7 +50,7 @@ After the battle, compare squad orders, kills and survivors in the [after-action
 
 ## Two Android phones on Wi-Fi
 
-1. Install the same 0.3.1 APK on both devices. Connect both to a trusted Wi-Fi network with private IPv4 addresses and communication between devices enabled.
+1. Install the same 0.4.0 APK on both devices. Connect both to a trusted Wi-Fi network with private IPv4 addresses and communication between devices enabled.
 2. On the first phone, position the squads, tap the group icon and select **Host match**.
 3. On the second phone, tap the group icon, enter the ten-character room code and select **Join match** within two minutes. Keep both apps in the foreground. The gold marker shows your partner.
 
@@ -87,10 +93,10 @@ The build produces `out/Ashline-debug.apk` and verifies it with apksigner. The l
 
 ## Performance and verification
 
-- `npm test` covers deployment, firing lanes, assignment, cover, combat, healing, flanking, smoke, shell breaches, match completion, phone packet validation and a two-client WebSocket session.
+- `npm test` covers deployment, firing lanes, assignment, cover, combat, healing, flanking, smoke, shell breaches, footing, bullet sound direction, weather, match completion, phone packet validation and a two-client WebSocket session.
 - Run `bash scripts/test-lan.sh` with a JDK and a private IPv4 network interface to exercise the Java transport locally. It checks room codes, rejection of a wrong code, 50 two-way message exchanges and disconnection.
 - `npm run benchmark` runs 18 seeded bot matches across three deployments. It measures the fixed-step simulation without browser rendering.
-- `npm run benchmark -- --balance` runs 96 matches with the default deployment and a wider range of seeds. On version 0.3.1, blue won 49 and red won 47. There were 55 objective wins, 41 eliminations and zero timeouts. Matches averaged 60.89 simulated seconds. This measures bot play only.
+- `npm run benchmark -- --balance` runs 96 matches with the default deployment and a wider range of seeds. On version 0.4.0, blue won 54 and red won 42. There were 61 objective wins, 35 eliminations and zero timeouts. Matches averaged 63.49 simulated seconds. This measures bot play only.
 - Rendering uses instanced infantry, close-range equipment detail, tiled terrain, cached static shadows, capped effects and adaptive resolution. AI, shooting and terrain meshes share a cached height field. Only nearby visible enemies receive world markers.
 - Two touch-emulated Chromium clients were paired through the Java socket transport with a test bridge. Physical Android Wi-Fi pairing and the native WebView bridge still need verification. Phone frame times, memory, audio quality and thermal behavior need physical-device testing. Profile a sustained 25v25 match on midrange Android hardware before raising the unit cap.
 
@@ -98,11 +104,12 @@ The build produces `out/Ashline-debug.apk` and verifies it with apksigner. The l
 
 Run `npm run dev` and open [the rendering check](http://localhost:5173/scripts/render-check.html) at 1280 × 720 with a device pixel ratio of 1. The page renders five roles and a zoomed view on seed 17. It records the second frame of each view after warming the static shadows. The table shows the means from Chromium with SwiftShader.
 
-| Version | Draw calls per frame | Triangles per frame |
-| --- | ---: | ---: |
-| 0.2 (`d5fa037`) | 33.7 | 160,813 |
-| 0.3.1 (`a9fb07b`) | 30.5 | 108,571 |
+| Version | Draw calls per frame | Triangles per frame | Rain lines per frame |
+| --- | ---: | ---: | ---: |
+| 0.2 (`d5fa037`) | 33.7 | 160,813 | 0 |
+| 0.3.1 (`a9fb07b`) | 30.5 | 108,571 | 0 |
+| 0.4.0 (`9397cdf`) | 30.3 | 89,256 | 1,960 |
 
-These six views averaged 32.5% fewer triangles. The counters measure submitted geometry and draw calls. Device frame times also depend on shading, transparency, resolution and the hardware.
+These six views averaged 17.8% fewer triangles than 0.3.1. Rain uses a single draw call and reduces its line count as adaptive resolution falls. The counters measure submitted geometry and draw calls. Device frame times also depend on shading, transparency, resolution and the hardware.
 
 Third-party notices are in [public/NOTICE.txt](public/NOTICE.txt).
