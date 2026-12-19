@@ -58,6 +58,28 @@ function smokeTexture() {
   map.colorSpace = T.SRGBColorSpace
   return map
 }
+// One stain mask for all casualties. The ragged edge and larger droplets
+// stay readable at low resolution, and the same mask feeds the damage cue.
+function stain() {
+  const image = document.createElement('canvas'),
+    r = random(237)
+  image.width = image.height = 192
+  const g = image.getContext('2d')
+  g.translate(96, 96)
+  g.fillStyle = '#640d09'
+  for (let i = 0; i < 148; i++) {
+    const a = r() * Math.PI * 2
+    const radius = i < 25 ? r() * 24 : 26 + Math.sqrt(r()) * 60
+    const size = i < 25 ? 11 + r() * 20 : 0.65 + r() ** 3 * 4.3
+    g.globalAlpha = 0.54 + 0.46 * r()
+    g.beginPath()
+    g.ellipse(radius * Math.cos(a), radius * Math.sin(a), size * (1 + r() * 0.68), size, a, 0, Math.PI * 2)
+    g.fill()
+  }
+  const map = new T.CanvasTexture(image)
+  map.colorSpace = T.SRGBColorSpace
+  return map
+}
 function pool(scene, geo, mat, n) {
   const mesh = new T.InstancedMesh(geo, mat, n)
   mesh.frustumCulled = false
@@ -167,7 +189,18 @@ export class World {
     )
     this.glow.renderOrder = 2
     this.trace = pool(scene, new T.BoxGeometry(), new T.MeshBasicMaterial({ color: 0xffdf96 }), 100)
-    this.blood = pool(scene, new T.CircleGeometry(1, 9), new T.MeshLambertMaterial({ color: 0x660d08 }), 100)
+    this.blood = pool(
+      scene,
+      new T.PlaneGeometry(2, 2),
+      new T.MeshLambertMaterial({
+        map: stain(),
+        transparent: true,
+        opacity: 0.91,
+        depthWrite: false,
+      }),
+      100,
+    )
+    this.blood.renderOrder = 1
     this.pools = [
       ...this.units.flat(),
       this.boots,
@@ -205,7 +238,7 @@ export class World {
   }
   particle(x, y, z, size, type, life, speed, tint) {
     if (this.fx.length >= 380) this.fx.shift()
-    this.fx.push({
+    const f = {
       x,
       y,
       z,
@@ -217,7 +250,9 @@ export class World {
       vy: rnd() * speed,
       vz: (rnd() - 0.5) * speed,
       tint,
-    })
+    }
+    this.fx.push(f)
+    return f
   }
   opening(p, yaw) {
     // Offset from the line of aim so the first objective is readable.
@@ -388,14 +423,35 @@ export class World {
       for (let i = 0; i < 10; i++)
         this.particle(e.x, e.y + height(e.x, e.z), e.z, 0.025 + rnd() * 0.08, 'debris', 0.42, 3, 0x910e0b)
     } else {
-      const barrel = e.role === 1 || e.role === 4 ? 1.08 : 1.39
       const length = Math.hypot(e.ex - e.x, e.ez - e.z)
-      const y = e.y + (e.ey - e.y) * Math.min(1, barrel / Math.max(0.01, length))
+      const barrel = Math.min(length, e.role === 1 || e.role === 4 ? 1.08 : 1.39)
+      const slope = (e.ey - e.y) / Math.max(0.01, length)
+      const y = e.y + slope * barrel
       const x = e.x + e.dx * barrel - e.dz * 0.19,
         z = e.z + e.dz * barrel + e.dx * 0.19
-      this.particle(x, y, z, 0.29, 'fire', 0.085, 0, 0xffcc61)
-      this.particle(x, y, z, 0.27, 'ash', 0.65, 0.48, 0xb3a99b)
-      if (rnd() < 0.45 || e.id === p.id) {
+      // The muzzle cone follows the actual shot. Clip to the point of impact
+      // when a wall stops a round closer than the barrel's length.
+      const flash = this.particle(x, y, z, 0.118, 'flash', 0.066, 0, 0xffe6a1)
+      flash.pitch = -Math.atan(slope)
+      flash.yaw = Math.atan2(e.dx, e.dz)
+      this.particle(x, y, z, 0.29, 'ash', 0.62, 0.45, 0xa9a299)
+      if (e.id === p.id) {
+        // Ejection velocity is relative to the receiver, perpendicular to aim.
+        const casing = this.particle(
+          e.x + e.dx * 0.46 - e.dz * 0.27,
+          e.y,
+          e.z + e.dz * 0.46 + e.dx * 0.27,
+          0.011,
+          'brass',
+          0.74,
+          0,
+          0xd3a768,
+        )
+        casing.vx = -e.dz * 2.7 - e.dx * 0.41
+        casing.vz = e.dx * 2.7 - e.dz * 0.41
+        casing.vy = 1.86 + rnd()
+      }
+      if (length > barrel && (rnd() < 0.45 || e.id === p.id)) {
         this.fx.push({ ...e, x, y, z, type: 'line', life: 0.087, max: 0.087, ey: e.ey })
       }
       if (e.stopped && Math.hypot(p.x - e.ex, p.z - e.ez) < 28) {
@@ -537,9 +593,9 @@ export class World {
       if (f.type === 'ash') {
         f.x += 0.7 * dt
         f.y += 1.2 * dt
-        const r = f.size * Math.min(1.4, 3 * k, 1.75 - k)
-        if (this.smoke.count < 120 && Math.hypot(f.x - this.cam.position.x, f.z - this.cam.position.z) > 2.5)
-          put(this.smoke, f.x, f.y, f.z, k, f.y, k, r, r, r, f.tint)
+        const r = f.size * Math.min(1.7, 4 * k, 2.1 - 1.6 * k)
+        if (this.plumes.count < 128 && Math.hypot(f.x - this.cam.position.x, f.z - this.cam.position.z) > 1.7)
+          put(this.plumes, f.x, f.y, f.z, this.cam.rotation.x, -yaw, f.x + k, r * 2.9, r * 2.9, 1, f.tint)
       } else {
         const r = f.size * k
         if (f.type === 'ember') {
@@ -562,11 +618,19 @@ export class World {
           if (this.glow.count < 80) put(this.glow, f.x, f.y, f.z, 0, -yaw, 0, r * 21, r * 21, 1, 0xe76419)
           continue
         }
-        if (f.type === 'fire' && this.glow.count < 80)
-          put(this.glow, f.x, f.y, f.z, 0, -yaw, 0, r * 10, r * 10, 1, 0xff7e28)
-        else f.vy -= dt * 12
-        if (this.sparks.count < 220)
-          put(this.sparks, f.x, f.y, f.z, k, 0, f.y, r, r * (f.type === 'fire' ? 1.65 : 1.22), r, f.tint)
+        if (f.type === 'flash') {
+          if (this.glow.count < 80) put(this.glow, f.x, f.y, f.z, 0, -yaw, 0, r * 15, r * 15, 1, 0xff8216)
+          if (this.sparks.count < 220)
+            put(this.sparks, f.x, f.y, f.z, f.pitch, f.yaw, 0, r, r, r * 2.58, f.tint)
+          continue
+        }
+        f.vy -= dt * 12
+        if (f.type === 'brass') {
+          if (this.sparks.count < 220)
+            put(this.sparks, f.x, f.y, f.z, k * 14, k * 29, 0, f.size, f.size * 2.65, f.size, f.tint)
+          continue
+        }
+        if (this.sparks.count < 220) put(this.sparks, f.x, f.y, f.z, k, 0, f.y, r, r * 1.22, r, f.tint)
       }
     }
   }
@@ -674,7 +738,8 @@ export class World {
       put(this.shadow, x, floor + 0.091, z, tiltX - 1.571, 0, 0, 1.5, 1.82)
       this.slopePatch(this.shadow, tiltX, tiltZ)
       if (fall) {
-        put(this.blood, x, floor + 0.082, z, -1.571, 0, 0, 0.59 * fall, 0.81 * fall)
+        const stain = clamp((s.tick - u.death) / 48, 0, 1)
+        put(this.blood, x, floor + 0.082, z, -1.571, 0, 0, 0.87 * stain, 1.22 * stain)
         this.slopePatch(this.blood, tiltX, tiltZ)
         put(
           this.blood,
@@ -684,8 +749,8 @@ export class World {
           -1.571,
           0,
           0,
-          0.35 * fall,
-          0.62 * fall,
+          0.61 * stain,
+          0.83 * stain,
         )
         this.slopePatch(this.blood, tiltX, tiltZ)
       }

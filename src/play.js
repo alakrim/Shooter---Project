@@ -448,6 +448,17 @@ function paint() {
     ctx.fillStyle = g
     ctx.fillRect(0, 0, w, h)
   }
+  if (hurt > 0) {
+    // Leave the reticle clear and keep the blood on the side that took the hit.
+    const side = Math.sin(hitBearing - input.yaw) < 0 ? -1 : 1
+    ctx.save()
+    ctx.translate(mid + side * w * 0.55, h * (0.46 + 0.085 * Math.cos(p.id)))
+    ctx.rotate(p.id * 0.83)
+    ctx.globalAlpha = 0.76 * hurt
+    const size = Math.min(h * 1.32, w * 0.67)
+    ctx.drawImage(world.blood.material.map.image, -size * 0.5, -size * 0.5, size, size)
+    ctx.restore()
+  }
   const scoped = input.zoom && p.role === 3 && p.hp && !p.load
   if (scoped) {
     const lens = h * 0.435
