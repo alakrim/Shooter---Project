@@ -501,8 +501,6 @@ function frame(now) {
       audio.voice(590, 182, 0.76, 0.16, 0, 'noise', 0.1)
     }
   }
-  world.render(s, p, input, dt)
-  paint()
   frames++
   if (now - sample > 2200) {
     const fps = (1000 * frames) / (now - sample)
@@ -514,6 +512,9 @@ function frame(now) {
     frames = 0
     sample = now
   }
+  // Resizing clears WebGL, so always draw after adjusting resolution.
+  world.render(s, p, input, dt)
+  paint()
   if (s.winner !== -1) end()
   else raf = requestAnimationFrame(frame)
 }
