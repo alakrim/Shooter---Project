@@ -4,6 +4,7 @@ import { receive } from './protocol.js'
 import { World } from './world.js'
 import {
   advance,
+  blastShielded,
   assign,
   clamp,
   create,
@@ -17,6 +18,7 @@ import {
 import { footfall } from './stride.js'
 import { height } from './ground.js'
 import { audio } from './sound.js'
+import { Mud } from './mud.js'
 
 const $ = (q) => document.querySelector(q),
   overlay = $('#overlay'),
@@ -49,7 +51,8 @@ let threat = 0,
   insideSmoke = 0
 let net,
   ally = -1
-const footsteps = new Int32Array(50)
+const footsteps = new Int32Array(50),
+  mud = new Mud()
 let left,
   right,
   stickX = 0,
@@ -89,6 +92,7 @@ function take(id) {
   input.zoom = input.crouch = false
   hurt = respawn = aimReturn = threat = flash = 0
   audio.reset()
+  mud.reset()
   for (const u of s.units) footsteps[u.id] = footfall(u)
   $('#insignia').innerHTML = icon(symbols[p.role])
   $('#identity b').textContent = roles[p.role].name + '  #' + String(p.id + 1).padStart(2, '0')
@@ -304,6 +308,14 @@ function tick() {
     if (s.tick >= respawn) take(assign(s))
   }
 }
+function splash(e) {
+  const d = distance(e, p)
+  if (d >= 16) return
+  const covered = blastShielded(e, p, s.obstacles)
+  const delay = mud.burst(e, p, input.yaw, s.tick, covered)
+  if (audio.bank)
+    audio.sample('slop', (0.13 + 1.1 * (1 - d / 16)) * (covered ? 0.45 : 1), 0, 0.74, false, delay)
+}
 function events(list) {
   for (const e of list) {
     world.event(e, p)
@@ -322,7 +334,10 @@ function events(list) {
         }
       }
     }
-    if (e.kind === 'shell') flash = clamp(1 - distance(e, p) / 22, 0, 1) * 0.7
+    if (e.kind === 'shell') {
+      flash = clamp(1 - distance(e, p) / 22, 0, 1) * 0.7
+      splash(e)
+    }
     if (e.kind === 'shot' && e.id === p.id) {
       const kick = [0.014, 0.007, 0.012, 0.026, 0.011][p.role] * (input.crouch ? 0.65 : 1)
       const next = Math.min(0.62, input.pitch + kick)
@@ -444,7 +459,7 @@ function radar(w, h, k) {
   ctx.restore()
 }
 
-function paint() {
+function paint(dt) {
   const w = innerWidth,
     h = innerHeight,
     mid = w / 2,
@@ -503,6 +518,7 @@ function paint() {
     }
     ctx.restore()
   }
+  mud.draw(ctx, w, h, dt, s.tick)
   if (threat > 0) {
     ctx.save()
     ctx.translate(mid, h / 2)
@@ -677,7 +693,7 @@ function frame(now) {
   }
   // Resizing clears WebGL, so always draw after adjusting resolution.
   world.render(s, p, input, dt)
-  paint()
+  paint(dt)
   if (s.winner !== -1) end()
   else raf = requestAnimationFrame(frame)
 }
@@ -728,4 +744,5 @@ export function start(plan, updateSound, connection = null) {
   resize()
   resume()
   audio.event({ kind: 'shell', x: burst.x, z: burst.z }, p, input.yaw)
+  splash(burst)
 }
