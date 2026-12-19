@@ -7,13 +7,15 @@
     "dev": "vite --host 0.0.0.0 --port 5173",
     "build": "vite build --base=./",
     "test": "node --test",
-    "android": "npm run build && bash android/build.sh"
+    "android": "npm run build && bash android/build.sh",
+    "host": "node server.js"
   },
   "dependencies": {
     "@fontsource/barlow": "5.3.1",
     "@fontsource/barlow-condensed": "5.3.1",
     "@fontsource/ibm-plex-mono": "5.3.2",
-    "three": "0.180.0"
+    "three": "0.180.0",
+    "ws": "8.23.4"
   },
   "devDependencies": {
     "vite": "7.3.2"

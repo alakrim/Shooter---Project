@@ -92,3 +92,54 @@ $('#start').onclick=()=>{
   audio.init()
   start(orders,soundButton)
 }
+
+// The companion server advertises co-op only when a match host is available.
+if(document.querySelector('meta[name=coop]')){
+  const coop=document.createElement('button')
+  coop.innerHTML=icon('people')
+  coop.setAttribute('aria-label','Co-op')
+  coop.title='Co-op'
+  $('.tools').prepend(coop)
+  coop.onclick=()=>{
+    modal.innerHTML='<label>LOCAL NETWORK / 2 PLAYERS</label><h2>CO-OP ASSAULT</h2><p>Lead a platoon together against 25 bots. Host with your current deployment, or enter a host’s code to use theirs.</p><button class="primary" id="host">HOST MATCH</button><input id="code" placeholder="6-CHARACTER CODE" maxlength="6" autocomplete="off" aria-label="Room code"><button id="join">JOIN MATCH</button><button id="cancel">CANCEL</button>'
+    $('#cancel').onclick=()=>modal.close()
+    $('#host').onclick=()=>connect({host:orders})
+    $('#join').onclick=()=>connect({join:$('#code').value.toUpperCase().trim()})
+    modal.showModal()
+  }
+  function connect(request){
+    audio.init()
+    const socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/battle')
+    let cancelled=false
+    modal.innerHTML='<label>CO-OP</label><h2>CONNECTING…</h2><p>Waiting for the host.</p><button id="cancel">CANCEL</button>'
+    function cancel(){
+      cancelled=true
+      audio.mix(false)
+      socket.close()
+      modal.close()
+      modal.removeEventListener('cancel',cancel)
+    }
+    modal.addEventListener('cancel',cancel)
+    $('#cancel').onclick=cancel
+    socket.onopen=()=>socket.send(JSON.stringify(request))
+    socket.onmessage=e=>{
+      if(cancelled)return
+      const msg=JSON.parse(e.data)
+      if(msg.code){
+        modal.querySelector('h2').textContent='ROOM '+msg.code
+        modal.querySelector('p').textContent='Have your partner open this server on the same network and join with this code. Match starts when they arrive. Code expires in two minutes.'
+      }else if(msg.start){
+        modal.removeEventListener('cancel',cancel)
+        modal.close()
+        start(msg.start,soundButton,{socket,msg})
+      }
+    }
+    socket.onclose=()=>{
+      if(cancelled)return
+      cancel()
+      modal.innerHTML='<h2>ROOM UNAVAILABLE</h2><p>Check the room code and network, or create a new room.</p><button class="primary">BACK</button>'
+      modal.querySelector('button').onclick=()=>modal.close()
+      modal.showModal()
+    }
+  }
+}

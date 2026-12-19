@@ -73,6 +73,7 @@ export function assign(s,excluded=[]){
   const p=choices[Math.floor(s.rng()*choices.length)]
   if(!p) return -1
   p.pitch=0
+  p.yaw=Math.atan2(p.gx-p.x,p.z-p.gz)
   p.crouch=false
   return p.id
 }
@@ -187,13 +188,13 @@ function player(s,u,input){
   if(input.reload && !u.load && u.ammo<r.magazine)u.load=1.85
   if(input.fire && !u.load && u.cd<=0 && u.ammo){
     // Align muzzle with the over-shoulder camera. Soft aim assist inside a narrow cone.
-    let yaw=u.yaw+.038, slope=Math.tan(u.pitch)+.025,best=u.zoom?.04:.066
+    let yaw=u.yaw+(u.zoom?.028:.052), slope=Math.tan(u.pitch)+(u.zoom?.011:.015),best=u.zoom?.04:.066
     for(const t of s.units){
       if(!t.hp||t.side===u.side)continue
       const x=t.x-u.x,z=t.z-u.z,l=a*x-b*z
       if(l<=0||l>r.range*1.35)continue
       const h=eye(t)-.17-eye(u),off=x*b+z*a
-      const delta=Math.hypot(off-.62,h-.42-(l+2.6)*Math.tan(u.pitch))/(l+2.6)
+      const delta=Math.hypot(off-(u.zoom?.57:1.04),h-.67-l*Math.tan(u.pitch))/(l+2.6)
       if(delta<best){
         yaw=Math.atan2(x,-z)
         slope=h/Math.hypot(x,z)

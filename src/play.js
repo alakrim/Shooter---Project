@@ -1,3 +1,4 @@
+import {receive} from './protocol.js'
 import {World} from './world.js'
 import {advance,assign,clamp,create,distance,roles,step} from './battle.js'
 import {height} from './models.js'
@@ -8,6 +9,7 @@ const modal=$('#modal'),keys=new Set()
 const input={x:0,z:0,pitch:0,yaw:0,zoom:false,fire:false,reload:false,crouch:false}
 let world,s,p,orders,drawSound,active=false,paused=false,swapAt=0,respawn=0,frags=0,hit=0,hurt=0
 let last,bank=0,raf,frames=0,sample,vignette
+let net,ally=-1
 let left,right,stickX=0,stickZ=0
 const touch=matchMedia('(pointer:coarse)').matches
 function resize(){
@@ -32,7 +34,7 @@ function take(id){
   if(id<0)return
   p=s.units[id]
   input.yaw=p.yaw
-  input.pitch=-.107
+  input.pitch=-.152
   input.zoom=input.crouch=false
   hurt=respawn=0
   $('#identity b').textContent=roles[p.role].name+'  #'+String(p.id+1).padStart(2,'0')
@@ -42,10 +44,18 @@ function take(id){
 }
 function swap(){
   if(!active||paused||!p.hp||s.tick<swapAt||s.alive[0]<2)return
+  if(net){transmit(true);return}
   take(assign(s,[p.id]))
   swapAt=s.tick+240
 }
+function detach(){
+  if(!net)return
+  net.socket.onclose=net.socket.onmessage=null
+  net.socket.close()
+  net=null
+}
 function exit(){
+  detach()
   active=false
   cancelAnimationFrame(raf)
   document.exitPointerLock?.()
@@ -57,11 +67,13 @@ function exit(){
 }
 function pause(){
   if(!active||paused)return
+  cancelAnimationFrame(raf)
   paused=true
   clear()
   audio.mix(false)
   document.exitPointerLock?.()
   modal.innerHTML='<label>BLACK RIDGE</label><h2>PAUSED</h2><p>'+ (touch?'Left thumb to move. Drag on the right to look. Hold the bullet button to fire.':'WASD to move. Click the field for mouse look, or drag to aim. Fire with left click or Space. Right click to zoom. C crouches, R reloads, Q swaps.')+'</p><p>'+roles[p.role].gun+' · '+roles[p.role].task+' · Nearest flag on deployment: '+p.order+'</p><button class="primary">RESUME</button><button id="mix"></button><button id="leave">RETURN TO MAP</button>'
+  if(net)modal.querySelector('h2').textContent='CO-OP / MATCH STILL LIVE'
   const label=()=>$('#mix').textContent=audio.enabled?'MUTE SOUND':'ENABLE SOUND'
   label()
   $('#mix').onclick=()=>{audio.toggle();label();drawSound()}
@@ -78,12 +90,14 @@ function resume(){
   raf=requestAnimationFrame(frame)
 }
 function end(){
+  if(net){modal.close();detach();orders=null}
   paused=true
   clear()
   document.exitPointerLock?.()
   audio.mix(false)
   const score=s.score.map(Math.floor)
   modal.innerHTML='<label>AFTER ACTION / BLACK RIDGE</label><h2>'+['VICTORY','DEFEAT','STALEMATE'][s.winner]+'</h2><p><strong>'+score[0]+' — '+score[1]+' points</strong> · '+Math.floor(s.tick*step)+'s fought</p><p>'+s.alive[0]+' of 25 troops survived. You eliminated '+frags+' enemies.</p><button class="primary">REDEPLOY</button><button id="leave">CHANGE ORDERS</button>'
+  if(!orders)modal.querySelector('.primary').hidden=true
   modal.querySelector('.primary').onclick=()=>{exit();start(orders,drawSound)}
   $('#leave').onclick=exit
   modal.showModal()
@@ -145,7 +159,7 @@ $('#fire').onpointerdown=e=>{
 $('#fire').onpointermove=field.onpointermove
 function release(e){
   if(e.pointerId===left?.pointerId){left=null;stickX=stickZ=0;$('#stick i').style.transform=''}
-  if(e.pointerId===right?.pointerId){right=null;input.fire=false}
+  if(e.pointerId===right?.pointerId){right=null;}
   if(e.target===$('#fire')||e.pointerType==='mouse')input.fire=false
 }
 window.addEventListener('pointerup',release)
@@ -176,9 +190,21 @@ function tick(){
   if(keys.has('ArrowLeft'))look(-17,0)
   if(keys.has('ArrowUp'))look(0,-12)
   if(keys.has('ArrowDown'))look(0,12)
+  if(net){
+    if(!net.sent || performance.now()-net.sent>28 || input.reload)transmit()
+    input.reload=false
+    return
+  }
   advance(s,{[p.id]:input})
   input.reload=false
-  for(const e of s.events){
+  events(s.events)
+  if(!p.hp){
+    if(!respawn)respawn=s.tick+45
+    if(s.tick>=respawn)take(assign(s))
+  }
+}
+function events(list){
+  for(const e of list){
     world.event(e,p)
     audio.event(e,p)
     if(e.kind==='hit'){
@@ -187,12 +213,33 @@ function tick(){
     }
     if(e.kind==='shot' && e.id===p.id)input.pitch=Math.min(.59,input.pitch+.009)
   }
-  if(!p.hp){
-    if(!respawn)respawn=s.tick+45
-    if(s.tick>=respawn)take(assign(s))
+}
+
+function transmit(swap=false){
+  if(net.socket.readyState!==WebSocket.OPEN)return
+  net.sent=performance.now()
+  net.socket.send(JSON.stringify({...input,id:p.id,swap}))
+}
+function online(connection){
+  net=connection
+  const {socket,msg}=net
+  receive(s,msg.state)
+  take(msg.id)
+  socket.onmessage=e=>{
+    const packet=JSON.parse(e.data)
+    receive(s,packet.state)
+    ally=packet.ally
+    swapAt=packet.cooldown
+    if(packet.id!==p.id)take(packet.id)
+    if(!paused)events(packet.events)
+    if(s.winner!==-1)end()
   }
-  hit=Math.max(0,hit-step)
-  hurt=Math.max(0,hurt-step*1.6)
+  socket.onclose=()=>{
+    exit()
+    modal.innerHTML='<h2>CO-OP ENDED</h2><p>Your partner or the host disconnected.</p><button class="primary">RETURN TO MAP</button>'
+    modal.querySelector('button').onclick=()=>modal.close()
+    modal.showModal()
+  }
 }
 
 const cyan='#79dcff',coral='#ff7861'
@@ -214,7 +261,7 @@ function paint(){
     ctx.fillStyle=g
     ctx.fillRect(0,0,w,h)
   }
-  const r=h*.082,rx=w*.89,ry=h*.127
+  const r=h*.082,rx=w*.965-r-Math.min(h*.157,w*.115),ry=h*.127
   dot(rx,ry,r,'#0a1a22aa')
   ctx.strokeStyle='#e2f6ff69'
   ctx.lineWidth=1
@@ -234,7 +281,7 @@ function paint(){
     if(l>44)continue
     const loc=world.project(u.x,height(u.x,u.z)+(u.crouch?1.67:2.11),u.z)
     if(loc){
-      if(!u.side)dot(loc.x,loc.y,3*k,cyan)
+      if(!u.side)dot(loc.x,loc.y,(u.id===ally?6:3)*k,u.id===ally?'#ffbb40':cyan)
       else if(l<30){
         ctx.fillStyle=coral
         ctx.beginPath()
@@ -287,6 +334,8 @@ function frame(now){
   if(!active||paused)return
   const dt=clamp((now-last)/1000,0,.2)
   last=now
+  hit=Math.max(0,hit-dt)
+  hurt=Math.max(0,hurt-dt*1.6)
   bank+=dt
   while(bank>=step && s.winner===-1){tick();bank-=step}
   world.render(s,p,input,dt)
@@ -294,20 +343,21 @@ function frame(now){
   frames++
   if(now-sample>2200){
     const fps=1000*frames/(now-sample)
-    const scale=clamp(world.scale+(fps<28?-.12:fps>54?.05:0),.55,1)
+    const scale=clamp(world.scale+(fps<28?-.12:fps>54?.05:0),.72,1)
     if(scale!==world.scale){world.scale=scale;world.resize()}
     frames=0;sample=now
   }
   if(s.winner!==-1)end()
   else raf=requestAnimationFrame(frame)
 }
-export function start(plan,updateSound){
+export function start(plan,updateSound,connection=null){
   orders=plan
   drawSound=updateSound
   try{
     world??=new World($('#view'))
   }catch(err){
     audio.mix(false)
+    if(connection){connection.socket.onclose=null;connection.socket.close()}
     console.error(err)
     modal.innerHTML='<h2>3D UNAVAILABLE</h2><p>Use a current WebGL 2 browser with hardware acceleration enabled.</p><button class="primary">RETURN</button>'
     modal.querySelector('button').onclick=()=>modal.close()
@@ -319,7 +369,9 @@ export function start(plan,updateSound){
   s=create(orders)
   active=true
   bank=hit=swapAt=frags=0
-  take(assign(s))
+  ally=-1
+  if(connection)online(connection)
+  else take(assign(s))
   world.reset()
   world.burst(p.x>26?p.x-9:p.x+9,p.z-14)
   resize()

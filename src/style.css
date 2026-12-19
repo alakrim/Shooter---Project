@@ -166,3 +166,5 @@ dialog .primary{margin-top:1em;font-size:1.25em;height:auto}
 @media(min-height:561px){
   #stick{width:min(17vh,10em);height:min(17vh,10em)}
 }
+#swap{top:calc(6% + 3.1em);width:5.25em}
+#code{display:block;width:100%;margin-top:1.6em;background:#101719;padding:.7em;color:white;letter-spacing:.1em;font:500 16px var(--mono);text-align:center;border:1px solid #fff4;text-transform:uppercase;user-select:text;-webkit-user-select:text}

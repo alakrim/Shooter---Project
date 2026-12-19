@@ -33,16 +33,26 @@ function put(mesh,x,y,z,rx,ry,rz,w=1,h=1,d=1,tint){
 }
 export class World{
   constructor(canvas){
-    const renderer=this.renderer=new T.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance',alpha:false})
+    const renderer=this.renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',alpha:false})
     this.scale=1
     this.resize()
     this.cam=new T.PerspectiveCamera(54,innerWidth/innerHeight,.055,76)
     const scene=this.scene=new T.Scene()
     scene.background=new T.Color(0x9caeb3)
     scene.fog=new T.FogExp2(0x9caeb3,.031)
-    const ambient=new T.HemisphereLight(0xdbeafb,0xbcb0a0,1.66)
-    const sun=new T.DirectionalLight(0xffddb4,2.24)
-    sun.position.set(-18,26,-32)
+    const ambient=new T.HemisphereLight(0xdbeafb,0xbcb0a0,2.25)
+    const sun=new T.DirectionalLight(0xffddb4,2.75)
+    sun.position.set(-56,72,-55)
+    // Static geometry is baked once. Moving troops use inexpensive contact shadows.
+    renderer.shadowMap.enabled=true
+    renderer.shadowMap.type=T.PCFShadowMap
+    renderer.shadowMap.autoUpdate=false
+    renderer.shadowMap.needsUpdate=true
+    sun.castShadow=true
+    sun.shadow.mapSize.set(2048,2048)
+    Object.assign(sun.shadow.camera,{left:-70,right:70,bottom:-62,top:62,near:1,far:210})
+    sun.shadow.normalBias=.055
+    sun.shadow.bias=-.0002
     scene.add(sun,ambient)
     const sky=new T.Mesh(new T.SphereGeometry(66,32,20),new T.ShaderMaterial({
       side:T.BackSide,depthWrite:false,
@@ -64,7 +74,9 @@ export class World{
     scene.add(sky)
     const solid=new T.MeshLambertMaterial({vertexColors:true})
     landscape(scene,solid)
+    scene.children.forEach(m=>{if(m.material===solid)m.receiveShadow=m.castShadow=true})
     this.units=[0,1].map(s=>[pool(scene,body(s),solid,25),pool(scene,leg(s),solid,50)])
+    this.units.flat().forEach(m=>m.receiveShadow=true)
     this.shadow=pool(scene,new T.PlaneGeometry(),new T.MeshBasicMaterial({color:0x100c0b,transparent:true,opacity:.73,map:texture([[0,1],[.5,.67],[1,0]]),depthWrite:false}),50)
     this.flags=pool(scene,new T.BoxGeometry(),new T.MeshLambertMaterial(),3)
     this.sparks=pool(scene,new T.IcosahedronGeometry(),new T.MeshBasicMaterial(),220)
@@ -130,7 +142,7 @@ export class World{
       const f=this.fx[i]
       const k=f.life/f.max
       f.life-=dt
-      if(f.life<=0){this.fx[i]=this.fx.at(-1);this.fx.pop();continue}
+      if(f.life<=0){this.fx[i]=this.fx[this.fx.length-1];this.fx.pop();continue}
       if(f.type==='line'){
         if(this.trace.count>=100)continue
         const dx=f.ex-f.x,dz=f.ez-f.z,dy=f.ey-f.y,length=Math.hypot(dx,dz,dy)
@@ -141,7 +153,7 @@ export class World{
       if(f.type==='ash'){
         f.x+=.7*dt;f.y+=1.2*dt
         const r=f.size*Math.min(1.4,3*k,1.75-k)
-        if(this.smoke.count<120)put(this.smoke,f.x,f.y,f.z,k,f.y,k,r,r,r,f.tint)
+        if(this.smoke.count<120 && Math.hypot(f.x-this.cam.position.x,f.z-this.cam.position.z)>2.5)put(this.smoke,f.x,f.y,f.z,k,f.y,k,r,r,r,f.tint)
       }else{
         const r=f.size*k
         if(f.type==='fire' && this.glow.count<80)put(this.glow,f.x,f.y,f.z,0,-yaw,0,r*10,r*10,1,0xff7e28)
@@ -154,9 +166,9 @@ export class World{
     const {cam}=this,yaw=input.yaw
     const a=Math.sin(yaw),b=Math.cos(yaw),walk=p.walking?Math.sin(p.cycle):0
     const zoom=input.zoom,sh=this.shake
-    const back=wall(p.x,1.6,p.z,-a,0,b,zoom?1.32:2.66)
-    const offset=zoom?.56:.7
-    cam.position.set(p.x+b*offset-a*back,height(p.x,p.z)+(p.crouch?1.35:1.93)-Math.sin(input.pitch)*back+.033*walk,p.z+a*offset+b*back)
+    const back=wall(p.x,1.6,p.z,-a,0,b,zoom?1.58:3.58)
+    const offset=zoom?.57:1.04
+    cam.position.set(p.x+b*offset-a*back,height(p.x,p.z)+(p.crouch?1.49:2.18)-Math.sin(input.pitch)*back+.033*walk,p.z+a*offset+b*back)
     cam.position.y=Math.max(cam.position.y,height(cam.position.x,cam.position.z)+.45)
     cam.rotation.set(input.pitch+(rnd()-.45)*sh,-yaw+(rnd()-.5)*sh,walk*.007,'YXZ')
     this.shake*=Math.exp(-dt*11)
@@ -169,19 +181,22 @@ export class World{
     for(const mesh of this.pools)mesh.count=0
     for(const u of s.units){
       const x=u.x,z=u.z
-      if(distance(p,u)>57 || (x-cam.position.x)*a-(z-cam.position.z)*b<-.6)continue
+      const forward=(x-cam.position.x)*a-(z-cam.position.z)*b
+      const lateral=(x-cam.position.x)*b+(z-cam.position.z)*a
+      if(u!==p && (forward<.1 || forward>57 || Math.abs(lateral)>1.65+forward*cam.aspect*.65))continue
+      if(u!==p && forward<back && Math.abs(lateral)<1.35)continue
       const floor=height(x,z)
       const fall=u.hp?0:clamp((s.tick-u.death)/14,0,1)
       const run=u.walking?Math.sin(u.cycle)*(u.crouch?.24:.56):0
       const y=floor+.855-.68*fall-(u.crouch?.34:0)*(1-fall)+.058*Math.abs(run)
       const [torso,legs]=this.units[u.side]
       const angle=u===p?yaw:u.yaw,cs=Math.cos(angle),sn=Math.sin(angle)
-      put(this.shadow,x,floor+.075,z,-1.571,-angle,0,1.48,2.35)
+      put(this.shadow,x,floor+.075,z,-1.571,-angle,0,1.7,2.5)
       if(fall){
         put(this.blood,x,floor+.064,z,-1.571,angle,.1,.59*fall,.81*fall)
         put(this.blood,x+.21,floor+.068,z+.4,-1.571,angle,.2,.35*fall,.62*fall)
       }
-      if(u!==p && distance(p,u)<1.07)continue
+      if(u===p && back<.9)continue
       put(torso,x,y,z,fall*1.51+(u===p?input.pitch:0)-(u.walking?.14:.03),-angle,fall*.13)
       for(const sign of [-1,1]){
         put(legs,x+sign*.129*cs,y,z+sign*.129*sn,run*sign+fall*1.56+(u.crouch&&!fall?.48:0),-angle,sign*.096,1,u.crouch&&!fall?.74:1,1)
