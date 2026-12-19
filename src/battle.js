@@ -1,3 +1,5 @@
+import {height,random} from './ground.js'
+export {random} from './ground.js'
 // Fixed 30 Hz world, metres, +z south. No rendering, DOM or timer dependencies.
 export const step = 1/30
 export const roles = [
@@ -9,9 +11,6 @@ export const roles = [
 ]
 export const clamp=(n,a,b)=>Math.max(a,Math.min(n,b))
 export const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
-export function random(seed){
-  return ()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
-}
 export const objectives=[-33,0,33].map((x,i)=>({x,z:0,name:'ABC'[i]}))
 export const plan=()=>[[-39,18],[-13,17],[2,26],[38,20],[21,26]].map(([x,z])=>({x,z}))
 export const opposing=()=>[[37,19],[7,19],[-26,18],[-43,27],[-7,26]].map(([x,z])=>({x,z:-z}))
@@ -25,13 +24,14 @@ for(const side of [-1,1]){
     cover.push({x:x*side,z:z*side,w,d,h,kind:'stone'})
   }
 }
+for(const c of cover)c.top=height(c.x,c.z)+c.h
 // First hit against a box, direction parameterized by horizontal distance.
 export function wall(x,y,z,dx,dy,dz,max){
   const ix=1/(dx||1e-8),iz=1/(dz||1e-8)
   for(const c of cover){
     const t=(c.x-x)*ix,u=(c.z-z)*iz,w=Math.abs(c.w*.5*ix),d=Math.abs(c.d*.5*iz)
     const a=Math.max(0,t-w,u-d), b=Math.min(max,t+w,u+d)
-    if(a<=b && y+dy*a<=c.h) max=a
+    if(a<=b && y+dy*a<=c.top) max=a
   }
   return max
 }
@@ -86,7 +86,16 @@ function damage(s,u,hp,killer){
     if(killer)killer.kills++
   }
 }
-const eye=u=>u.crouch?.91:1.49
+const eye=u=>height(u.x,u.z)+(u.crouch?.91:1.49)
+function trace(x,y,z,dx,dy,dz,max){
+  const d=wall(x,y,z,dx,dy,dz,max)
+  for(let i=1;i<d;i+=1.2)if(y+dy*i<height(x+dx*i,z+dz*i))return i
+  return d
+}
+export function visible(u,t){
+  const d=distance(t,u)
+  return d<.01 || trace(u.x,eye(u),u.z,(t.x-u.x)/d,(eye(t)-.18-eye(u))/d,(t.z-u.z)/d,d)>=d
+}
 function shoot(s,u,yaw,slope,manual){
   const r=roles[u.role],rng=s.rng
   const spread=r.spread*(manual?(u.zoom?.09:.38):1.55)*(u.walking?1.35:1)*(u.crouch?.65:1)+u.suppression*(manual?.008:.048)
@@ -101,14 +110,14 @@ function shoot(s,u,yaw,slope,manual){
       u.burst=0
     }
   }
-  let end=wall(u.x,y,u.z,dx,slope,dz,Math.min(r.range*1.35,slope<0?-y/slope:80)),victim
+  let end=trace(u.x,y,u.z,dx,slope,dz,Math.min(r.range*1.35,76)),victim
   for(const t of s.units){
     if(t.hp<=0||t.side===u.side)continue
     const x=t.x-u.x,z=t.z-u.z,l=dx*x+dz*z
     if(l<0||l>end)continue
-    const miss=Math.abs(x*dz-z*dx),height=y+l*slope
-    if(miss<2 && height<2.6)t.suppression=Math.min(1,t.suppression+(u.role===2?.55:.18))
-    if(miss<(manual?.46:.34) && height>0 && height<eye(t)+.32){end=l;victim=t}
+    const miss=Math.abs(x*dz-z*dx),impact=y+l*slope
+    if(miss<2 && impact<eye(t)+1)t.suppression=Math.min(1,t.suppression+(u.role===2?.55:.18))
+    if(miss<(manual?.46:.34) && impact>height(t.x,t.z) && impact<eye(t)+.32){end=l;victim=t}
   }
   s.events.push({kind:'shot',id:u.id,x:u.x,y,z:u.z,dx,dz,ex:u.x+dx*end,ey:y+slope*end,ez:u.z+dz*end})
   if(victim){
@@ -123,7 +132,7 @@ function seek(s,u){
     if(t.side===u.side||t.hp<=0)continue
     const d=distance(t,u)
     if(d>=near||!d)continue
-    if(wall(u.x,eye(u),u.z,(t.x-u.x)/d,(eye(t)-.18-eye(u))/d,(t.z-u.z)/d,d)<d)continue
+    if(!visible(u,t))continue
     u.target=t.id
     near=d
   }
@@ -195,7 +204,7 @@ function player(s,u,input){
       if(l<=0||l>r.range*1.35)continue
       const h=eye(t)-.17-eye(u),off=x*b+z*a
       const delta=Math.hypot(off-(u.zoom?.57:1.04),h-.67-l*Math.tan(u.pitch))/(l+2.6)
-      if(delta<best){
+      if(delta<best && visible(u,t)){
         yaw=Math.atan2(x,-z)
         slope=h/Math.hypot(x,z)
         best=delta
@@ -233,7 +242,7 @@ export function advance(s,inputs={}){
     }else if(!u.ammo)u.load=2
     if(u.role===4 && s.tick%30===0){
       for(const t of s.units){
-        if(t.hp && t.side===u.side && t.hp<100 && distance(u,t)<5){
+        if(t.hp && t.side===u.side && t.hp<100 && t.aid!==s.tick && distance(u,t)<5){
           t.hp=Math.min(100,t.hp+10)
           t.aid=s.tick
         }

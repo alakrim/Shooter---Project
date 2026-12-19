@@ -41,6 +41,7 @@ roles.forEach((role,i)=>{
   card.onclick=()=>select(selected===i?-1:i)
   unit.onpointerdown=e=>{
     e.stopPropagation()
+    if(drag)return
     drag={id:e.pointerId,x:e.clientX,y:e.clientY,moved:false}
     unit.setPointerCapture(e.pointerId)
     select(i)
@@ -74,10 +75,18 @@ function draw(){
 function relocate(e){
   const r=map.getBoundingClientRect()
   const p={x:clamp(((e.clientX-r.left)/r.width-.5)*120,-51,51),z:clamp(((e.clientY-r.top)/r.height-.5)*80,16,27)}
-  if(!orders.some((q,i)=>selected!==i && distance(q,p)<8)){
-    orders[selected]=p
-    draw()
+  // Snap occupied drops to the nearest free space, including on narrow screens.
+  const free=v=>orders.every((q,i)=>selected===i || distance(q,v)>=8)
+  let target=p
+  if(!free(p)){
+    let best=Infinity
+    for(let x=-51;x<=51;x++)for(let z=16;z<=27;z++){
+      const v={x,z},d=distance(p,v)
+      if(d<best && free(v)){best=d;target=v}
+    }
   }
+  orders[selected]=target
+  draw()
 }
 map.onpointerdown=e=>{
   if(e.target.closest('button')||selected<0||drag)return

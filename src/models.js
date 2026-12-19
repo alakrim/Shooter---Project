@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {random,cover,objectives} from './battle.js'
+import {height,craters} from './ground.js'
 
 const up=new T.Vector3(0,1,0)
 const cube=new T.BoxGeometry().toNonIndexed(),stone=new T.DodecahedronGeometry(1),shard=new T.IcosahedronGeometry(1)
@@ -100,21 +101,6 @@ export function leg(side){
   m.box(0,-.77,-.055,.173,.16,.306,0x302725)
   m.box(0,-.847,-.055,.18,.036,.316,0x211c1a)
   return m.finish()
-}
-const craters=[]
-const rng=random(115)
-for(let i=0;i<62;i++)craters.push({x:rng()*114-57,z:rng()*80-40,r:rng()*2.2+1.6})
-export function height(x,z){
-  const edge=Math.max(Math.abs(x)-52,Math.abs(z)-35,0)
-  let y=.14*Math.sin(x*.48+z*.24)+.1*Math.sin(z*.77-x*.19)+.23*Math.sin(x*.14-z*.21)
-  y+=Math.min(11,edge*.41)*(.86+.38*Math.cos(x*.5+z*.32)+.33*Math.sin(x*.19-z*.49))
-  y-=Math.max(0,1-Math.abs(Math.abs(z)-19-Math.sin(x*.5))*.44)*.81
-  for(const c of craters){
-    if(Math.abs(x-c.x)>c.r||Math.abs(z-c.z)>c.r)continue
-    const l=Math.hypot(x-c.x,z-c.z)/c.r
-    if(l<1)y+=l>.69?(1-l)*.86:l*1.35-.68
-  }
-  return y
 }
 export function landscape(scene,material){
   const r=random(281),pick=a=>a[Math.floor(r()*a.length)]

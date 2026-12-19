@@ -1,5 +1,6 @@
 import * as T from 'three'
-import {body,leg,landscape,height} from './models.js'
+import {height} from './ground.js'
+import {body,leg,landscape} from './models.js'
 import {clamp,distance,wall,roles} from './battle.js'
 
 const rnd=Math.random, vec=new T.Vector3(), obj=new T.Object3D(), color=new T.Color()
@@ -118,12 +119,12 @@ export class World{
     }else if(e.kind==='hit'){
       for(let i=0;i<10;i++)this.particle(e.x,e.y+height(e.x,e.z),e.z,.025+rnd()*.08,'debris',.42,3,0x910e0b)
     }else{
-      const y=e.y+height(e.x,e.z)
+      const y=e.y
       const x=e.x+e.dx*1.35-e.dz*.19,z=e.z+e.dz*1.35+e.dx*.19
       this.particle(x,y,z,.29,'fire',.085,0,0xffcc61)
       this.particle(x,y,z,.27,'ash',.65,.48,0xb3a99b)
       if(rnd()<.45||e.id===p.id){
-        this.fx.push({...e,x,y,z,type:'line',life:.087,max:.087,ey:height(e.ex,e.ez)+e.ey})
+        this.fx.push({...e,x,y,z,type:'line',life:.087,max:.087,ey:e.ey})
       }
       if(e.id===p.id)this.shake=.037
     }
@@ -166,7 +167,7 @@ export class World{
     const {cam}=this,yaw=input.yaw
     const a=Math.sin(yaw),b=Math.cos(yaw),walk=p.walking?Math.sin(p.cycle):0
     const zoom=input.zoom,sh=this.shake
-    const back=wall(p.x,1.6,p.z,-a,0,b,zoom?1.58:3.58)
+    const back=wall(p.x,height(p.x,p.z)+1.85,p.z,-a,0,b,zoom?1.58:3.58)
     const offset=zoom?.57:1.04
     cam.position.set(p.x+b*offset-a*back,height(p.x,p.z)+(p.crouch?1.49:2.18)-Math.sin(input.pitch)*back+.033*walk,p.z+a*offset+b*back)
     cam.position.y=Math.max(cam.position.y,height(cam.position.x,cam.position.z)+.45)

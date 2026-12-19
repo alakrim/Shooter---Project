@@ -1,7 +1,7 @@
 import {receive} from './protocol.js'
 import {World} from './world.js'
-import {advance,assign,clamp,create,distance,roles,step} from './battle.js'
-import {height} from './models.js'
+import {advance,assign,clamp,create,distance,roles,step,visible} from './battle.js'
+import {height} from './ground.js'
 import {audio} from './sound.js'
 
 const $=q=>document.querySelector(q),overlay=$('#overlay'),ctx=overlay.getContext('2d')
@@ -98,7 +98,7 @@ function end(){
   const score=s.score.map(Math.floor)
   modal.innerHTML='<label>AFTER ACTION / BLACK RIDGE</label><h2>'+['VICTORY','DEFEAT','STALEMATE'][s.winner]+'</h2><p><strong>'+score[0]+' — '+score[1]+' points</strong> · '+Math.floor(s.tick*step)+'s fought</p><p>'+s.alive[0]+' of 25 troops survived. You eliminated '+frags+' enemies.</p><button class="primary">REDEPLOY</button><button id="leave">CHANGE ORDERS</button>'
   if(!orders)modal.querySelector('.primary').hidden=true
-  modal.querySelector('.primary').onclick=()=>{exit();start(orders,drawSound)}
+  modal.querySelector('.primary').onclick=()=>{exit();if(orders)start(orders,drawSound)}
   $('#leave').onclick=exit
   modal.showModal()
 }
@@ -159,7 +159,7 @@ $('#fire').onpointerdown=e=>{
 $('#fire').onpointermove=field.onpointermove
 function release(e){
   if(e.pointerId===left?.pointerId){left=null;stickX=stickZ=0;$('#stick i').style.transform=''}
-  if(e.pointerId===right?.pointerId){right=null;}
+  if(e.pointerId===right?.pointerId)right=null
   if(e.target===$('#fire')||e.pointerType==='mouse')input.fire=false
 }
 window.addEventListener('pointerup',release)
@@ -249,6 +249,9 @@ function dot(x,y,r,c){
   ctx.arc(x,y,r,0,Math.PI*2)
   ctx.fill()
 }
+function text(node,value){
+  if(node.textContent!==value)node.textContent=value
+}
 function paint(){
   const w=innerWidth,h=innerHeight,mid=w/2,k=clamp(h/720,.64,1.6)
   ctx.clearRect(0,0,w,h)
@@ -282,7 +285,7 @@ function paint(){
     const loc=world.project(u.x,height(u.x,u.z)+(u.crouch?1.67:2.11),u.z)
     if(loc){
       if(!u.side)dot(loc.x,loc.y,(u.id===ally?6:3)*k,u.id===ally?'#ffbb40':cyan)
-      else if(l<30){
+      else if(l<30 && visible(p,u)){
         ctx.fillStyle=coral
         ctx.beginPath()
         ctx.moveTo(loc.x-4*k,loc.y-3*k)
@@ -319,19 +322,21 @@ function paint(){
   ctx.fillRect(-1,-1,2.4,2.4)
   ctx.restore()
   $('#identity i').style.width=p.hp+'%'
-  $('#identity span').textContent=s.alive[0]+' / 25  ALIVE'
+  text($('#identity span'),s.alive[0]+' / 25  ALIVE')
   const board='<b>'+Math.min(100,Math.floor(s.score[0]))+'</b>'+s.flags.map(f=>'<span style="color:'+([cyan,coral][f.owner]||'white')+'">'+f.name+'</span>').join('')+'<b>'+Math.min(100,Math.floor(s.score[1]))+'</b>'
   if($('#score').dataset.board!==board){$('#score').innerHTML=board;$('#score').dataset.board=board}
-  $('#reload b').textContent=p.load?'RELOADING':p.ammo+' / '+roles[p.role].magazine
-  $('#swap').disabled=s.tick<swapAt||s.alive[0]<2||!p.hp
-  $('#swap span').textContent=s.tick<swapAt?Math.ceil((swapAt-s.tick)/30)+'s':'SWAP'
+  text($('#reload b'),p.load?'RELOADING':p.ammo+' / '+roles[p.role].magazine)
+  const disabled=s.tick<swapAt||s.alive[0]<2||!p.hp
+  if($('#swap').disabled!==disabled)$('#swap').disabled=disabled
+  text($('#swap span'),s.tick<swapAt?Math.ceil((swapAt-s.tick)/30)+'s':'SWAP')
   const capture=s.flags.find(f=>distance(f,p)<7)
   const status=!p.hp?'KILLED IN ACTION  /  SWITCHING SOLDIER':s.impact && distance(s.impact,p)<9?'INCOMING ARTILLERY':p.aid>0&&s.tick-p.aid<22?'+  FIELD DRESSING':capture?(capture.owner===0?'DEFENDING ':'CAPTURING ')+capture.name:s.tick<125?(touch?'LEFT MOVE   /   RIGHT LOOK   /   HOLD TO FIRE':'WASD MOVE   /   CLICK TO AIM & FIRE   /   P PAUSE'):''
-  $('#status').textContent=status
+  text($('#status'),status)
 }
 
 function frame(now){
   if(!active||paused)return
+  if(innerWidth<innerHeight && !net){last=now;raf=requestAnimationFrame(frame);return}
   const dt=clamp((now-last)/1000,0,.2)
   last=now
   hit=Math.max(0,hit-dt)

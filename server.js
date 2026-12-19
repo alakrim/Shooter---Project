@@ -57,8 +57,9 @@ export function host(){
     for(const peer of peers){
       transfer(peer)
       peer.cooldown=0
-      send(peer,{start:room.orders,id:peer.id,state:snapshot(s)})
     }
+    const initial=snapshot(s)
+    for(const peer of peers)send(peer,{start:room.orders,id:peer.id,state:initial})
     let events=[]
     room.timer=setInterval(()=>{
       const inputs={}

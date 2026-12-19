@@ -1,3 +1,4 @@
+import {height} from '../src/ground.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {advance,assign,create,plan,route,move,wall,roles} from '../src/battle.js'
@@ -27,8 +28,8 @@ test('parapets stop bodies and low shots, standing shots clear sandbags',()=>{
   const p={x:45,z:16}
   move(p,0,-1.3)
   assert.ok(p.z>=14.8)
-  assert.equal(wall(45,.9,16,0,0,-1,6),1.5)
-  assert.equal(wall(45,1.55,16,0,0,-1,6),6)
+  assert.equal(wall(45,.9+height(45,14),16,0,0,-1,6),1.5)
+  assert.equal(wall(45,1.55+height(45,14),16,0,0,-1,6),6)
 })
 
 test('manual trigger hits an enemy, respects fire delay and reloads',()=>{
