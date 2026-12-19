@@ -1,0 +1,502 @@
+import * as T from 'three'
+import { random, cover, objectives, clamp } from './battle.js'
+import { height, craters } from './ground.js'
+import { Model, shard } from './models.js'
+
+const iron = 0x332e2b
+const wood = [0x564537, 0x806950, 0x5d4938, 0x72604c, 0x897055]
+const rock = [0x63574e, 0x514b44, 0x413b36, 0x6a6153]
+const gravel = new T.OctahedronGeometry(1)
+const trench = (x) => 19 + Math.sin(x * 0.5)
+const paths = [
+  [-40.2, -0.12],
+  [-14, -0.33],
+  [2.25, 0.126],
+  [22, -0.37],
+  [37.4, 0.28],
+]
+const track = (x, slope, z) => x + slope * (z - 21) + Math.sin(z * 0.62) * 0.33
+
+function soil(tiles, tile, r) {
+  const tone = new T.Color()
+  // Bake dark creases at the trench floor, under barricades and along the timber roads.
+  function vertex(x, z) {
+    const y = height(x, z)
+    const hollow = Math.max(
+      0,
+      height(x + 1.1, z) + height(x - 1.1, z) + height(x, z + 1.1) + height(x, z - 1.1) - 4 * y,
+    )
+    let shade = clamp(1.02 - hollow * 0.48, 0.29, 1)
+    const side = z < 0 ? -1 : 1,
+      depth = Math.abs(z)
+    if (depth > 7 && depth < 32) {
+      for (const [a, b] of paths) {
+        const d = Math.abs(track(a, b, depth) - x * side)
+        if (d < 1.6) shade *= 0.48 + 0.31 * d
+      }
+    }
+    if (Math.abs(depth - trench(x)) < 1.62) shade *= 0.61
+    for (const c of cover) {
+      const d = Math.max(Math.abs(x - c.x) - c.w * 0.5, Math.abs(z - c.z) - c.d * 0.5)
+      if (d < 1.2) shade *= 0.44 + 0.44 * Math.max(d, 0)
+    }
+    return { p: [x, y, z], shade }
+  }
+  const vertices = []
+  for (let j = -56; j <= 56; j++) for (let i = -76; i <= 76; i++) vertices.push(vertex(i * 1.1, j * 1.1))
+  for (let i = -76; i < 76; i++)
+    for (let j = -56; j < 56; j++) {
+      const x = i * 1.1,
+        z = j * 1.1,
+        m = tile(x, z)
+      const k = (j + 56) * 153 + i + 76
+      const a = vertices[k],
+        b = vertices[k + 1],
+        c = vertices[k + 153],
+        d = vertices[k + 154]
+      const patch =
+        Math.sin(x * 0.71 + z * 0.51) + Math.sin(z * 0.81 - x * 0.47) + 0.41 * Math.sin(x * 1.21 + z * 2.35)
+      const base = patch < -0.56 ? 0x493f3b : patch > 0.74 ? 0x655246 : 0x594a40
+      for (const tri of [
+        [a, c, b],
+        [b, c, d],
+      ]) {
+        const brightness = 0.69 + r() * 0.45
+        tone.set(base).multiplyScalar(brightness)
+        for (const v of tri) {
+          m.p.push(...v.p)
+          m.c.push(tone.r * v.shade, tone.g * v.shade, tone.b * v.shade)
+        }
+      }
+    }
+  for (const m of tiles.values()) m.ground = m.p.length / 3
+  // Water is a horizontal polygon sunk into the depression. Its perimeter cannot
+  // protrude past the terrain, even where two craters overlap on the same slope.
+  for (const c of craters) {
+    let cx = c.x,
+      cz = c.z,
+      low = height(cx, cz)
+    for (let j = -2; j <= 2; j++)
+      for (let i = -2; i <= 2; i++) {
+        const x = (Math.round(c.x / 1.1) + i) * 1.1,
+          z = (Math.round(c.z / 1.1) + j) * 1.1
+        if (Math.hypot(x - c.x, z - c.z) < c.r * 0.63 && height(x, z) < low) {
+          cx = x
+          cz = z
+          low = height(x, z)
+        }
+      }
+    const m = tile(cx, cz),
+      level = low + 0.21
+    function edge(i) {
+      const a = (i / 14) * Math.PI * 2,
+        l = c.r * (0.48 + r() * 0.13)
+      const x = cx + Math.sin(a) * l,
+        z = cz + Math.cos(a) * l
+      return [x, Math.min(level, height(x, z) - 0.024), z]
+    }
+    const first = edge(0)
+    let last = first
+    for (let j = 1; j <= 14; j++) {
+      const next = j === 14 ? first : edge(j)
+      m.triangle([cx, level, cz], last, next, 0x39464b)
+      last = next
+    }
+  }
+  for (const m of tiles.values()) m.water = m.p.length / 3
+}
+
+function timber(tile, r, pick) {
+  // Sample the four corners separately. This keeps the planks bedded in the
+  // same triangulation used for footsteps and ray casts, even at trench lips.
+  function plank(x, z, width, depth, angle) {
+    const m = tile(x, z),
+      col = pick(wood)
+    const cs = Math.cos(angle),
+      sn = Math.sin(angle)
+    const p = [],
+      bottom = []
+    const rise = 0.048 + r() * 0.028
+    for (const [i, j] of [
+      [-1, 1],
+      [1, 1],
+      [1, -1],
+      [-1, -1],
+    ]) {
+      const u = x + (width * i * cs + depth * j * sn) * 0.5,
+        v = z + (depth * j * cs - width * i * sn) * 0.5
+      const y = height(u, v) + rise
+      p.push([u, y, v])
+      bottom.push([u, y - 0.139, v])
+    }
+    m.triangle(p[0], p[1], p[2], col)
+    m.triangle(p[0], p[2], p[3], col)
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4
+      m.triangle(bottom[i], bottom[j], p[i], col, 0.59)
+      m.triangle(p[i], bottom[j], p[j], col, 0.59)
+    }
+  }
+  for (const s of [-1, 1]) {
+    for (let i = -130; i < 131; i++) {
+      const x = i * 0.397,
+        z = s * trench(x)
+      if (i % 21 !== 0) plank(x, z, 1.63 + r() * 0.16, 0.345, Math.PI * 0.5 + r() * 0.044 - 0.022)
+      if (i % 4) continue
+      for (const edge of [-1, 1]) {
+        const v = z + edge * 1.27,
+          y = height(x, v)
+        if (paths.some(([a, b]) => Math.abs(track(a, b, Math.abs(v)) - x * s) < 1.9)) continue
+        const a = -s * Math.atan(0.48 * Math.cos(x * 0.5))
+        for (let l = 0; l < 4; l++) {
+          tile(x, v).box(x, y + l * 0.207 - 0.31, v, 1.76, 0.2, 0.134, pick(wood), 0, a, r() * 0.1 - 0.05)
+        }
+        tile(x, v).box(
+          x - 0.59,
+          y + 0.055,
+          v - edge * 0.107 - 0.59 * s * Math.cos(x * 0.5) * 0.49,
+          0.148,
+          1.13,
+          0.16,
+          pick(wood),
+          0.1 * edge,
+          a,
+          r() * 0.14,
+        )
+      }
+    }
+    for (const [x0, slope] of paths) {
+      for (let i = 0; i < 61; i++) {
+        const d = 30 - i * 0.394,
+          x = track(x0, slope, d)
+        if (Math.abs(d - trench(x * s)) < 1.07 || r() < 0.077 || (d < 9 && r() < 0.62)) continue
+        const a = Math.atan(slope + 0.202 * Math.cos(d * 0.62))
+        plank(s * x, s * d, 1.63 + r() * 0.25, 0.342, a + 0.087 * (r() - 0.5))
+      }
+    }
+  }
+}
+
+function obstacles(tile, r, pick) {
+  function cross(x, z) {
+    const m = tile(x, z),
+      y = height(x, z) + 0.51,
+      a = r() * 0.58
+    // Crossed lengths of rusted rail, bolted at the centres.
+    for (const sign of [-1, 1]) {
+      const angle = sign * 0.735
+      m.box(x, y, z, 0.096, 1.91, 0.132, iron, 0, a, angle)
+      for (const j of [-1, 1])
+        m.box(
+          x + j * 0.072 * Math.sin(a),
+          y,
+          z + j * 0.072 * Math.cos(a),
+          0.149,
+          1.91,
+          0.024,
+          0x564234,
+          0,
+          a,
+          angle,
+        )
+    }
+    m.box(x, y, z, 0.133, 0.16, 1.72, iron, 0.59, a, 0.02)
+    m.add(gravel, x + 0.124 * Math.sin(a), y, z + 0.124 * Math.cos(a), 0.052, 0.052, 0.04, 0x826245)
+  }
+  for (const s of [-1, 1]) {
+    for (const [x0, z0, len] of [
+      [-50, 11, 7],
+      [-34, 11, 7],
+      [-20, 14, 5],
+      [-10, 9, 6],
+      [4, 21.8, 6],
+      [9, 11, 8],
+      [23, 14, 4],
+      [32, 11, 6],
+      [40, 18, 6],
+      [47, 7, 5],
+    ]) {
+      const z = z0 * s
+      const n = len * 11
+      const point = (j) => {
+        const x = s * (x0 + j / 11),
+          angle = j * 0.614
+        return [x, height(x, z) + 0.482 + 0.401 * Math.cos(angle), z + Math.sin(angle) * 0.404]
+      }
+      let last = point(0)
+      for (let j = 1; j <= n; j++) {
+        const p = point(j),
+          [x, y, v] = p,
+          m = tile(x, v)
+        m.bar(...last, ...p, 0.016, iron, 1, 3)
+        if (j % 4 === 0) {
+          m.bar(x - 0.035, y - 0.07, v - 0.043, x + 0.035, y + 0.07, v + 0.043, 0.012, iron, 0.2, 3)
+        }
+        last = p
+      }
+      for (let j = 0; j <= len; j += 3) {
+        const x = s * (x0 + j),
+          m = tile(x, z),
+          y = height(x, z)
+        if (j === 0) cross(x, z)
+        else m.box(x, y + 0.42, z, 0.108, 1.4, 0.11, pick(wood), 0, 0, r() * 0.54 - 0.27)
+        if (j + 3 <= len) m.bar(x, y + 0.52, z, x + 3 * s, height(x + 3 * s, z) + 0.52, z, 0.021, iron, 1, 3)
+      }
+    }
+  }
+}
+
+function woods(tile, r, pick) {
+  for (let i = 0; i < 245; i++) {
+    const x = r() * 140 - 70,
+      z = r() * 100 - 50,
+      y = height(x, z),
+      m = tile(x, z)
+    const edge = Math.abs(x) > 52 || Math.abs(z) > 32
+    if (!edge && (i % 4 || Math.abs(z) > 14)) continue
+    const h = (edge ? 3.9 : 1.55) + r() * 4.25
+    const bark = pick([0x332e2b, 0x453731, 0x242427])
+    const dx = (r() - 0.5) * h * 0.31,
+      dz = (r() - 0.5) * h * 0.23
+    const trunk = (t) => [x + dx * t, y + h * t, z + dz * t]
+    m.bar(...trunk(-0.089), ...trunk(0.48), h * 0.034, bark, 0.61, 6)
+    m.bar(...trunk(0.48), ...trunk(1), h * 0.021, bark, 0.12, 5)
+    for (let j = 0; j < 5; j++) {
+      const a = r() * 6.28,
+        l = 0.36 + r() * 0.43
+      const [u, v, w] = trunk(l),
+        k = h * (0.057 + r() * 0.146)
+      const bx = u + k * Math.cos(a),
+        by = v + h * 0.137,
+        bz = w + k * Math.sin(a)
+      m.bar(u, v, w, bx, by, bz, h * 0.013, bark, 0.46, 4)
+      m.bar(
+        bx,
+        by,
+        bz,
+        bx + Math.sin(a) * k * 0.47,
+        by + r() * 0.207 * h,
+        bz + Math.cos(a) * k * 0.33,
+        h * 0.006,
+        bark,
+        0.02,
+        3,
+      )
+      if (j % 2) m.bar(bx, by, bz, bx + 0.39, by + 0.33, bz - 0.12, h * 0.004, bark, 0.1, 3)
+    }
+    if (edge) m.add(shard, x, y, z, 1 + r() * 2, r() * 1.7, 1 + r() * 2, pick(rock), 0.2, r())
+  }
+  // Broken telegraph lines along both rear approaches.
+  for (const s of [-1, 1]) {
+    let prev
+    for (let i = -4; i <= 4; i++) {
+      const x = i * 14 + 3,
+        z = s * 34,
+        y = height(x, z)
+      const top = y + 5.5 + r()
+      const m = tile(x, z)
+      m.bar(x, y - 0.2, z, x + 0.35, top, z, 0.118, 0x43332a, 0.72)
+      for (let j = 0; j < 2; j++) m.box(x + 0.309, top - 0.24 - j * 0.51, z, 0.135, 0.112, 2.38, 0x4c3b2a)
+      for (const k of [-1, 1]) {
+        m.box(x + 0.31, top - 0.114, z + k * 0.869, 0.133, 0.23, 0.134, 0x3e4945)
+        if (!prev || i === 0) continue
+        for (let l = 0; l < 7; l++) {
+          const point = (t) => [
+            x + 0.31 - 14 * t,
+            top - 0.1 + (prev - top) * t - 4.61 * t * (1 - t),
+            z + k * 0.869,
+          ]
+          m.bar(...point(l / 7), ...point((l + 1) / 7), 0.018, iron, 1, 3)
+        }
+      }
+      prev = top
+    }
+  }
+}
+
+function scatter(tile, r, pick) {
+  // The tail of each tile's buffer holds only small nearby dressing.
+  for (let i = 0; i < 2880; i++) {
+    const x = r() * 116 - 58,
+      z = r() * 78 - 39,
+      y = height(x, z),
+      m = tile(x, z)
+    const size = 0.045 + r() ** 4 * 0.251
+    if (i % 11 === 0) {
+      const a = r() * Math.PI,
+        l = 0.31 + r() * 1.25,
+        bx = Math.sin(a) * l * 0.5,
+        bz = Math.cos(a) * l * 0.5
+      const slope = Math.atan2(height(x - bx, z - bz) - height(x + bx, z + bz), l)
+      m.box(x, y + 0.012, z, 0.146, 0.087, l, pick(wood), slope, a)
+    } else {
+      m.add(gravel, x, y, z, size, size * 0.74, size * 1.29, pick(rock), r() * 0.4, r() * 3)
+      if (i % 2)
+        m.add(
+          gravel,
+          x + size * 1.58,
+          height(x + size * 1.58, z),
+          z,
+          size * 0.4,
+          size * 0.29,
+          size * 0.52,
+          pick(rock),
+          r(),
+          r(),
+        )
+    }
+    if (i % 5 || y < -0.34) continue
+    for (let j = 0; j < 12; j++) {
+      const u = x + r() * 0.57,
+        v = z + r() * 0.69,
+        h = height(u, v)
+      const a = [u - 0.024, h - 0.024, v],
+        b = [u + 0.026, h - 0.019, v + 0.024],
+        c = [u + r() * 0.26 - 0.18, h + r() * 0.27 + 0.058, v + r() * 0.14]
+      const tint = pick([0x827052, 0x63573e, 0x4c4530])
+      m.triangle(a, b, c, tint)
+      m.triangle(b, a, c, tint)
+    }
+  }
+}
+
+function barriers(scene, material, r, pick) {
+  // One index buffer for both intact barricades and the rubble beneath them.
+  // Batch the visible ranges. Only repack indices on a visibility change or a breach.
+  const m = new Model(),
+    ranges = []
+  for (const c of cover) {
+    const start = m.p.length / 3,
+      bag = c.kind === 'bags'
+    const n = bag ? 8 : Math.ceil(c.w / 1.12),
+      rows = bag ? 4 : Math.ceil(c.h / 0.37)
+    const w = c.w / n,
+      dy = c.h / rows
+    for (let i = 0; i < n; i++) {
+      const u = c.x - c.w * 0.5 + (i + 0.5) * w
+      const floor = height(u, c.z)
+
+      for (let j = Math.min(-1, Math.floor((floor - c.top + c.h) / dy)); j < rows; j++) {
+        const x = u + (j % 2) * 0.148 + (r() - 0.5) * 0.084,
+          z = c.z + (r() - 0.5) * 0.109
+        const mid = c.top + (j + 0.5 - rows) * dy
+        if (mid + dy * 0.5 < floor - 0.23) continue
+        if (bag) {
+          const col = pick([0x74664a, 0x6c614a, 0x958263, 0x817455])
+          // Soft chamfered shoulders and a pinched seam between courses.
+          m.loft(
+            8,
+            [
+              [mid - 0.163, w * 0.422, 0.31, z, 0x4a3e2e, x],
+              [mid - 0.027, w * 0.584, 0.508, z, 0x554937, x],
+              [mid + 0.079, w * 0.552, 0.49, z + 0.023, col, x + 0.029],
+              [mid + 0.143, w * 0.411, 0.361, z + 0.023, col, x + 0.034],
+            ],
+            0,
+            0.49,
+          )
+        } else {
+          m.box(x, mid, z, w + 0.033, dy - 0.009, c.d, pick(rock), 0.036 * r(), 0.054 * r(), r() * 0.048)
+          if (j === rows - 1)
+            m.add(gravel, x, mid + dy * 0.44, z, w * 0.5, 0.096 * r(), c.d * 0.5, pick(rock), 0, 0.05)
+        }
+      }
+    }
+    if (!bag) {
+      for (const sign of [-1, 1]) {
+        const x = c.x + sign * c.w * 0.354
+        m.box(x, c.top - c.h * 0.5 - 0.021, c.z, 0.194, c.h + 0.048, c.d + 0.16, 0x4d392b, 0.014, 0, 0.03)
+        for (const k of [-1, 1])
+          m.box(x, c.top - 0.203, c.z + k * (c.d * 0.5 + 0.088), 0.204, 0.112, 0.033, iron)
+      }
+    }
+    const rubble = m.p.length / 3
+    for (let i = 0; i < 18; i++) {
+      const x = c.x + (r() - 0.5) * (c.w + 1),
+        z = c.z + (r() - 0.5) * (c.d + 1.4)
+      m.add(
+        shard,
+        x,
+        height(x, z) + 0.02,
+        z,
+        0.18 + r() * 0.4,
+        0.04 + r() * 0.16,
+        0.23 + r() * 0.18,
+        bag ? 0x746044 : 0x57524c,
+        0.12,
+        r() * 3,
+      )
+    }
+    const end = m.p.length / 3
+    const bounds = new T.Box3()
+    const point = new T.Vector3()
+    for (let i = start; i < end; i++) bounds.expandByPoint(point.fromArray(m.p, i * 3))
+    ranges.push({ start, rubble, end, bounds, state: -1 })
+  }
+  const geo = m.finish()
+  const index = new T.Uint32BufferAttribute(new Uint32Array(geo.attributes.position.count), 1)
+  geo.setIndex(index)
+  scene.add(new T.Mesh(geo, material))
+  index.setUsage(T.DynamicDrawUsage)
+  return (destroyed, frustum, refresh) => {
+    let changed = false
+    for (let i = 0; i < ranges.length; i++) {
+      const range = ranges[i]
+      const state = refresh || frustum.intersectsBox(range.bounds) ? (destroyed.includes(i) ? 2 : 1) : 0
+      if (range.state !== state) changed = true
+      range.state = state
+    }
+    if (!changed) return
+    let count = 0
+    for (const { start, rubble, end, state } of ranges) {
+      if (!state) continue
+      const limit = state === 2 ? end : rubble
+      for (let i = state === 2 ? rubble : start; i < limit; i++) index.array[count++] = i
+    }
+    index.clearUpdateRanges()
+    if (count) index.addUpdateRange(0, count)
+    index.needsUpdate = true
+    geo.setDrawRange(0, count)
+  }
+}
+
+export function landscape(scene, material) {
+  const r = random(281),
+    pick = (a) => a[Math.floor(r() * a.length)]
+  const tiles = new Map()
+  function tile(x, z) {
+    const key = Math.floor(x / 19) + ',' + Math.floor(z / 19)
+    if (!tiles.has(key)) tiles.set(key, new Model())
+    return tiles.get(key)
+  }
+  soil(tiles, tile, r)
+  woods(tile, r, pick)
+  timber(tile, r, pick)
+  obstacles(tile, r, pick)
+  for (const f of objectives) tile(f.x, 0).bar(f.x, height(f.x, 0) - 0.5, 0, f.x, 5, 0, 0.052, iron)
+  for (const m of tiles.values()) m.base = m.p.length / 3
+  scatter(tile, r, pick)
+  const chunks = []
+  for (const m of tiles.values()) {
+    const geo = m.finish()
+    geo.computeBoundingBox()
+    const mesh = new T.Mesh(geo, material)
+    scene.add(mesh)
+    chunks.push({ mesh, geo, base: m.base })
+  }
+  // The light's frustum differs from the camera's. Keep the whole field for a
+  // shadow refresh, and restrict subsequent frames to visible chunks.
+  const frustum = new T.Frustum(),
+    matrix = new T.Matrix4()
+  const drawBarriers = barriers(scene, material, r, pick)
+  function cull(cam, refresh, destroyed) {
+    frustum.setFromProjectionMatrix(matrix.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse))
+    drawBarriers(destroyed, frustum, refresh)
+    for (const { mesh, geo, base } of chunks) {
+      const d = geo.boundingBox.distanceToPoint(cam.position)
+      mesh.visible = refresh || (d < 60 && frustum.intersectsBox(geo.boundingBox))
+      geo.setDrawRange(0, refresh || d < 17 ? Infinity : base)
+    }
+  }
+  return { cull }
+}

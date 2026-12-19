@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { lighting } from './light.js'
 import { height, random } from './ground.js'
-import { landscape } from './models.js'
+import { landscape } from './landscape.js'
 import { body, thigh, boot } from './infantry.js'
 import { clamp, distance, wall, roles, smokeRadius, cover } from './battle.js'
 
@@ -11,6 +11,17 @@ const rnd = Math.random,
   color = new T.Color()
 const blue = 0x65d6ff,
   red = 0xff6345
+const fires = [
+  [-46, -9],
+  [45, 3],
+  [-19, 2],
+  [23, -7],
+  [7, -14],
+  [-30, 23],
+  [-36, -24],
+  [35, 27],
+  [-3, 32],
+]
 const flagColor = (owner) => (owner === 0 ? blue : owner === 1 ? red : 0xffe6af)
 
 function texture(stops) {
@@ -78,7 +89,7 @@ export class World {
     const { sky, solid, time } = lighting(scene, renderer)
     this.sky = sky
     this.time = time
-    this.updateCover = landscape(scene, solid)
+    this.field = landscape(scene, solid)
     scene.children.forEach((m) => {
       if (m.material === solid) m.receiveShadow = m.castShadow = true
     })
@@ -88,6 +99,7 @@ export class World {
       ...roles.map((_, role) => pool(scene, body(s, role), solid, 5)),
     ])
     this.boots = pool(scene, boot(), solid, 100)
+    this.boots.receiveShadow = true
     this.units.flat().forEach((m) => (m.receiveShadow = true))
     this.shadow = pool(
       scene,
@@ -117,19 +129,31 @@ export class World {
       new T.MeshLambertMaterial({ color: 0x5d613d }),
       25,
     )
-    this.flags = pool(scene, new T.BoxGeometry(), new T.MeshLambertMaterial(), 3)
-    this.sparks = pool(scene, new T.IcosahedronGeometry(), new T.MeshBasicMaterial(), 220)
-    this.smoke = pool(
+    const cloth = new T.PlaneGeometry(1.65, 0.96, 12, 5).translate(0.825, 0, 0)
+    this.flagRest = cloth.attributes.position.array.slice()
+    this.flags = pool(scene, cloth, new T.MeshLambertMaterial({ side: T.DoubleSide }), 3)
+    this.plumes = pool(
       scene,
-      new T.DodecahedronGeometry(),
-      new T.MeshLambertMaterial({ transparent: true, opacity: 0.62, depthWrite: false }),
-      120,
+      new T.PlaneGeometry(),
+      new T.MeshBasicMaterial({
+        map: this.screenClouds.material.map,
+        transparent: true,
+        opacity: 0.43,
+        depthWrite: false,
+      }),
+      112,
     )
+    this.plumes.renderOrder = 1
+    this.screenClouds.renderOrder = 3
+    this.sparks = pool(scene, new T.IcosahedronGeometry(), new T.MeshBasicMaterial(), 220)
+    this.smoke = pool(scene, new T.DodecahedronGeometry(), new T.MeshLambertMaterial(), 120)
     this.glow = pool(
       scene,
       new T.PlaneGeometry(),
       new T.MeshBasicMaterial({
         transparent: true,
+        fog: false,
+        opacity: 0.68,
         blending: T.AdditiveBlending,
         depthWrite: false,
         map: texture([
@@ -141,6 +165,7 @@ export class World {
       }),
       80,
     )
+    this.glow.renderOrder = 2
     this.trace = pool(scene, new T.BoxGeometry(), new T.MeshBasicMaterial({ color: 0xffdf96 }), 100)
     this.blood = pool(scene, new T.CircleGeometry(1, 9), new T.MeshLambertMaterial({ color: 0x660d08 }), 100)
     this.pools = [
@@ -151,6 +176,7 @@ export class World {
       this.shadow,
       this.flags,
       this.sparks,
+      this.plumes,
       this.smoke,
       this.trace,
       this.glow,
@@ -164,7 +190,7 @@ export class World {
     this.shake = 0
     this.fx = []
     this.light.intensity = 0
-    this.lastFire = -1
+    this.blasts = []
     this.breachCount = -1
     this.kick = 0
     this.follow = -1
@@ -193,33 +219,143 @@ export class World {
       tint,
     })
   }
-  burst(x, z) {
+  opening(p, yaw) {
+    // Offset from the line of aim so the first objective is readable.
+    this.burst(
+      p.x + 14 * Math.sin(yaw) - 3.4 * Math.cos(yaw),
+      p.z - 14 * Math.cos(yaw) - 3.4 * Math.sin(yaw),
+      0.27,
+    )
+  }
+  burst(x, z, age = 0) {
     const y = height(x, z)
-    this.light.position.set(x, y + 1, z)
-    this.light.intensity = 150
-    for (let i = 0; i < 33; i++)
+    this.light.position.set(x, y + 1.6, z)
+    this.light.intensity = 224
+    this.blasts.push({ x, y, z, age })
+    if (this.blasts.length > 3) this.blasts.shift()
+    // Ejecta start fast. Incandescent fragments draw out along their velocity.
+    for (let i = 0; i < 57; i++) {
+      const ember = i % 3 !== 0
       this.particle(
         x,
-        y + 0.35,
+        y + 0.24,
         z,
-        0.5 + rnd() * 1.25,
-        'fire',
-        0.45 + rnd() * 0.7,
-        6,
-        [0xff5311, 0xffac20, 0xffe992][i % 3],
+        ember ? 0.014 + rnd() * 0.037 : 0.044 + rnd() * 0.148,
+        ember ? 'ember' : 'debris',
+        0.73 + rnd() * 0.92,
+        ember ? 29 : 22,
+        ember ? (i % 2 ? 0xffbc53 : 0xff7822) : 0x322922,
       )
-    for (let i = 0; i < 23; i++)
-      this.particle(x, y + 0.75, z, 0.95 + rnd() * 1.3, 'ash', 2 + rnd() * 3, 4, i % 2 ? 0x393336 : 0x524944)
-    for (let i = 0; i < 40; i++)
-      this.particle(
-        x,
-        y + 0.42,
-        z,
-        0.02 + rnd() * 0.15,
-        'debris',
-        0.65 + rnd(),
-        16,
-        i % 3 ? 0x37291b : 0xff7b23,
+      const f = this.fx.at(-1)
+      f.vy *= 0.74
+      f.x += f.vx * age
+      f.z += f.vz * age
+      f.y += f.vy * age
+    }
+  }
+  // Procedural artillery columns with a rolling opaque cap and a soft dissipating wake.
+  barrage(dt, yaw) {
+    for (let i = this.blasts.length - 1; i >= 0; i--) {
+      const blast = this.blasts[i]
+      blast.age += dt
+      const { x, y, z, age: t } = blast
+      if (t > 6) {
+        this.blasts.splice(i, 1)
+        continue
+      }
+      const heat = clamp(1.42 - t * 1.14, 0, 1)
+      const lift = 1 - Math.exp(-t * 4.4)
+      if (heat > 0) {
+        this.flame(x, y, z, heat * (0.79 + lift * 0.97), t, yaw)
+        for (let j = 0; j < 12; j++) {
+          const a = j * 2.39,
+            l = lift * (0.41 + 0.424 * (j % 5)),
+            h = (1 + (j % 4) * 0.36) * heat
+          put(
+            this.sparks,
+            x + Math.sin(a) * l,
+            y + 0.42 + h * 0.44,
+            z + Math.cos(a) * l,
+            0.4 * Math.cos(a),
+            0,
+            -0.8 * Math.sin(a),
+            0.22 * heat,
+            h,
+            0.22 * heat,
+            j % 3 ? 0xff7019 : 0xffb432,
+          )
+        }
+      }
+      const d = Math.hypot(x - this.cam.position.x, z - this.cam.position.z)
+      if (d < 2.8) continue
+      for (let j = 0; j < 18; j++) {
+        const a = j * 2.39,
+          l = lift * (0.32 + ((j * 7) % 11) * 0.181)
+        const u = x + Math.sin(a) * l - 0.72 * t,
+          v = z + Math.cos(a) * l
+        const rise = lift * (2.5 + 0.36 * (j % 7) - l * 0.67) + t * 0.98
+        const b = y + 0.54 + rise
+        const w = (0.46 + 0.176 * (j % 5)) * (0.45 + 0.84 * lift)
+        const r = w * clamp(1.5 - 0.54 * t - (j % 3) * 0.1, 0, 1)
+        if (r > 0.02)
+          put(this.smoke, u, b, v, a + t * 0.16, a, t * 0.34, r, r * 1.06, r, j % 2 ? 0x393333 : 0x514b47)
+        if (j % 2 === 0 && this.plumes.count < 112) {
+          const size = (2.7 + t * 0.74) * w * clamp(6 - t, 0, 1)
+          put(this.plumes, u, b + 0.2, v, this.cam.rotation.x, -yaw, a + 0.1 * t, size, size, 1, 0x413d3c)
+        }
+      }
+    }
+  }
+  flame(x, y, z, r, t, yaw) {
+    if (this.sparks.count > 210 || r <= 0) return
+    for (let j = 0; j < 8; j++) {
+      const a = j * 2.399
+      const l = r * (0.19 + 0.23 * (j % 3))
+      const h = (0.61 + 0.28 * Math.sin(t * 10 + a) + 0.18 * (j % 3)) * r
+      const radius = r * (0.38 + 0.104 * (j % 3))
+      put(
+        this.sparks,
+        x + Math.sin(a) * l,
+        y + h * 0.63,
+        z + Math.cos(a) * l,
+        0.27 * Math.cos(a),
+        a + t,
+        0.27 * Math.sin(a),
+        radius,
+        h,
+        radius,
+        [0xffd660, 0xff8821, 0xff5e16][j % 3],
+      )
+    }
+    const toward = Math.sin(yaw),
+      back = Math.cos(yaw)
+    put(
+      this.sparks,
+      x - toward * r * 0.7,
+      y + r * 0.48,
+      z + back * r * 0.7,
+      0,
+      -yaw,
+      0.1,
+      r * 0.48,
+      r * 0.84,
+      r * 0.42,
+      0xffeba0,
+    )
+    const size = r * 6.7
+    if (this.glow.count < 80)
+      put(
+        this.glow,
+        x - toward * r * 1.23,
+        y + r * 0.84,
+        z + back * r * 1.23,
+        0,
+        -yaw,
+        0,
+        size,
+        size,
+        1,
+        0xff8024,
       )
   }
   event(e, p) {
@@ -299,22 +435,53 @@ export class World {
   }
   effects(s, dt, yaw) {
     this.light.intensity *= Math.exp(-dt * (this.light.intensity < 8 ? 24 : 3))
-    if (this.lastFire !== Math.floor(s.tick / 4)) {
-      this.lastFire = Math.floor(s.tick / 4)
-      for (const [x, z] of [
-        [-45, -11],
-        [46, 10],
-        [-18, 2],
-        [22, -6],
-        [8, -18],
-        [-29, 24],
-      ]) {
-        const y = height(x, z)
-        this.particle(x, y + 0.28, z, 0.74, 'fire', 0.46, 1.4, 0xff5d14)
-        this.particle(x + 0.24, y + 0.28, z, 0.45, 'fire', 0.57, 2.4, 0xffc749)
-        this.particle(x - 0.29, y + 0.27, z, 0.35, 'fire', 0.78, 1.6, 0xff911c)
-        this.particle(x, y + 1.6, z, 1.15, 'ash', 4, 0.94, 0x4a4645)
+    this.barrage(dt, yaw)
+    const time = this.time.value
+    for (const [x, z] of fires) {
+      const d = Math.hypot(x - this.cam.position.x, z - this.cam.position.z)
+      if (d > 57) continue
+      const y = height(x, z)
+      const t = time + x
+      if (d < 36) this.flame(x, y, z, 0.71 + 0.08 * Math.sin(t * 8.81), t, yaw)
+      if (d < 3) continue
+      for (let j = 0; j < 9; j++) {
+        const h = (time * 1.6 + j * 1.58) % 14
+        const size = (3.52 + h * 0.59) * Math.min(1, (14 - h) * 0.5, 0.4 + h * 0.38)
+        const dx = h * (0.26 + h * 0.028) - Math.sin(h + j) * 0.5
+        put(
+          this.plumes,
+          x - dx,
+          y + h + 1.3,
+          z + Math.sin(j) * 0.82,
+          this.cam.rotation.x,
+          -yaw,
+          h * 0.126 + j * 2.41,
+          size,
+          size,
+          1,
+          j % 2 ? 0x332f2c : 0x595451,
+        )
       }
+    }
+    // Windborne cinders wrap around a camera-centred patch without spawning objects.
+    for (let j = 0; j < 62; j++) {
+      const x = Math.sin(j * 47.67) * 12 + 120 - ((time * 1.03) % 24) - this.cam.position.x
+      const z = Math.sin(j * 7.7) * 12 + 72 - this.cam.position.z
+      const y = (Math.cos(j * 16.313) * 31 + 34 + time * (0.3 + 0.04 * (j % 6))) % 8
+      const size = 0.009 + 0.006 * Math.sin(j + time)
+      put(
+        this.sparks,
+        this.cam.position.x + (x % 24) - 12,
+        y,
+        this.cam.position.z + (z % 24) - 12,
+        0,
+        -yaw,
+        time + j,
+        size * 0.68,
+        size * 1.95,
+        size,
+        j % 4 ? 0x433e38 : 0xffb15a,
+      )
     }
     for (let i = this.fx.length - 1; i >= 0; i--) {
       const f = this.fx[i]
@@ -333,15 +500,15 @@ export class World {
           length = Math.hypot(dx, dz, dy)
         put(
           this.trace,
-          f.x + dx * 0.5,
-          f.y + dy * 0.5,
-          f.z + dz * 0.5,
+          f.x + dx * (0.78 - 0.56 * k),
+          f.y + dy * (0.78 - 0.56 * k),
+          f.z + dz * (0.78 - 0.56 * k),
           -Math.atan2(dy, Math.hypot(dx, dz)),
           Math.atan2(dx, dz),
           0,
           0.017 * k,
           0.017 * k,
-          length,
+          Math.min(7, length * 0.44),
         )
         continue
       }
@@ -356,6 +523,26 @@ export class World {
           put(this.smoke, f.x, f.y, f.z, k, f.y, k, r, r, r, f.tint)
       } else {
         const r = f.size * k
+        if (f.type === 'ember') {
+          f.vy -= dt * 11
+          const v = Math.hypot(f.vx, f.vz)
+          if (this.sparks.count < 220)
+            put(
+              this.sparks,
+              f.x,
+              f.y,
+              f.z,
+              -Math.atan2(f.vy, v),
+              Math.atan2(f.vx, f.vz),
+              0,
+              r,
+              r,
+              r * 6,
+              f.tint,
+            )
+          if (this.glow.count < 80) put(this.glow, f.x, f.y, f.z, 0, -yaw, 0, r * 21, r * 21, 1, 0xe76419)
+          continue
+        }
         if (f.type === 'fire' && this.glow.count < 80)
           put(this.glow, f.x, f.y, f.z, 0, -yaw, 0, r * 10, r * 10, 1, 0xff7e28)
         else f.vy -= dt * 12
@@ -363,6 +550,11 @@ export class World {
           put(this.sparks, f.x, f.y, f.z, k, 0, f.y, r, r * (f.type === 'fire' ? 1.65 : 1.22), r, f.tint)
       }
     }
+  }
+  slopePatch(mesh, tiltX, tiltZ) {
+    obj.rotation.set(-Math.PI * 0.5 + tiltX, 0, tiltZ, 'ZXY')
+    obj.updateMatrix()
+    mesh.setMatrixAt(mesh.count - 1, obj.matrix)
   }
   render(s, p, input, dt) {
     // Smooth only visual poses between simulation ticks. Bullet tests stay authoritative.
@@ -391,13 +583,12 @@ export class World {
       sh = this.shake
     if (this.breachCount !== s.destroyed.length) {
       this.breachCount = s.destroyed.length
-      this.updateCover(s.destroyed)
       this.renderer.shadowMap.needsUpdate = true
     }
     this.aim += ((zoom ? 1 : 0) - this.aim) * (1 - Math.exp(-dt * 17))
     this.rest += ((input.fire || p.recoil > 0.02 ? 0 : 1) - this.rest) * (1 - Math.exp(-dt * 24))
-    const back = wall(p.x, height(p.x, p.z) + 1.85, p.z, -a, 0, b, 2.73 - 1.15 * this.aim, s.obstacles)
-    const offset = 0.78 - 0.21 * this.aim
+    const back = wall(p.x, height(p.x, p.z) + 1.85, p.z, -a, 0, b, 2.56 - 0.98 * this.aim, s.obstacles)
+    const offset = 0.69 - 0.12 * this.aim
     cam.position.set(
       playerPose.x + b * offset - a * back,
       height(p.x, p.z) + (p.crouch ? 1.38 : 1.94) - Math.sin(input.pitch) * back + 0.033 * walk,
@@ -427,30 +618,50 @@ export class World {
       const lateral = (x - cam.position.x) * b + (z - cam.position.z) * a
       if (
         u !== p &&
-        (forward < 0.1 || forward > 57 || Math.abs(lateral) > 1.65 + forward * cam.aspect * 0.65)
+        (forward < 0.1 ||
+          forward > 57 ||
+          Math.abs(lateral) > 1.65 + forward * cam.aspect * (zoom ? 0.41 : 0.606))
       )
         continue
       if (u !== p && forward < back && Math.abs(lateral) < 1.35) continue
       const floor = height(x, z)
       const fall = u.hp ? 0 : clamp((s.tick - u.death) / 14, 0, 1)
       const run = u.walking ? Math.sin(cycle) * (u.crouch ? 0.24 : 0.56) : 0
-      const y = floor + 0.855 - 0.68 * fall - (u.crouch ? 0.34 : 0) * (1 - fall) + 0.058 * Math.abs(run)
+      const breath = Math.sin(this.time.value * 3.1 + u.id * 7) * 0.006
+      const y =
+        floor + 0.877 - 0.68 * fall - (u.crouch ? 0.34 : 0) * (1 - fall) - 0.117 * Math.abs(run) + breath
       const group = this.units[u.side]
-      const torso = forward < 14 ? group[u.role + 2] : group[0],
+      const torso = u === p || forward < (zoom ? 16 : 10) ? group[u.role + 2] : group[0],
         legs = group[1]
       const facing = u === p ? yaw : poseYaw
       const angle = u.walking && u.hp ? u.moveYaw : facing,
         cs = Math.cos(angle),
         sn = Math.sin(angle)
-      put(this.shadow, x, floor + 0.075, z, -1.571, -angle, 0, 1.7, 2.5)
+      // Project the contact patch onto the local slope under the feet.
+      const tiltX = Math.atan(height(x, z - 0.5) - height(x, z + 0.5))
+      const tiltZ = Math.atan(height(x + 0.5, z) - height(x - 0.5, z))
+      put(this.shadow, x, floor + 0.091, z, tiltX - 1.571, 0, 0, 1.5, 1.82)
+      this.slopePatch(this.shadow, tiltX, tiltZ)
       if (fall) {
-        put(this.blood, x, floor + 0.064, z, -1.571, angle, 0.1, 0.59 * fall, 0.81 * fall)
-        put(this.blood, x + 0.21, floor + 0.068, z + 0.4, -1.571, angle, 0.2, 0.35 * fall, 0.62 * fall)
+        put(this.blood, x, floor + 0.082, z, -1.571, 0, 0, 0.59 * fall, 0.81 * fall)
+        this.slopePatch(this.blood, tiltX, tiltZ)
+        put(
+          this.blood,
+          x + 0.21,
+          height(x + 0.21, z + 0.4) + 0.083,
+          z + 0.4,
+          -1.571,
+          0,
+          0,
+          0.35 * fall,
+          0.62 * fall,
+        )
+        this.slopePatch(this.blood, tiltX, tiltZ)
       }
       if (u === p && back < 0.9) continue
       const lean = (u.walking ? 0.14 : 0.03) + (u.crouch ? 0.17 : 0)
       const loading = u.load > 0 ? 0.36 * Math.sin(u.load * 1.57) : 0
-      const rest = u === p ? (1 - this.aim) * this.rest : u.walking && u.recoil === 0 ? 0.51 : 0
+      const rest = u === p ? (1 - this.aim) * this.rest : u.walking && u.recoil === 0 ? 0.37 : 0
       put(
         torso,
         x,
@@ -462,7 +673,7 @@ export class World {
           (1 - fall) * (lean + loading) +
           u.recoil * 0.11,
         -facing + run * 0.12 - rest * 0.475,
-        fall * 0.13 + loading * 0.7,
+        fall * 0.13 + loading * 0.7 + run * 0.089 + breath,
       )
       for (const sign of [-1, 1]) {
         const bend = u.crouch ? 1.67 : u.walking ? 0.24 + 0.97 * Math.max(0, sign * Math.cos(cycle)) : 0.14
@@ -482,20 +693,16 @@ export class World {
         )
       }
     }
-    for (const f of s.flags)
-      put(
-        this.flags,
-        f.x + 0.87,
-        4.35,
-        0,
-        0,
-        0.12 * Math.sin(s.tick * 0.13),
-        0,
-        1.71,
-        1,
-        0.038,
-        flagColor(f.owner),
-      )
+    const fabric = this.flags.geometry.attributes.position
+    for (let i = 0; i < fabric.count; i++) {
+      const x = this.flagRest[i * 3],
+        y = this.flagRest[i * 3 + 1]
+      const phase = x * 5 - this.time.value * 6 + y
+      fabric.setXYZ(i, x, y - x * 0.125 + Math.sin(phase) * x * 0.04, x * 0.147 * Math.sin(phase))
+    }
+    fabric.needsUpdate = true
+    this.flags.geometry.computeVertexNormals()
+    for (const f of s.flags) put(this.flags, f.x, 4.42, 0, 0, 0, 0, 1, 1, 1, flagColor(f.owner))
     this.effects(s, dt, yaw)
     for (const mesh of this.pools) {
       mesh.visible = mesh.count > 0
@@ -503,6 +710,7 @@ export class World {
       mesh.instanceMatrix.needsUpdate = true
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
     }
+    this.field.cull(cam, this.renderer.shadowMap.needsUpdate, s.destroyed)
     this.renderer.render(this.scene, cam)
   }
   project(x, y, z) {

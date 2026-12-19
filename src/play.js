@@ -626,7 +626,7 @@ export function start(plan, updateSound, connection = null) {
   if (connection) online(connection)
   else take(assign(s))
   world.reset()
-  world.burst(p.x > 26 ? p.x - 9 : p.x + 9, p.z - 14)
+  world.opening(p, input.yaw)
   resize()
   resume()
 }
