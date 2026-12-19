@@ -8,7 +8,8 @@
     "build": "vite build --base=./",
     "test": "node --test",
     "android": "npm run build && bash android/build.sh",
-    "host": "node server.js"
+    "host": "node server.js",
+    "benchmark": "node scripts/benchmark.js"
   },
   "dependencies": {
     "@fontsource/barlow": "5.3.1",

@@ -1,58 +1,77 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-  <meta name="theme-color" content="#101416">
-  <link rel="icon" href="/insignia.svg">
-  <title>Ashline • Black Ridge</title>
-</head>
-<body>
-  <main id="plan">
-    <aside>
-      <header><h1><i class="brand"></i>ASHLINE</h1></header>
-      <section>
-        <div class="roster">YOUR PLATOON <span><i data-icon="people"></i>25 <small>/ 25</small></span></div>
-        <div id="roles"></div>
-        <button id="start">BEGIN ASSAULT <i data-icon="next"></i></button>
-        <div class="lottery"><i data-icon="random"></i>Random soldier on deployment</div>
-      </section>
-    </aside>
-    <div id="map">
-      <div class="grid"></div>
-      <div class="location"><label><b></b>SECTOR 07</label><h2>BLACK RIDGE</h2></div>
-      <div class="tools">
-        <button aria-label="Toggle audio" id="sound"></button>
-        <button aria-label="Field manual" id="help" data-icon="help"></button>
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no"
+    />
+    <meta name="theme-color" content="#101416" />
+    <link rel="icon" href="/insignia.svg" />
+    <title>Ashline • Black Ridge</title>
+  </head>
+  <body>
+    <main id="plan">
+      <aside>
+        <header>
+          <h1><i class="brand"></i>ASHLINE</h1>
+        </header>
+        <section>
+          <div class="roster">
+            YOUR PLATOON <span><i data-icon="people"></i>25 <small>/ 25</small></span>
+          </div>
+          <div id="roles"></div>
+          <button id="start">BEGIN ASSAULT <i data-icon="next"></i></button>
+          <div class="lottery"><i data-icon="random"></i>Random soldier on deployment</div>
+        </section>
+      </aside>
+      <div id="map">
+        <div class="grid"></div>
+        <div class="location">
+          <label><b></b>SECTOR 07</label>
+          <h2>BLACK RIDGE</h2>
+        </div>
+        <div class="tools">
+          <button aria-label="Toggle audio" id="sound"></button>
+          <button aria-label="Field manual" id="help" data-icon="help"></button>
+        </div>
+        <div class="zone hostile"><span>ENEMY LINE</span></div>
+        <div class="zone home"><span>DEPLOYMENT ZONE</span></div>
+        <svg id="paths" width="100%" height="100%"></svg>
+        <div id="markers"></div>
+        <footer>
+          <button id="reset"><i data-icon="reset"></i> RESET</button>
+          <div id="tip"><i data-icon="hand"></i>Drag squads to position them</div>
+          <div class="north">
+            N<svg viewBox="0 0 32 32">
+              <path fill="currentColor" d="M16 1 4 30l12-8z" />
+              <path fill="#869399" d="M16 1 28 30l-12-8z" />
+            </svg>
+          </div>
+        </footer>
       </div>
-      <div class="zone hostile"><span>ENEMY LINE</span></div>
-      <div class="zone home"><span>DEPLOYMENT ZONE</span></div>
-      <svg id="paths" width="100%" height="100%"></svg>
-      <div id="markers"></div>
-      <footer>
-        <button id="reset"><i data-icon="reset"></i> RESET</button>
-        <div id="tip"><i data-icon="hand"></i>Drag squads to position them</div>
-        <div class="north">N<svg viewBox="0 0 32 32"><path fill="currentColor" d="M16 1 4 30l12-8z"/><path fill="#869399" d="M16 1 28 30l-12-8z"/></svg></div>
-      </footer>
+    </main>
+    <div id="live" hidden>
+      <canvas id="view"></canvas>
+      <canvas id="overlay"></canvas>
+      <div id="input"></div>
+      <div id="identity">
+        <b></b>
+        <div><i></i></div>
+        <span></span>
+      </div>
+      <div id="score"></div>
+      <button id="pause" aria-label="Pause" data-icon="pause"></button>
+      <button id="swap"><i data-icon="random"></i><span>SWAP</span></button>
+      <div id="status"></div>
+      <div id="stick"><i></i></div>
+      <button class="pad" id="duck" data-icon="duck" aria-label="Crouch"></button>
+      <button class="pad" id="aim" data-icon="scope" aria-label="Aim"></button>
+      <button class="pad" id="fire" data-icon="bullet" aria-label="Fire"></button>
+      <button id="reload" aria-label="Reload"><i data-icon="reset"></i><b></b></button>
     </div>
-  </main>
-  <div id="live" hidden>
-    <canvas id="view"></canvas>
-    <canvas id="overlay"></canvas>
-    <div id="input"></div>
-    <div id="identity"><b></b><div><i></i></div><span></span></div>
-    <div id="score"></div>
-    <button id="pause" aria-label="Pause" data-icon="pause"></button>
-    <button id="swap"><i data-icon="random"></i><span>SWAP</span></button>
-    <div id="status"></div>
-    <div id="stick"><i></i></div>
-    <button class="pad" id="duck" data-icon="duck" aria-label="Crouch"></button>
-    <button class="pad" id="aim" data-icon="scope" aria-label="Aim"></button>
-    <button class="pad" id="fire" data-icon="bullet" aria-label="Fire"></button>
-    <button id="reload" aria-label="Reload"><i data-icon="reset"></i><b></b></button>
-  </div>
-  <dialog id="modal"></dialog>
-  <div id="portrait" hidden>ROTATE TO LANDSCAPE</div>
-  <script type="module" src="/src/main.js"></script>
-</body>
+    <dialog id="modal"></dialog>
+    <div id="portrait" hidden>ROTATE TO LANDSCAPE</div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
 </html>

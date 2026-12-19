@@ -1,384 +1,550 @@
-import {receive} from './protocol.js'
-import {World} from './world.js'
-import {advance,assign,clamp,create,distance,roles,step,visible} from './battle.js'
-import {height} from './ground.js'
-import {audio} from './sound.js'
+import { receive } from './protocol.js'
+import { World } from './world.js'
+import { advance, assign, clamp, create, distance, roles, step, visible } from './battle.js'
+import { height } from './ground.js'
+import { audio } from './sound.js'
 
-const $=q=>document.querySelector(q),overlay=$('#overlay'),ctx=overlay.getContext('2d')
-const modal=$('#modal'),keys=new Set()
-const input={x:0,z:0,pitch:0,yaw:0,zoom:false,fire:false,reload:false,crouch:false}
-let world,s,p,orders,drawSound,active=false,paused=false,swapAt=0,respawn=0,frags=0,hit=0,hurt=0
-let last,bank=0,raf,frames=0,sample,vignette
-let net,ally=-1
-let left,right,stickX=0,stickZ=0
-const touch=matchMedia('(pointer:coarse)').matches
-function resize(){
-  const pixel=Math.min(1.5,devicePixelRatio)
-  overlay.width=innerWidth*pixel
-  overlay.height=innerHeight*pixel
-  ctx.setTransform(pixel,0,0,pixel,0,0)
-  vignette=ctx.createRadialGradient(innerWidth/2,innerHeight/2,innerHeight*.18,innerWidth/2,innerHeight/2,innerWidth*.58)
-  vignette.addColorStop(0,'#00000000')
-  vignette.addColorStop(1,'#0e11146b')
+const $ = (q) => document.querySelector(q),
+  overlay = $('#overlay'),
+  ctx = overlay.getContext('2d')
+const modal = $('#modal'),
+  keys = new Set()
+const input = { x: 0, z: 0, pitch: 0, yaw: 0, zoom: false, fire: false, reload: false, crouch: false }
+let world,
+  s,
+  p,
+  orders,
+  drawSound,
+  active = false,
+  paused = false,
+  swapAt = 0,
+  respawn = 0,
+  frags = 0,
+  hit = 0,
+  hurt = 0
+let last,
+  bank = 0,
+  raf,
+  frames = 0,
+  sample,
+  vignette
+let net,
+  ally = -1,
+  footstep = 0,
+  breath = 0
+let left,
+  right,
+  stickX = 0,
+  stickZ = 0
+const touch = matchMedia('(pointer:coarse)').matches
+function resize() {
+  const pixel = Math.min(1.5, devicePixelRatio)
+  overlay.width = innerWidth * pixel
+  overlay.height = innerHeight * pixel
+  ctx.setTransform(pixel, 0, 0, pixel, 0, 0)
+  vignette = ctx.createRadialGradient(
+    innerWidth / 2,
+    innerHeight / 2,
+    innerHeight * 0.18,
+    innerWidth / 2,
+    innerHeight / 2,
+    innerWidth * 0.58,
+  )
+  vignette.addColorStop(0, '#00000000')
+  vignette.addColorStop(1, '#0e11146b')
   world?.resize()
 }
-addEventListener('resize',resize)
-function clear(){
+addEventListener('resize', resize)
+function clear() {
   keys.clear()
-  left=right=null
-  stickX=stickZ=0
-  input.fire=input.reload=false
-  $('#stick i').style.transform=''
+  left = right = null
+  stickX = stickZ = 0
+  input.fire = input.reload = false
+  $('#stick i').style.transform = ''
 }
-function take(id){
-  if(id<0)return
-  p=s.units[id]
-  input.yaw=p.yaw
-  input.pitch=-.152
-  input.zoom=input.crouch=false
-  hurt=respawn=0
-  $('#identity b').textContent=roles[p.role].name+'  #'+String(p.id+1).padStart(2,'0')
+function take(id) {
+  if (id < 0) return
+  p = s.units[id]
+  input.yaw = p.yaw
+  input.pitch = -0.152
+  input.zoom = input.crouch = false
+  hurt = respawn = 0
+  $('#identity b').textContent = roles[p.role].name + '  #' + String(p.id + 1).padStart(2, '0')
   $('#aim').classList.remove('on')
   $('#duck').classList.remove('on')
   clear()
 }
-function swap(){
-  if(!active||paused||!p.hp||s.tick<swapAt||s.alive[0]<2)return
-  if(net){transmit(true);return}
-  take(assign(s,[p.id]))
-  swapAt=s.tick+240
-}
-function detach(){
-  if(!net)return
-  net.socket.onclose=net.socket.onmessage=null
-  net.socket.close()
-  net=null
-}
-function exit(){
-  detach()
-  active=false
-  cancelAnimationFrame(raf)
-  document.exitPointerLock?.()
-  modal.close()
-  clear()
-  audio.mix(false)
-  $('#plan').hidden=false
-  $('#live').hidden=$('#portrait').hidden=true
-}
-function pause(){
-  if(!active||paused)return
-  cancelAnimationFrame(raf)
-  paused=true
-  clear()
-  audio.mix(false)
-  document.exitPointerLock?.()
-  modal.innerHTML='<label>BLACK RIDGE</label><h2>PAUSED</h2><p>'+ (touch?'Left thumb to move. Drag on the right to look. Hold the bullet button to fire.':'WASD to move. Click the field for mouse look, or drag to aim. Fire with left click or Space. Right click to zoom. C crouches, R reloads, Q swaps.')+'</p><p>'+roles[p.role].gun+' · '+roles[p.role].task+' · Nearest flag on deployment: '+p.order+'</p><button class="primary">RESUME</button><button id="mix"></button><button id="leave">RETURN TO MAP</button>'
-  if(net)modal.querySelector('h2').textContent='CO-OP / MATCH STILL LIVE'
-  const label=()=>$('#mix').textContent=audio.enabled?'MUTE SOUND':'ENABLE SOUND'
-  label()
-  $('#mix').onclick=()=>{audio.toggle();label();drawSound()}
-  $('#leave').onclick=exit
-  modal.querySelector('.primary').onclick=resume
-  modal.showModal()
-}
-function resume(){
-  modal.close()
-  paused=false
-  last=sample=performance.now()
-  frames=0
-  audio.mix(true)
-  raf=requestAnimationFrame(frame)
-}
-function end(){
-  if(net){modal.close();detach();orders=null}
-  paused=true
-  clear()
-  document.exitPointerLock?.()
-  audio.mix(false)
-  const score=s.score.map(Math.floor)
-  modal.innerHTML='<label>AFTER ACTION / BLACK RIDGE</label><h2>'+['VICTORY','DEFEAT','STALEMATE'][s.winner]+'</h2><p><strong>'+score[0]+' — '+score[1]+' points</strong> · '+Math.floor(s.tick*step)+'s fought</p><p>'+s.alive[0]+' of 25 troops survived. You eliminated '+frags+' enemies.</p><button class="primary">REDEPLOY</button><button id="leave">CHANGE ORDERS</button>'
-  if(!orders)modal.querySelector('.primary').hidden=true
-  modal.querySelector('.primary').onclick=()=>{exit();if(orders)start(orders,drawSound)}
-  $('#leave').onclick=exit
-  modal.showModal()
-}
-modal.oncancel=e=>{
-  if(!active)return
-  e.preventDefault()
-  if(s.winner===-1)resume()
-  else exit()
-}
-$('#pause').onclick=pause
-$('#swap').onclick=swap
-function toggle(name,id){
-  input[name]=!input[name]
-  $(id).classList.toggle('on',input[name])
-}
-$('#aim').onclick=()=>toggle('zoom','#aim')
-$('#duck').onclick=()=>toggle('crouch','#duck')
-$('#reload').onclick=()=>input.reload=true
-function look(dx,dy){
-  const k=(input.zoom?.56:1)*(touch?3.1/innerHeight:.0034)
-  input.yaw+=dx*k
-  input.pitch=clamp(input.pitch-dy*k,-.73,.63)
-}
-const field=$('#input')
-field.oncontextmenu=e=>e.preventDefault()
-field.onpointerdown=e=>{
-  field.setPointerCapture(e.pointerId)
-  if(e.pointerType==='mouse'){
-    if(e.button===2){toggle('zoom','#aim');return}
-    if(!document.pointerLockElement)field.requestPointerLock?.()?.catch(()=>{})
-    input.fire=true
-    right=e
-  }else if(e.clientX<innerWidth*.42 && !left){
-    left=e
-    stick(e)
-  }else right=e
-}
-function stick(e){
-  const el=$('#stick').getBoundingClientRect()
-  const x=e.clientX-el.left-el.width/2,z=el.top+el.height/2-e.clientY
-  const d=Math.max(el.width*.33,Math.hypot(x,z))
-  stickX=x/d;stickZ=z/d
-  $('#stick i').style.transform='translate('+stickX*72+'%,'+(-stickZ*72)+'%)'
-}
-field.onpointermove=e=>{
-  if(document.pointerLockElement)return
-  if(e.pointerId===left?.pointerId)stick(e)
-  if(e.pointerId===right?.pointerId){
-    look(e.clientX-right.clientX,e.clientY-right.clientY)
-    right=e
-  }
-}
-$('#fire').onpointerdown=e=>{
-  $('#fire').setPointerCapture(e.pointerId)
-  input.fire=true
-  right=e
-}
-$('#fire').onpointermove=field.onpointermove
-function release(e){
-  if(e.pointerId===left?.pointerId){left=null;stickX=stickZ=0;$('#stick i').style.transform=''}
-  if(e.pointerId===right?.pointerId)right=null
-  if(e.target===$('#fire')||e.pointerType==='mouse')input.fire=false
-}
-window.addEventListener('pointerup',release)
-window.addEventListener('pointercancel',release)
-document.addEventListener('mousemove',e=>{if(document.pointerLockElement)look(e.movementX,e.movementY)})
-document.addEventListener('mousedown',e=>{if(document.pointerLockElement&&e.button===0)input.fire=true})
-document.addEventListener('mouseup',()=>{if(document.pointerLockElement)input.fire=false})
-document.addEventListener('keydown',e=>{
-  if(!active||paused||e.repeat)return
-  keys.add(e.code)
-  if(e.code==='Escape'||e.code==='KeyP')pause()
-  if(e.code==='KeyQ')swap()
-  if(e.code==='KeyC')$('#duck').click()
-  if(e.code==='KeyR')input.reload=true
-  if(e.code==='Space'){e.preventDefault();input.fire=true}
-})
-document.addEventListener('keyup',e=>{
-  keys.delete(e.code)
-  if(e.code==='Space')input.fire=false
-})
-document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()})
-window.addEventListener('blur',pause)
-
-function tick(){
-  input.x=stickX+Number(keys.has('KeyD'))-Number(keys.has('KeyA'))
-  input.z=stickZ+Number(keys.has('KeyW'))-Number(keys.has('KeyS'))
-  if(keys.has('ArrowRight'))look(17,0)
-  if(keys.has('ArrowLeft'))look(-17,0)
-  if(keys.has('ArrowUp'))look(0,-12)
-  if(keys.has('ArrowDown'))look(0,12)
-  if(net){
-    if(!net.sent || performance.now()-net.sent>28 || input.reload)transmit()
-    input.reload=false
+function swap() {
+  if (!active || paused || !p.hp || s.tick < swapAt || s.alive[0] < 2) return
+  if (net) {
+    transmit(true)
     return
   }
-  advance(s,{[p.id]:input})
-  input.reload=false
-  events(s.events)
-  if(!p.hp){
-    if(!respawn)respawn=s.tick+45
-    if(s.tick>=respawn)take(assign(s))
+  take(assign(s, [p.id]))
+  swapAt = s.tick + 240
+}
+function detach() {
+  if (!net) return
+  net.socket.onclose = net.socket.onmessage = null
+  net.socket.close()
+  net = null
+}
+function exit() {
+  detach()
+  active = false
+  cancelAnimationFrame(raf)
+  document.exitPointerLock?.()
+  modal.close()
+  clear()
+  audio.mix(false)
+  $('#plan').hidden = false
+  $('#live').hidden = $('#portrait').hidden = true
+}
+function pause() {
+  if (!active || paused) return
+  cancelAnimationFrame(raf)
+  paused = true
+  clear()
+  audio.mix(false)
+  document.exitPointerLock?.()
+  modal.innerHTML =
+    '<label>BLACK RIDGE</label><h2>PAUSED</h2><p>' +
+    (touch
+      ? 'Left thumb to move. Drag on the right to look. Hold the bullet button to fire.'
+      : 'WASD to move. Click the field for mouse look, or drag to aim. Fire with left click or Space. Right click to zoom. C crouches, R reloads, Q swaps.') +
+    '</p><p>' +
+    roles[p.role].gun +
+    ' · ' +
+    roles[p.role].task +
+    ' · Nearest flag on deployment: ' +
+    p.order +
+    '</p><button class="primary">RESUME</button><button id="mix"></button><button id="leave">RETURN TO MAP</button>'
+  if (net) modal.querySelector('h2').textContent = 'CO-OP / MATCH STILL LIVE'
+  const label = () => ($('#mix').textContent = audio.enabled ? 'MUTE SOUND' : 'ENABLE SOUND')
+  label()
+  $('#mix').onclick = () => {
+    audio.toggle()
+    label()
+    drawSound()
+  }
+  $('#leave').onclick = exit
+  modal.querySelector('.primary').onclick = resume
+  modal.showModal()
+}
+function resume() {
+  modal.close()
+  paused = false
+  last = sample = performance.now()
+  frames = 0
+  audio.mix(true)
+  raf = requestAnimationFrame(frame)
+}
+function end() {
+  if (net) {
+    modal.close()
+    detach()
+    orders = null
+  }
+  paused = true
+  clear()
+  document.exitPointerLock?.()
+  audio.mix(false)
+  const score = s.score.map(Math.floor)
+  modal.innerHTML =
+    '<label>AFTER ACTION / BLACK RIDGE</label><h2>' +
+    ['VICTORY', 'DEFEAT', 'STALEMATE'][s.winner] +
+    '</h2><p><strong>' +
+    score[0] +
+    ' — ' +
+    score[1] +
+    ' points</strong> · ' +
+    Math.floor(s.tick * step) +
+    's fought</p><p>' +
+    s.alive[0] +
+    ' of 25 troops survived. You eliminated ' +
+    frags +
+    ' enemies.</p><button class="primary">REDEPLOY</button><button id="leave">CHANGE ORDERS</button>'
+  if (!orders) modal.querySelector('.primary').hidden = true
+  modal.querySelector('.primary').onclick = () => {
+    exit()
+    if (orders) start(orders, drawSound)
+  }
+  $('#leave').onclick = exit
+  modal.showModal()
+}
+modal.oncancel = (e) => {
+  if (!active) return
+  e.preventDefault()
+  if (s.winner === -1) resume()
+  else exit()
+}
+$('#pause').onclick = pause
+$('#swap').onclick = swap
+function toggle(name, id) {
+  input[name] = !input[name]
+  $(id).classList.toggle('on', input[name])
+}
+$('#aim').onclick = () => toggle('zoom', '#aim')
+$('#duck').onclick = () => toggle('crouch', '#duck')
+$('#reload').onclick = () => (input.reload = true)
+function look(dx, dy) {
+  const k = (input.zoom ? 0.56 : 1) * (touch ? 3.1 / innerHeight : 0.0034)
+  input.yaw += dx * k
+  input.pitch = clamp(input.pitch - dy * k, -0.73, 0.63)
+}
+const field = $('#input')
+field.oncontextmenu = (e) => e.preventDefault()
+field.onpointerdown = (e) => {
+  field.setPointerCapture(e.pointerId)
+  if (e.pointerType === 'mouse') {
+    if (e.button === 2) {
+      toggle('zoom', '#aim')
+      return
+    }
+    if (!document.pointerLockElement) field.requestPointerLock?.()?.catch(() => {})
+    input.fire = true
+    right = e
+  } else if (e.clientX < innerWidth * 0.42 && !left) {
+    left = e
+    stick(e)
+  } else right = e
+}
+function stick(e) {
+  const el = $('#stick').getBoundingClientRect()
+  const x = e.clientX - el.left - el.width / 2,
+    z = el.top + el.height / 2 - e.clientY
+  const d = Math.max(el.width * 0.33, Math.hypot(x, z))
+  stickX = x / d
+  stickZ = z / d
+  $('#stick i').style.transform = 'translate(' + stickX * 72 + '%,' + -stickZ * 72 + '%)'
+}
+field.onpointermove = (e) => {
+  if (document.pointerLockElement) return
+  if (e.pointerId === left?.pointerId) stick(e)
+  if (e.pointerId === right?.pointerId) {
+    look(e.clientX - right.clientX, e.clientY - right.clientY)
+    right = e
   }
 }
-function events(list){
-  for(const e of list){
-    world.event(e,p)
-    audio.event(e,p)
-    if(e.kind==='hit'){
-      if(e.by===p.id){hit=e.dead?.36:.17;if(e.dead)frags++}
-      if(e.id===p.id)hurt=1
+$('#fire').onpointerdown = (e) => {
+  $('#fire').setPointerCapture(e.pointerId)
+  input.fire = true
+  right = e
+}
+$('#fire').onpointermove = field.onpointermove
+function release(e) {
+  if (e.pointerId === left?.pointerId) {
+    left = null
+    stickX = stickZ = 0
+    $('#stick i').style.transform = ''
+  }
+  if (e.pointerId === right?.pointerId) right = null
+  if (e.target === $('#fire') || e.pointerType === 'mouse') input.fire = false
+}
+window.addEventListener('pointerup', release)
+window.addEventListener('pointercancel', release)
+document.addEventListener('mousemove', (e) => {
+  if (document.pointerLockElement) look(e.movementX, e.movementY)
+})
+document.addEventListener('mousedown', (e) => {
+  if (document.pointerLockElement && e.button === 0) input.fire = true
+})
+document.addEventListener('mouseup', () => {
+  if (document.pointerLockElement) input.fire = false
+})
+document.addEventListener('keydown', (e) => {
+  if (!active || paused || e.repeat) return
+  keys.add(e.code)
+  if (e.code === 'Escape' || e.code === 'KeyP') pause()
+  if (e.code === 'KeyQ') swap()
+  if (e.code === 'KeyC') $('#duck').click()
+  if (e.code === 'KeyR') input.reload = true
+  if (e.code === 'Space') {
+    e.preventDefault()
+    input.fire = true
+  }
+})
+document.addEventListener('keyup', (e) => {
+  keys.delete(e.code)
+  if (e.code === 'Space') input.fire = false
+})
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) pause()
+})
+window.addEventListener('blur', pause)
+
+function tick() {
+  input.x = stickX + Number(keys.has('KeyD')) - Number(keys.has('KeyA'))
+  input.z = stickZ + Number(keys.has('KeyW')) - Number(keys.has('KeyS'))
+  if (keys.has('ArrowRight')) look(17, 0)
+  if (keys.has('ArrowLeft')) look(-17, 0)
+  if (keys.has('ArrowUp')) look(0, -12)
+  if (keys.has('ArrowDown')) look(0, 12)
+  if (net) {
+    if (!net.sent || performance.now() - net.sent > 28 || input.reload) transmit()
+    input.reload = false
+    return
+  }
+  advance(s, { [p.id]: input })
+  input.reload = false
+  events(s.events)
+  if (!p.hp) {
+    if (!respawn) respawn = s.tick + 45
+    if (s.tick >= respawn) take(assign(s))
+  }
+}
+function events(list) {
+  for (const e of list) {
+    world.event(e, p)
+    audio.event(e, p)
+    if (e.kind === 'hit') {
+      if (e.by === p.id) {
+        hit = e.dead ? 0.36 : 0.17
+        if (e.dead) frags++
+      }
+      if (e.id === p.id) hurt = 1
     }
-    if(e.kind==='shot' && e.id===p.id)input.pitch=Math.min(.59,input.pitch+.009)
+    if (e.kind === 'shot' && e.id === p.id) input.pitch = Math.min(0.59, input.pitch + 0.009)
   }
 }
 
-function transmit(swap=false){
-  if(net.socket.readyState!==WebSocket.OPEN)return
-  net.sent=performance.now()
-  net.socket.send(JSON.stringify({...input,id:p.id,swap}))
+function transmit(swap = false) {
+  if (net.socket.readyState !== WebSocket.OPEN) return
+  net.sent = performance.now()
+  net.socket.send(JSON.stringify({ ...input, id: p.id, swap }))
 }
-function online(connection){
-  net=connection
-  const {socket,msg}=net
-  receive(s,msg.state)
+function online(connection) {
+  net = connection
+  const { socket, msg } = net
+  receive(s, msg.state)
   take(msg.id)
-  socket.onmessage=e=>{
-    const packet=JSON.parse(e.data)
-    receive(s,packet.state)
-    ally=packet.ally
-    swapAt=packet.cooldown
-    if(packet.id!==p.id)take(packet.id)
-    if(!paused)events(packet.events)
-    if(s.winner!==-1)end()
+  socket.onmessage = (e) => {
+    const packet = JSON.parse(e.data)
+    receive(s, packet.state)
+    ally = packet.ally
+    swapAt = packet.cooldown
+    if (packet.id !== p.id) take(packet.id)
+    if (!paused) events(packet.events)
+    if (s.winner !== -1) end()
   }
-  socket.onclose=()=>{
+  socket.onclose = () => {
     exit()
-    modal.innerHTML='<h2>CO-OP ENDED</h2><p>Your partner or the host disconnected.</p><button class="primary">RETURN TO MAP</button>'
-    modal.querySelector('button').onclick=()=>modal.close()
+    modal.innerHTML =
+      '<h2>CO-OP ENDED</h2><p>Your partner or the host disconnected.</p><button class="primary">RETURN TO MAP</button>'
+    modal.querySelector('button').onclick = () => modal.close()
     modal.showModal()
   }
 }
 
-const cyan='#79dcff',coral='#ff7861'
-function dot(x,y,r,c){
-  ctx.fillStyle=c
+const cyan = '#79dcff',
+  coral = '#ff7861'
+function dot(x, y, r, c) {
+  ctx.fillStyle = c
   ctx.beginPath()
-  ctx.arc(x,y,r,0,Math.PI*2)
+  ctx.arc(x, y, r, 0, Math.PI * 2)
   ctx.fill()
 }
-function text(node,value){
-  if(node.textContent!==value)node.textContent=value
+function text(node, value) {
+  if (node.textContent !== value) node.textContent = value
 }
-function paint(){
-  const w=innerWidth,h=innerHeight,mid=w/2,k=clamp(h/720,.64,1.6)
-  ctx.clearRect(0,0,w,h)
-  ctx.fillStyle=vignette
-  ctx.fillRect(0,0,w,h)
-  if(hurt||p.hp<36||p.suppression>.1){
-    const g=ctx.createRadialGradient(mid,h*.5,h*.21,mid,h*.5,w*.54)
-    g.addColorStop(0,'transparent')
-    g.addColorStop(1,hurt||p.hp<36?'rgba(130,0,0,'+Math.max(hurt,.54)+')':'rgba(8,10,14,'+p.suppression+')')
-    ctx.fillStyle=g
-    ctx.fillRect(0,0,w,h)
+function paint() {
+  const w = innerWidth,
+    h = innerHeight,
+    mid = w / 2,
+    k = clamp(h / 720, 0.64, 1.6)
+  ctx.clearRect(0, 0, w, h)
+  ctx.fillStyle = vignette
+  ctx.fillRect(0, 0, w, h)
+  if (hurt || p.hp < 36 || p.suppression > 0.1) {
+    const g = ctx.createRadialGradient(mid, h * 0.5, h * 0.21, mid, h * 0.5, w * 0.54)
+    g.addColorStop(0, 'transparent')
+    g.addColorStop(
+      1,
+      hurt || p.hp < 36
+        ? 'rgba(130,0,0,' + Math.max(hurt, 0.54) + ')'
+        : 'rgba(8,10,14,' + p.suppression + ')',
+    )
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, w, h)
   }
-  const r=h*.082,rx=w*.965-r-Math.min(h*.157,w*.115),ry=h*.127
-  dot(rx,ry,r,'#0a1a22aa')
-  ctx.strokeStyle='#e2f6ff69'
-  ctx.lineWidth=1
-  for(const m of [.5,1]){
+  const r = h * 0.082,
+    rx = w * 0.965 - r - Math.min(h * 0.157, w * 0.115),
+    ry = h * 0.127
+  dot(rx, ry, r, '#0a1a22aa')
+  ctx.strokeStyle = '#e2f6ff69'
+  ctx.lineWidth = 1
+  for (const m of [0.5, 1]) {
     ctx.beginPath()
-    ctx.arc(rx,ry,m*r,0,Math.PI*2)
+    ctx.arc(rx, ry, m * r, 0, Math.PI * 2)
     ctx.stroke()
   }
-  const a=Math.sin(input.yaw),b=Math.cos(input.yaw)
-  for(const u of s.units){
-    if(!u.hp || u.id===p.id)continue
-    const l=distance(u,p)
-    if(l<33 && (!u.side || (u.cd>0 && l<22))){
-      const x=u.x-p.x,z=u.z-p.z
-      dot(rx+r*(x*b+z*a)/33,ry+r*(z*b-x*a)/33,2.4*k,u.side?coral:cyan)
+  const a = Math.sin(input.yaw),
+    b = Math.cos(input.yaw)
+  for (const u of s.units) {
+    if (!u.hp || u.id === p.id) continue
+    const l = distance(u, p)
+    if (l < 33 && (!u.side || (u.cd > 0 && l < 22))) {
+      const x = u.x - p.x,
+        z = u.z - p.z
+      dot(rx + (r * (x * b + z * a)) / 33, ry + (r * (z * b - x * a)) / 33, 2.4 * k, u.side ? coral : cyan)
     }
-    if(l>44)continue
-    const loc=world.project(u.x,height(u.x,u.z)+(u.crouch?1.67:2.11),u.z)
-    if(loc){
-      if(!u.side)dot(loc.x,loc.y,(u.id===ally?6:3)*k,u.id===ally?'#ffbb40':cyan)
-      else if(l<30 && visible(p,u)){
-        ctx.fillStyle=coral
+    if (l > 44) continue
+    const loc = world.project(u.x, height(u.x, u.z) + (u.crouch ? 1.67 : 2.11), u.z)
+    if (loc) {
+      if (!u.side) dot(loc.x, loc.y, (u.id === ally ? 6 : 3) * k, u.id === ally ? '#ffbb40' : cyan)
+      else if (l < 30 && visible(p, u)) {
+        ctx.fillStyle = coral
         ctx.beginPath()
-        ctx.moveTo(loc.x-4*k,loc.y-3*k)
-        ctx.lineTo(loc.x+4*k,loc.y-3*k)
-        ctx.lineTo(loc.x,loc.y+2*k)
+        ctx.moveTo(loc.x - 4 * k, loc.y - 3 * k)
+        ctx.lineTo(loc.x + 4 * k, loc.y - 3 * k)
+        ctx.lineTo(loc.x, loc.y + 2 * k)
         ctx.fill()
       }
     }
   }
-  dot(rx,ry,3.8*k,'white')
-  ctx.textAlign='center'
-  ctx.font='700 '+Math.round(k*17)+'px Barlow Condensed'
-  for(const f of s.flags){
-    const loc=world.project(f.x,5.75,0)
-    if(!loc || loc.y<h*.115)continue
-    const tint=[cyan,coral][f.owner]||'#fff3dc'
-    dot(loc.x,loc.y,k*14,'#10181ac9')
-    ctx.fillStyle=tint
-    ctx.fillText(f.name,loc.x,loc.y+5*k)
-    ctx.fillRect(loc.x-k*13,loc.y+16*k,26*k*Math.abs(f.meter),3*k)
+  dot(rx, ry, 3.8 * k, 'white')
+  ctx.textAlign = 'center'
+  ctx.font = '700 ' + Math.round(k * 17) + 'px Barlow Condensed'
+  for (const f of s.flags) {
+    const loc = world.project(f.x, 5.75, 0)
+    if (!loc || loc.y < h * 0.115) continue
+    const tint = [cyan, coral][f.owner] || '#fff3dc'
+    dot(loc.x, loc.y, k * 14, '#10181ac9')
+    ctx.fillStyle = tint
+    ctx.fillText(f.name, loc.x, loc.y + 5 * k)
+    ctx.fillRect(loc.x - k * 13, loc.y + 16 * k, 26 * k * Math.abs(f.meter), 3 * k)
   }
-  if(s.impact){
-    const loc=world.project(s.impact.x,height(s.impact.x,s.impact.z)+1,s.impact.z)
-    if(loc){dot(loc.x,loc.y,k*14,'#bb3000cc');ctx.fillStyle='white';ctx.fillText('!',loc.x,loc.y+5*k)}
+  if (s.impact) {
+    const loc = world.project(s.impact.x, height(s.impact.x, s.impact.z) + 1, s.impact.z)
+    if (loc) {
+      dot(loc.x, loc.y, k * 14, '#bb3000cc')
+      ctx.fillStyle = 'white'
+      ctx.fillText('!', loc.x, loc.y + 5 * k)
+    }
   }
   ctx.save()
-  ctx.translate(mid,h/2)
-  ctx.rotate(hit?Math.PI/4:0)
-  ctx.fillStyle=hit?coral:'#fff'
-  ctx.shadowColor='#182027'
-  ctx.shadowBlur=3
-  const gap=(input.zoom?5:10)+p.suppression*10
-  for(let i=0;i<4;i++){ctx.rotate(Math.PI/2);ctx.fillRect(-1,k*gap,2,k*9)}
-  ctx.fillRect(-1,-1,2.4,2.4)
+  ctx.translate(mid, h / 2)
+  ctx.rotate(hit ? Math.PI / 4 : 0)
+  ctx.fillStyle = hit ? coral : '#fff'
+  ctx.shadowColor = '#182027'
+  ctx.shadowBlur = 3
+  const gap = (input.zoom ? 5 : 10) + p.suppression * 10
+  for (let i = 0; i < 4; i++) {
+    ctx.rotate(Math.PI / 2)
+    ctx.fillRect(-1, k * gap, 2, k * 9)
+  }
+  ctx.fillRect(-1, -1, 2.4, 2.4)
   ctx.restore()
-  $('#identity i').style.width=p.hp+'%'
-  text($('#identity span'),s.alive[0]+' / 25  ALIVE')
-  const board='<b>'+Math.min(100,Math.floor(s.score[0]))+'</b>'+s.flags.map(f=>'<span style="color:'+([cyan,coral][f.owner]||'white')+'">'+f.name+'</span>').join('')+'<b>'+Math.min(100,Math.floor(s.score[1]))+'</b>'
-  if($('#score').dataset.board!==board){$('#score').innerHTML=board;$('#score').dataset.board=board}
-  text($('#reload b'),p.load?'RELOADING':p.ammo+' / '+roles[p.role].magazine)
-  const disabled=s.tick<swapAt||s.alive[0]<2||!p.hp
-  if($('#swap').disabled!==disabled)$('#swap').disabled=disabled
-  text($('#swap span'),s.tick<swapAt?Math.ceil((swapAt-s.tick)/30)+'s':'SWAP')
-  const capture=s.flags.find(f=>distance(f,p)<7)
-  const status=!p.hp?'KILLED IN ACTION  /  SWITCHING SOLDIER':s.impact && distance(s.impact,p)<9?'INCOMING ARTILLERY':p.aid>0&&s.tick-p.aid<22?'+  FIELD DRESSING':capture?(capture.owner===0?'DEFENDING ':'CAPTURING ')+capture.name:s.tick<125?(touch?'LEFT MOVE   /   RIGHT LOOK   /   HOLD TO FIRE':'WASD MOVE   /   CLICK TO AIM & FIRE   /   P PAUSE'):''
-  text($('#status'),status)
+  $('#identity i').style.width = p.hp + '%'
+  text($('#identity span'), s.alive[0] + ' / 25  ALIVE')
+  const board =
+    '<b>' +
+    Math.min(100, Math.floor(s.score[0])) +
+    '</b>' +
+    s.flags
+      .map((f) => '<span style="color:' + ([cyan, coral][f.owner] || 'white') + '">' + f.name + '</span>')
+      .join('') +
+    '<b>' +
+    Math.min(100, Math.floor(s.score[1])) +
+    '</b>'
+  if ($('#score').dataset.board !== board) {
+    $('#score').innerHTML = board
+    $('#score').dataset.board = board
+  }
+  text($('#reload b'), p.load ? 'RELOADING' : p.ammo + ' / ' + roles[p.role].magazine)
+  const disabled = s.tick < swapAt || s.alive[0] < 2 || !p.hp
+  if ($('#swap').disabled !== disabled) $('#swap').disabled = disabled
+  text($('#swap span'), s.tick < swapAt ? Math.ceil((swapAt - s.tick) / 30) + 's' : 'SWAP')
+  const capture = s.flags.find((f) => distance(f, p) < 7)
+  const status = !p.hp
+    ? 'KILLED IN ACTION  /  SWITCHING SOLDIER'
+    : s.impact && distance(s.impact, p) < 9
+      ? 'INCOMING ARTILLERY'
+      : p.aid > 0 && s.tick - p.aid < 22
+        ? '+  FIELD DRESSING'
+        : capture
+          ? (capture.owner === 0 ? 'DEFENDING ' : 'CAPTURING ') + capture.name
+          : s.tick < 125
+            ? touch
+              ? 'LEFT MOVE   /   RIGHT LOOK   /   HOLD TO FIRE'
+              : 'WASD MOVE   /   CLICK TO AIM & FIRE   /   P PAUSE'
+            : ''
+  text($('#status'), status)
 }
 
-function frame(now){
-  if(!active||paused)return
-  if(innerWidth<innerHeight && !net){last=now;raf=requestAnimationFrame(frame);return}
-  const dt=clamp((now-last)/1000,0,.2)
-  last=now
-  hit=Math.max(0,hit-dt)
-  hurt=Math.max(0,hurt-dt*1.6)
-  bank+=dt
-  while(bank>=step && s.winner===-1){tick();bank-=step}
-  world.render(s,p,input,dt)
+function frame(now) {
+  if (!active || paused) return
+  if (innerWidth < innerHeight && !net) {
+    last = now
+    raf = requestAnimationFrame(frame)
+    return
+  }
+  const dt = clamp((now - last) / 1000, 0, 0.2)
+  last = now
+  hit = Math.max(0, hit - dt)
+  hurt = Math.max(0, hurt - dt * 1.6)
+  bank += dt
+  while (bank >= step && s.winner === -1) {
+    tick()
+    bank -= step
+  }
+  if (p.hp) {
+    if (p.walking && s.tick >= footstep) {
+      footstep = s.tick + 10
+      audio.voice(870, 54, 0.24, p.crouch ? 0.09 : 0.21)
+      audio.voice(145, 58, 0.15, 0.082, 0, 'triangle')
+    }
+    if (s.tick >= breath && (p.hp < 40 || p.suppression > 0.42)) {
+      breath = s.tick + 26
+      audio.voice(155, 68, 0.22, 0.33, 0, 'sine')
+      audio.voice(118, 57, 0.29, 0.26, 0, 'sine', 0.17)
+      audio.voice(590, 182, 0.76, 0.16, 0, 'noise', 0.1)
+    }
+  }
+  world.render(s, p, input, dt)
   paint()
   frames++
-  if(now-sample>2200){
-    const fps=1000*frames/(now-sample)
-    const scale=clamp(world.scale+(fps<28?-.12:fps>54?.05:0),.72,1)
-    if(scale!==world.scale){world.scale=scale;world.resize()}
-    frames=0;sample=now
+  if (now - sample > 2200) {
+    const fps = (1000 * frames) / (now - sample)
+    const scale = clamp(world.scale + (fps < 28 ? -0.12 : fps > 54 ? 0.05 : 0), 0.72, 1)
+    if (scale !== world.scale) {
+      world.scale = scale
+      world.resize()
+    }
+    frames = 0
+    sample = now
   }
-  if(s.winner!==-1)end()
-  else raf=requestAnimationFrame(frame)
+  if (s.winner !== -1) end()
+  else raf = requestAnimationFrame(frame)
 }
-export function start(plan,updateSound,connection=null){
-  orders=plan
-  drawSound=updateSound
-  try{
-    world??=new World($('#view'))
-  }catch(err){
+export function start(plan, updateSound, connection = null) {
+  orders = plan
+  drawSound = updateSound
+  try {
+    world ??= new World($('#view'))
+  } catch (err) {
     audio.mix(false)
-    if(connection){connection.socket.onclose=null;connection.socket.close()}
+    if (connection) {
+      connection.socket.onclose = null
+      connection.socket.close()
+    }
     console.error(err)
-    modal.innerHTML='<h2>3D UNAVAILABLE</h2><p>Use a current WebGL 2 browser with hardware acceleration enabled.</p><button class="primary">RETURN</button>'
-    modal.querySelector('button').onclick=()=>modal.close()
+    modal.innerHTML =
+      '<h2>3D UNAVAILABLE</h2><p>Use a current WebGL 2 browser with hardware acceleration enabled.</p><button class="primary">RETURN</button>'
+    modal.querySelector('button').onclick = () => modal.close()
     modal.showModal()
     return
   }
-  $('#plan').hidden=true
-  $('#live').hidden=$('#portrait').hidden=false
-  s=create(orders)
-  active=true
-  bank=hit=swapAt=frags=0
-  ally=-1
-  if(connection)online(connection)
+  $('#plan').hidden = true
+  $('#live').hidden = $('#portrait').hidden = false
+  s = create(orders)
+  active = true
+  bank = hit = swapAt = frags = footstep = breath = 0
+  ally = -1
+  if (connection) online(connection)
   else take(assign(s))
   world.reset()
-  world.burst(p.x>26?p.x-9:p.x+9,p.z-14)
+  world.burst(p.x > 26 ? p.x - 9 : p.x + 9, p.z - 14)
   resize()
   resume()
 }
