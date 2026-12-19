@@ -1,3 +1,4 @@
+import { report } from './report.js'
 import { receive } from './protocol.js'
 import { World } from './world.js'
 import { advance, assign, clamp, create, distance, roles, step, visible, smokeRadius } from './battle.js'
@@ -154,22 +155,7 @@ function end() {
   clear()
   document.exitPointerLock?.()
   audio.mix(false)
-  const score = s.score.map(Math.floor)
-  modal.innerHTML =
-    '<label>AFTER ACTION / BLACK RIDGE</label><h2>' +
-    ['VICTORY', 'DEFEAT', 'STALEMATE'][s.winner] +
-    '</h2><p><strong>' +
-    score[0] +
-    ' — ' +
-    score[1] +
-    ' points</strong> · ' +
-    Math.floor(s.tick * step) +
-    's fought</p><p>' +
-    s.alive[0] +
-    ' of 25 troops survived. You eliminated ' +
-    frags +
-    ' enemies.</p><button class="primary">REDEPLOY</button><button id="leave">CHANGE ORDERS</button>'
-  if (!orders) modal.querySelector('.primary').hidden = true
+  modal.innerHTML = report(s, frags, !orders)
   modal.querySelector('.primary').onclick = () => {
     exit()
     if (orders) start(orders, drawSound)

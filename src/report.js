@@ -1,0 +1,59 @@
+import { roles, step } from './battle.js'
+import { icon, symbols } from './icons.js'
+
+// Attribute all squad kills, including any turns the player took as that squad.
+export function report(s, frags, online) {
+  const seconds = Math.floor(s.tick * step)
+  const score = s.score.map((v) => Math.min(100, Math.floor(v)))
+  const result = !s.alive[0]
+    ? 'YOUR PLATOON ELIMINATED'
+    : !s.alive[1]
+      ? 'ENEMY PLATOON ELIMINATED'
+      : Math.max(...score) >= 100
+        ? 'OBJECTIVES SECURED'
+        : 'TIME LIMIT'
+  const rows = roles
+    .map((role, i) => {
+      const squad = s.units.slice(i * 5, i * 5 + 5)
+      const { tactic, order } = squad[0]
+      const alive = squad.filter((u) => u.hp > 0).length
+      return (
+        '<tr><td>' +
+        icon(symbols[i]) +
+        role.name +
+        '</td><td>' +
+        (tactic === 'Hold' ? 'Hold' : tactic + ' → ' + order) +
+        '</td><td>' +
+        squad.reduce((count, u) => count + u.kills, 0) +
+        '</td><td class="' +
+        (alive ? '' : 'lost') +
+        '">' +
+        alive +
+        ' / 5</td></tr>'
+      )
+    })
+    .join('')
+  return (
+    '<section id="report"><label>AFTER ACTION / BLACK RIDGE</label><div class="outcome"><h2>' +
+    ['VICTORY', 'DEFEAT', 'STALEMATE'][s.winner] +
+    '</h2><b>' +
+    score[0] +
+    ' <small>—</small> <em>' +
+    score[1] +
+    '</em></b></div><div class="summary">' +
+    result +
+    ' · ' +
+    Math.floor(seconds / 60) +
+    ':' +
+    String(seconds % 60).padStart(2, '0') +
+    ' · ' +
+    frags +
+    ' PERSONAL KILLS</div><table><thead><tr><th>SQUAD</th><th>ORDER</th><th>KILLS</th><th>ALIVE</th></tr></thead><tbody>' +
+    rows +
+    '</tbody></table><div class="actions"><button id="leave">' +
+    (online ? 'RETURN TO MAP' : 'CHANGE ORDERS') +
+    '</button><button class="primary" ' +
+    (online ? 'hidden' : '') +
+    '>REDEPLOY</button></div></section>'
+  )
+}

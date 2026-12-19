@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { height } from './ground.js'
+import { height, random } from './ground.js'
 import { body, thigh, boot, landscape } from './models.js'
 import { clamp, distance, wall, roles, smokeRadius, cover } from './battle.js'
 
@@ -20,6 +20,30 @@ function texture(stops) {
   ctx.fillStyle = g
   ctx.fillRect(0, 0, 64, 64)
   return new T.CanvasTexture(c)
+}
+// Paint one reusable, softly feathered silhouette for the smoke billboards.
+// Each layer rotates separately. No full-screen noise or depth pass.
+function smokeTexture() {
+  const c = document.createElement('canvas'),
+    r = random(417)
+  c.width = c.height = 128
+  const g = c.getContext('2d')
+  for (let i = 0; i < 110; i++) {
+    const angle = r() * 2 * Math.PI
+    const radius = 4 + Math.pow(r(), 1.4) * 43
+    const x = 64 + Math.sin(angle) * radius,
+      y = 64 + Math.cos(angle) * radius
+    const size = (62 - radius) * (0.5 + 0.5 * r())
+    const tint = Math.floor(202 + r() * 53)
+    const gradient = g.createRadialGradient(x, y, 0, x, y, size)
+    gradient.addColorStop(0, 'rgba(' + tint + ',' + tint + ',' + tint + ',.69)')
+    gradient.addColorStop(1, 'rgba(' + tint + ',' + tint + ',' + tint + ',0)')
+    g.fillStyle = gradient
+    g.fillRect(x - size, y - size, size * 2, size * 2)
+  }
+  const map = new T.CanvasTexture(c)
+  map.colorSpace = T.SRGBColorSpace
+  return map
 }
 function pool(scene, geo, mat, n) {
   const mesh = new T.InstancedMesh(geo, mat, n)
@@ -118,8 +142,8 @@ export class World {
     )
     this.screenClouds = pool(
       scene,
-      new T.DodecahedronGeometry(),
-      new T.MeshLambertMaterial({ transparent: true, opacity: 0.83, depthWrite: false }),
+      new T.PlaneGeometry(),
+      new T.MeshBasicMaterial({ map: smokeTexture(), transparent: true, opacity: 0.83, depthWrite: false }),
       80,
     )
     this.cans = pool(
@@ -178,6 +202,7 @@ export class World {
     this.lastFire = -1
     this.breachCount = -1
     this.kick = 0
+    this.follow = -1
     this.aim = 0
   }
   resize() {
@@ -281,8 +306,9 @@ export class World {
         continue
       }
       const radius = smokeRadius(s, cloud)
-      if (Math.hypot(this.cam.position.x - cloud.x, this.cam.position.z - cloud.z) > 48) continue
-      for (let j = 0; j < 13 && this.screenClouds.count < 80; j++) {
+      const cameraDistance = Math.hypot(this.cam.position.x - cloud.x, this.cam.position.z - cloud.z)
+      if (cameraDistance > 48) continue
+      for (let j = 0; j < (cameraDistance < 5 ? 5 : 13) && this.screenClouds.count < 80; j++) {
         const a = j * 2.4 + age * 0.003,
           l = radius * Math.sqrt(j / 14) * 0.72
         const x = cloud.x + Math.cos(a) * l,
@@ -294,13 +320,13 @@ export class World {
           x,
           y,
           z,
-          j,
-          age * 0.012,
-          j,
-          size,
-          size * 1.1,
-          size,
-          [0xbfc4be, 0x99a3a2, 0xaab2ad][j % 3],
+          this.cam.rotation.x,
+          this.cam.rotation.y,
+          j + age * 0.003 * (j % 2 ? 1 : -1),
+          size * 3.1,
+          size * 3.1,
+          1,
+          [0xcad3cd, 0x939e9b, 0xb6c1bd][j % 3],
         )
       }
     }
@@ -373,6 +399,23 @@ export class World {
     }
   }
   render(s, p, input, dt) {
+    // Smooth only visual poses between simulation ticks. Bullet tests stay authoritative.
+    if (this.follow !== p.id) {
+      this.follow = p.id
+      this.poses = s.units.map((u) => ({ x: u.x, z: u.z, yaw: u.yaw, cycle: u.cycle }))
+      this.kick = 0
+    }
+    const blend = 1 - Math.exp(-dt * 30)
+    for (const u of s.units) {
+      const pose = this.poses[u.id]
+      const amount = u.hp ? blend : 1
+      pose.x += (u.x - pose.x) * amount
+      pose.z += (u.z - pose.z) * amount
+      const diff = u.yaw - pose.yaw
+      pose.yaw += Math.atan2(Math.sin(diff), Math.cos(diff)) * amount
+      pose.cycle += (u.cycle - pose.cycle) * amount
+    }
+    const playerPose = this.poses[p.id]
     const { cam } = this,
       yaw = input.yaw
     const a = Math.sin(yaw),
@@ -389,9 +432,9 @@ export class World {
     const back = wall(p.x, height(p.x, p.z) + 1.85, p.z, -a, 0, b, 3.58 - 2 * this.aim, s.obstacles)
     const offset = 1.04 - 0.47 * this.aim
     cam.position.set(
-      p.x + b * offset - a * back,
+      playerPose.x + b * offset - a * back,
       height(p.x, p.z) + (p.crouch ? 1.49 : 2.18) - Math.sin(input.pitch) * back + 0.033 * walk,
-      p.z + a * offset + b * back,
+      playerPose.z + a * offset + b * back,
     )
     cam.position.y = Math.max(cam.position.y, height(cam.position.x, cam.position.z) + 0.45)
     cam.rotation.set(
@@ -411,8 +454,7 @@ export class World {
     for (const mesh of this.pools) mesh.count = 0
     this.screens(s)
     for (const u of s.units) {
-      const x = u.x,
-        z = u.z
+      const { x, z, cycle, yaw: poseYaw } = this.poses[u.id]
       const forward = (x - cam.position.x) * a - (z - cam.position.z) * b
       const lateral = (x - cam.position.x) * b + (z - cam.position.z) * a
       if (
@@ -423,12 +465,12 @@ export class World {
       if (u !== p && forward < back && Math.abs(lateral) < 1.35) continue
       const floor = height(x, z)
       const fall = u.hp ? 0 : clamp((s.tick - u.death) / 14, 0, 1)
-      const run = u.walking ? Math.sin(u.cycle) * (u.crouch ? 0.24 : 0.56) : 0
+      const run = u.walking ? Math.sin(cycle) * (u.crouch ? 0.24 : 0.56) : 0
       const y = floor + 0.855 - 0.68 * fall - (u.crouch ? 0.34 : 0) * (1 - fall) + 0.058 * Math.abs(run)
       const group = this.units[u.side]
       const torso = forward < 14 ? group[u.role + 2] : group[0],
         legs = group[1]
-      const facing = u === p ? yaw : u.yaw
+      const facing = u === p ? yaw : poseYaw
       const angle = u.walking && u.hp ? u.moveYaw : facing,
         cs = Math.cos(angle),
         sn = Math.sin(angle)
@@ -453,7 +495,7 @@ export class World {
         fall * 0.13 + loading * 0.7,
       )
       for (const sign of [-1, 1]) {
-        const bend = u.crouch ? 1.67 : u.walking ? 0.24 + 0.97 * Math.max(0, sign * Math.cos(u.cycle)) : 0.14
+        const bend = u.crouch ? 1.67 : u.walking ? 0.24 + 0.97 * Math.max(0, sign * Math.cos(cycle)) : 0.14
         const knee = (run * sign + bend * 0.5) * (1 - fall) + fall * 1.56
         const hx = x + sign * 0.129 * cs,
           hz = z + sign * 0.129 * sn

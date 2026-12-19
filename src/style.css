@@ -994,3 +994,89 @@ dialog .primary {
   padding: 0.05em 0.7em;
   border-radius: 2px;
 }
+dialog:has(#report) {
+  width: min(36em, 94vw);
+  padding: 1.55em 1.8em;
+}
+#report {
+  padding: 0;
+}
+.outcome,
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8em;
+}
+.outcome h2 {
+  margin: 0.12em 0;
+}
+.outcome b {
+  font: 700 2.4em var(--head);
+  color: var(--blu);
+}
+.outcome small {
+  color: #849295;
+}
+.outcome em,
+.lost {
+  font-style: normal;
+  color: var(--red);
+}
+.summary {
+  font: 0.86em var(--mono);
+  letter-spacing: 0.03em;
+  color: #d4dadb;
+}
+#report table {
+  border-collapse: collapse;
+  text-align: left;
+  margin: 1.3em 0 0.45em;
+}
+#report td {
+  padding: 0.68em 0.34em;
+  border-top: 1px solid #ffffff1a;
+}
+#report td:first-child {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  text-transform: uppercase;
+  font: 700 1em var(--head);
+  letter-spacing: 0.06em;
+}
+#report td:first-child svg {
+  font-size: 1.25em;
+}
+#report tr:nth-child(odd) td {
+  background: #ffffff06;
+}
+#report th {
+  color: #93a1a5;
+  font: 700 0.88em var(--head);
+  letter-spacing: 0.12em;
+  padding: 0.6em 0.38em;
+}
+#report :is(th, td):nth-last-child(-n + 2) {
+  text-align: center;
+}
+#report .actions button {
+  margin-top: 0.64em;
+  padding: 0.68em;
+  font-size: 1.1em;
+}
+@media (max-height: 520px) {
+  dialog:has(#report) {
+    font-size: clamp(10px, 2.96vh, 14px);
+    padding: 1em 1.4em;
+  }
+  #report table {
+    margin: 0.6em 0 0.15em;
+  }
+  #report td {
+    padding: 0.49em 0.34em;
+  }
+  #report .actions button {
+    margin-top: 0.4em;
+  }
+}
