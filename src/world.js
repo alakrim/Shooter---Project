@@ -4,7 +4,8 @@ import { height, random } from './ground.js'
 import { landscape } from './landscape.js'
 import { body, thigh, boot, shoe } from './infantry.js'
 import { strideLength, stepPose, solveLeg } from './stride.js'
-import { clamp, distance, wall, roles, sight, smokeRadius, cover } from './battle.js'
+import { flareAge, flareX, flareLight } from './conditions.js'
+import { clamp, distance, wall, roles, sight, smokeRadius, cover, dustRadius } from './battle.js'
 
 const leg = {}
 const rnd = Math.random,
@@ -157,6 +158,15 @@ export class World {
       25,
     )
     const cloth = new T.PlaneGeometry(1.65, 0.96, 12, 5).translate(0.825, 0, 0)
+    // Frayed cloth, with longer torn strips below the tie.
+    const edge = cloth.attributes.position
+    for (let j = 0; j < 6; j++) {
+      const tear = [0.07, 0.21, 0.033, 0.46, 0.11, 0.24][j]
+      for (let i = 9; i <= 12; i++) {
+        const k = j * 13 + i
+        edge.setX(k, edge.getX(k) - tear * ((i - 9) / 3) ** 2)
+      }
+    }
     this.flagRest = cloth.attributes.position.array.slice()
     this.flags = pool(scene, cloth, new T.MeshLambertMaterial({ side: T.DoubleSide }), 3)
     this.plumes = pool(
@@ -169,6 +179,28 @@ export class World {
         depthWrite: false,
       }),
       128,
+    )
+    // Fade distant smoke to transparent instead of painting pale blobs of
+    // fog against the sky. The mist below reuses the same texture.
+    this.plumes.material.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <fog_fragment>',
+        `
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor * .73, .75 * smoothstep(5.,40.,vFogDepth));
+        gl_FragColor.a *= 1. - smoothstep(24.,53.,vFogDepth);
+      `,
+      )
+    }
+    this.mist = pool(
+      scene,
+      new T.PlaneGeometry(),
+      new T.MeshBasicMaterial({
+        map: this.screenClouds.material.map,
+        transparent: true,
+        depthWrite: false,
+        opacity: 0.25,
+      }),
+      56,
     )
     this.plumes.renderOrder = 1
     this.screenClouds.renderOrder = 3
@@ -216,6 +248,7 @@ export class World {
       this.flags,
       this.sparks,
       this.plumes,
+      this.mist,
       this.smoke,
       this.trace,
       this.glow,
@@ -352,7 +385,7 @@ export class World {
       const d = Math.hypot(x - this.cam.position.x, z - this.cam.position.z)
       if (d < 2.8) continue
       for (let j = 0; j < 4 && t < 3.6; j++) {
-        const size = (2.6 + j * 0.431) * Math.min(1, t, 3.6 - t)
+        const size = dustRadius(t) * (2.6 - j * 0.32)
         put(
           this.plumes,
           x - 0.47 * t + 0.423 * Math.cos(j),
@@ -536,25 +569,109 @@ export class World {
       }
     }
   }
+  atmosphere(s, yaw) {
+    // Thin streamers follow the wind across low ground. Their positions use
+    // the match clock so both players see the same clearing and approach.
+    const time = s.tick / 30
+    const a = Math.sin(yaw),
+      b = Math.cos(yaw)
+    const cam = this.cam
+    for (let i = 0; i < 54; i++) {
+      const x = ((i * 43.1 + 540 - time * (0.82 + 0.19 * (i % 5))) % 128) - 64
+      const z = ((i * 17.73) % 47) - 23.5 + 0.91 * Math.sin(i + time * 0.43)
+      const dx = x - cam.position.x,
+        dz = z - cam.position.z
+      const d = dx * a - dz * b
+      if (d < 4 || d > 33 || Math.abs(dx * b + dz * a) > 8 + d * cam.aspect * 0.61) continue
+      const f = clamp(Math.min(d - 4, 33 - d) / 5, 0, 1)
+      const y = height(x, z) + 0.66 + 0.23 * Math.cos(i * 2.9 + time * 0.61)
+      put(
+        this.mist,
+        x,
+        y,
+        z,
+        cam.rotation.x,
+        -yaw,
+        0.076 * Math.sin(i),
+        11 + (i % 6),
+        f * (1.7 + 0.42 * (i % 4)),
+        1,
+        0xb6c4ca,
+      )
+    }
+
+    // One airburst lights the haze, trailing a thread of windblown smoke
+    // and sparks. The existing additive sprite pool handles the bloom.
+    const age = flareAge(s.tick)
+    if (age < 0 || age > 8) return
+    const x = flareX(s.tick),
+      z = -7 + 0.24 * age
+    const lift = (t) => 1.2 + 6.85 * (1 - (1 - Math.min(1, t / 0.8)) ** 2) - Math.max(0, t - 0.8) * 0.57
+    const y = lift(age)
+    const burn = flareLight(s.tick)
+    const strength = (burn + (age < 0.8 ? 0.15 : 0)) * (0.94 + 0.06 * Math.sin(time * 23))
+    const glow = (size, tint) =>
+      put(this.glow, x, y, z, cam.rotation.x, -yaw, 0, size * strength, size * strength, 1, tint)
+    glow(20, 0xff842f)
+    glow(5.4, 0xffda73)
+    glow(1.7, 0xfff9d1)
+    for (let j = 0; j < 14; j++) {
+      const dt = j * 0.136
+      if (age <= dt) break
+      const size = (0.69 + dt) * Math.min(1, 8 - age)
+      put(
+        this.plumes,
+        x - dt * 0.54 + Math.sin(j) * dt * 0.19,
+        lift(age - dt) + dt * 0.53,
+        z,
+        cam.rotation.x,
+        -yaw,
+        j * 0.73 + age * 0.35,
+        size,
+        size,
+        1,
+        j < 3 ? 0xffdda0 : 0xa49982,
+      )
+      const t = (age * 1.6 + j * 0.17) % 1
+      const r = 0.034 * burn * (1 - t)
+      put(
+        this.sparks,
+        x + Math.cos(j * 2.39) * t * 0.89,
+        y - t * t * 2.04,
+        z + Math.sin(j) * t,
+        0,
+        -yaw,
+        Math.sin(j) * 0.45,
+        r,
+        r * (1 + 7 * t),
+        r,
+        0xffc36e,
+      )
+    }
+  }
   effects(s, dt, yaw) {
     this.light.intensity *= Math.exp(-dt * (this.light.intensity < 8 ? 24 : 2.56))
     this.barrage(dt, yaw)
+    this.atmosphere(s, yaw)
     const time = this.time.value
     for (const [x, z] of fires) {
       const d = Math.hypot(x - this.cam.position.x, z - this.cam.position.z)
-      if (d > 57) continue
+      if (d > 52) continue
       const y = height(x, z)
       const t = time + x
       if (d < 36) this.flame(x, y, z, 0.71 + 0.08 * Math.sin(t * 8.81), t, yaw)
       if (d < 3) continue
-      for (let j = 0; j < 9; j++) {
-        const h = (time * 1.6 + j * 1.58) % 14
+      // Keep drifting columns connected to their smouldering source.
+      if (this.plumes.count < 128)
+        put(this.plumes, x, y + 1.3, z, this.cam.rotation.x, -yaw, time * 0.19 + x, 3.2, 4.3, 1, 0x403633)
+      for (let j = 0; j < 9 && this.plumes.count < 128; j++) {
+        const h = (time * 1.6 + j * 1.58 + Math.abs(x * 3.73)) % 14
         const size = (3.52 + h * 0.59) * Math.min(1, (14 - h) * 0.5, 0.4 + h * 0.38)
         const dx = h * (0.21 + h * 0.021) - Math.sin(h + j + x) * 0.84
         put(
           this.plumes,
           x - dx,
-          y + h + 1.3,
+          y + h + 0.94,
           z + Math.sin(j) * 0.82,
           this.cam.rotation.x,
           -yaw,
@@ -754,7 +871,7 @@ export class World {
     this.kick *= Math.exp(-dt * 14)
     this.sky.position.copy(cam.position)
     this.time.value += dt
-    this.weather(s.tick, this.scale)
+    this.weather(s.tick, this.scale, p.x)
     cam.aspect = innerWidth / innerHeight
     const fov = zoom ? (p.role === 3 ? 24 : 37) : 57
     cam.fov += (fov - cam.fov) * Math.min(1, dt * 15)
@@ -866,7 +983,7 @@ export class World {
     for (let i = 0; i < fabric.count; i++) {
       const x = this.flagRest[i * 3],
         y = this.flagRest[i * 3 + 1]
-      const phase = x * 5 - this.time.value * 6 + y
+      const phase = x * 5 - this.time.value * 6 + y + 0.8 * Math.sin(this.time.value * 2.62)
       fabric.setXYZ(i, x, y - x * 0.125 + Math.sin(phase) * x * 0.04, x * 0.147 * Math.sin(phase))
     }
     fabric.needsUpdate = true

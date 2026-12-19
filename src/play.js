@@ -15,6 +15,7 @@ import {
   visible,
   identified,
   sight,
+  trace,
   smokeRadius,
 } from './battle.js'
 import { footfall } from './stride.js'
@@ -600,7 +601,19 @@ function paint(dt) {
   ctx.save()
   ctx.translate(mid, h / 2)
   ctx.rotate(hit ? Math.PI / 4 : 0)
-  ctx.fillStyle = hit ? coral : '#fff'
+  const obstructed =
+    (input.zoom || input.fire || p.crouch) &&
+    trace(
+      p.x,
+      height(p.x, p.z) + sight.eyeHeight(p.crouch),
+      p.z,
+      Math.sin(input.yaw),
+      Math.tan(input.pitch),
+      -Math.cos(input.yaw),
+      2.4,
+      s.obstacles,
+    ) < 2.4
+  ctx.fillStyle = hit ? coral : obstructed ? '#ffb552' : '#fff'
   ctx.shadowColor = '#182027'
   ctx.shadowBlur = 3
   const gap = (input.zoom ? 5 : 10) + p.suppression * 10 + p.recoil * 9
@@ -652,15 +665,17 @@ function paint(dt) {
         ? '+  FIELD DRESSING'
         : insideSmoke > 0.4
           ? 'SMOKE SCREEN'
-          : p.suppression > 0.7
-            ? 'SUPPRESSED'
-            : capture
-              ? (capture.owner === 0 ? 'DEFENDING ' : 'CAPTURING ') + capture.name
-              : s.tick < 125
-                ? touch
-                  ? 'LEFT TO MOVE    ·    RIGHT TO LOOK    ·    HOLD TO FIRE'
-                  : 'WASD MOVE   /   CLICK TO AIM & FIRE   /   P PAUSE'
-                : ''
+          : obstructed && (input.zoom || input.fire)
+            ? 'MUZZLE BLOCKED'
+            : p.suppression > 0.7
+              ? 'SUPPRESSED'
+              : capture
+                ? (capture.owner === 0 ? 'DEFENDING ' : 'CAPTURING ') + capture.name
+                : s.tick < 125
+                  ? touch
+                    ? 'LEFT TO MOVE    ·    RIGHT TO LOOK    ·    HOLD TO FIRE'
+                    : 'WASD MOVE   /   CLICK TO AIM & FIRE   /   P PAUSE'
+                  : ''
   const hint = status.startsWith('LEFT') || status.startsWith('WASD')
   $('#status').classList.toggle('hint', hint)
   text($('#status'), hint && (input.fire || input.zoom || p.walking) ? '' : status)

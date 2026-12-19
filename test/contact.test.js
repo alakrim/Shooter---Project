@@ -148,3 +148,24 @@ test('a fresh encounter triggers a single pulse and injury takes priority', () =
   mix.contact(1100)
   assert.equal(starts, 2)
 })
+
+test('live fire stops at masonry and cannot hit or suppress around a corner', () => {
+  for (const x of [0, 2.1]) {
+    const { s, guard, player } = lane()
+    s.obstacles = [barrier]
+    // Fire straight down -z. The second round clears the corner by 10 cm
+    // but the target's centre is screened despite being within 46 cm of it.
+    player.x = x
+    guard.x = guard.gx = x - 0.31
+    player.cd = 0
+    s.rng = () => 0.5
+    advance(s, {
+      0: { ...still, fire: true, zoom: true, yaw: -Math.atan2(sight.offset(1), 30), pitch: -0.05 },
+    })
+    const shot = s.events.find((e) => e.kind === 'shot')
+    if (x === 0) assert.equal(shot.ez, 1)
+    else assert.ok(shot.ez < guard.z)
+    assert.equal(guard.hp, 100)
+    assert.equal(guard.suppression, 0)
+  }
+})

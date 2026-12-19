@@ -1,5 +1,6 @@
 import { cover, move, roles, visible } from './battle.js'
 import { height, random } from './ground.js'
+import { recognition } from './conditions.js'
 
 // Same 120 m x 80 m frame as the orders map. Sample the center soldier after
 // collision resolution. Each cell represents a standing target before combat.
@@ -21,7 +22,8 @@ export function firingLanes(order, role, columns = 192) {
       if (visible(origin, target)) cells[i * columns + j] = 1
     }
   }
-  return { origin, range, cells, columns, rows }
+  const mist = Math.min(range, recognition(role, 0, { walking: true }))
+  return { origin, range, mist, cells, columns, rows }
 }
 
 function relief() {
@@ -64,7 +66,7 @@ export function surveys(map, canvas) {
     ctx.setTransform(factor, 0, 0, factor, 60 * factor, 40 * factor)
     ctx.drawImage(base, -60, -40, 120, 80)
     if (order) {
-      const { origin, range, columns, rows, cells } = firingLanes(order, role, coarse ? 84 : 192)
+      const { origin, range, mist, columns, rows, cells } = firingLanes(order, role, coarse ? 84 : 192)
       mask.width = columns
       mask.height = rows
       const m = mask.getContext('2d'),
@@ -75,7 +77,9 @@ export function surveys(map, canvas) {
         image.data[k] = 255
         image.data[k + 1] = 182
         image.data[k + 2] = 73
-        image.data[k + 3] = 112
+        const x = (((i % columns) + 0.5) * 120) / columns - 60
+        const z = ((Math.floor(i / columns) + 0.5) * 80) / rows - 40
+        image.data[k + 3] = (x - origin.x) ** 2 + (z - origin.z) ** 2 < mist ** 2 ? 150 : 66
       }
       m.putImageData(image, 0, 0)
       ctx.drawImage(mask, -60, -40, 120, 80)
@@ -85,6 +89,12 @@ export function surveys(map, canvas) {
       ctx.lineWidth = 0.16
       ctx.beginPath()
       ctx.arc(origin.x, origin.z, range, 0, Math.PI * 2)
+      ctx.stroke()
+      ctx.setLineDash([])
+      ctx.strokeStyle = '#a8e7ffdb'
+      ctx.lineWidth = 0.23
+      ctx.beginPath()
+      ctx.arc(origin.x, origin.z, mist, 0, Math.PI * 2)
       ctx.stroke()
       ctx.restore()
     }

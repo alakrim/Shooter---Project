@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { random } from './ground.js'
 import { rain } from './weather.js'
+import { flareLight, flareX } from './conditions.js'
 
 // One seamless 256 KiB tile feeds the skydome, puddles, cloth and churned soil.
 // Store broad turbulence, fine grit and sparse chips on separate channels.
@@ -47,9 +48,11 @@ function weathering() {
 
 export function lighting(scene, renderer) {
   const tile = weathering()
-  scene.background = new T.Color(0x9caeb7)
-  scene.fog = new T.FogExp2(0x9caeb7, 0.035)
-  const sun = new T.DirectionalLight(0xffdfbc, 4.65)
+  const cold = new T.Color(0x718997),
+    amber = new T.Color(0xb9a391)
+  scene.background = cold
+  scene.fog = new T.FogExp2(cold, 0.035)
+  const sun = new T.DirectionalLight(0xe4eaff, 3.35)
   sun.position.set(-62, 41, -38)
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFSoftShadowMap
@@ -60,16 +63,30 @@ export function lighting(scene, renderer) {
   Object.assign(sun.shadow.camera, { left: -70, right: 70, bottom: -62, top: 62, near: 1, far: 210 })
   sun.shadow.normalBias = 0.044
   sun.shadow.bias = -0.00015
-  scene.add(sun, new T.HemisphereLight(0xd3e7ff, 0x82818b, 1.73))
+  const fill = new T.HemisphereLight(0xc0ddff, 0x837678, 1.29)
+  scene.add(sun, fill)
   const time = { value: 0 },
     wet = { value: 0 }
-  const weather = rain(scene, time, wet)
+  const rainfall = rain(scene, time, wet)
+  const haze = { value: new T.Color() }
+  const coolSun = sun.color.clone(),
+    hotSun = new T.Color(0xffcf8f)
+  function weather(tick, scale, x) {
+    rainfall(tick, scale)
+    const power = flareLight(tick) * Math.max(0, 1 - Math.abs(x - flareX(tick)) / 54)
+    const flicker = power * (0.95 + 0.05 * Math.sin(tick * 0.74))
+    sun.color.copy(coolSun).lerp(hotSun, flicker)
+    sun.intensity = 3.65 - wet.value * 0.84 + flicker * 2.8
+    fill.intensity = 1.29 + power * 0.35
+    scene.fog.color.copy(cold).lerp(amber, power * 0.81)
+    haze.value.copy(scene.fog.color).convertLinearToSRGB()
+  }
   const sky = new T.Mesh(
     new T.SphereGeometry(66, 24, 16),
     new T.ShaderMaterial({
       side: T.BackSide,
       depthWrite: false,
-      uniforms: { tile: { value: tile }, time, wet },
+      uniforms: { tile: { value: tile }, time, wet, haze },
       vertexShader: `varying vec3 v;
     void main(){v=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
       fragmentShader: `
@@ -77,16 +94,16 @@ export function lighting(scene, renderer) {
     uniform sampler2D tile;
     uniform float time;
     uniform float wet;
+    uniform vec3 haze;
     void main(){
       vec3 n=normalize(v);
       vec2 uv=n.xz/(max(.0,n.y)+.42)*.51;
-      vec3 haze=vec3(.612,.682,.718);
-      float cloud=.74*texture2D(tile,uv+vec2(time*.001,0.)).r+.26*texture2D(tile,uv*2.7).r;
+      float cloud=.69*texture2D(tile,uv+vec2(time*.004,0.)).r+.31*texture2D(tile,uv*3.7+vec2(time*.009,0.)).r;
       float sun=pow(max(0.,dot(n,normalize(vec3(-.59,.377,-1.)))),12.);
-      vec3 sky=mix(vec3(.25,.34,.411),vec3(.724,.799,.84),cloud);
-      sky+=vec3(.52,.38,.225)*sun*(cloud+.15);
-      sky*=1.-wet*(.21+.34*(1.-cloud));
-      sky=mix(haze,sky,smoothstep(-.055,.33,n.y));
+      vec3 sky=mix(vec3(.126,.19,.261),vec3(.564,.659,.733),smoothstep(.24,.79,cloud));
+      sky+=vec3(.46,.305,.154)*sun*smoothstep(.35,.8,cloud);
+      sky*=1.-wet*(.16+.24*(1.-cloud));
+      sky=mix(haze,sky,smoothstep(.015,.315,n.y));
       gl_FragColor=vec4(sky,1.);
     }`,
     }),
@@ -106,6 +123,16 @@ export function lighting(scene, renderer) {
       #endif
       ` +
       shader.vertexShader
+        .replace(
+          '#include <fog_vertex>',
+          `
+          #include <fog_vertex>
+          // Mist settles into the folds below the skyline. Let the tops of
+          // trees and snapped telegraph poles break through the cloud layer.
+          float altitude = cameraPosition.y + (vec4(mvPosition.xyz,0.) * viewMatrix).y;
+          vFogDepth *= 1. - .43*smoothstep(1.7,6.8,altitude);
+          `,
+        )
         .replace(
           '#include <beginnormal_vertex>',
           `
@@ -149,7 +176,7 @@ export function lighting(scene, renderer) {
           outgoingLight+=pow(glint,32.)*vec3(.11,.099,.085)*(.62+grain.g);
           outgoingLight+=rim*(vec3(.042,.065,.09)*(.28+skyN)+vec3(.39,.258,.141)*sunward);
           outgoingLight+=.063*pow(skyN,8.)*vec3(.73,.85,1.);
-          outgoingLight*=vec3(.91,.94,.98);
+          outgoingLight*=vec3(.82,.88,.94);
           outgoingLight+=smoothstep(.72,.93,grain.b)*skyN*.12*wet;
         #else
           vec3 grain=texture2D(tile,vField.xy*.305).rgb;
@@ -158,9 +185,9 @@ export function lighting(scene, renderer) {
           outgoingLight*=.28+.67*grain.r+.55*grain.g+.46*grain.b;
           // Low sun picks up the wet patches and leaves a cooler tone in shadow.
           float gloss=smoothstep(.53,.74,grain.r*.74+grain.g*.26);
-          outgoingLight*=vec3(.75,.806,.88);
+          outgoingLight*=vec3(.61,.69,.78);
           float slick = gloss*skyN*mud;
-          outgoingLight+=slick*(.15+rim)*vec3(.11,.155,.20);
+          outgoingLight+=slick*(.13+rim)*vec3(.092,.135,.17);
           outgoingLight+=rim*vec3(.023,.037,.058)*skyN*(.17+mud*grain.g);
           if(water>.2 && water<.6){
             // Streaks across timber end grain, damp knots and split ends.

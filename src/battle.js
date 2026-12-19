@@ -267,7 +267,7 @@ function shoot(s, u, yaw, slope, manual) {
   const r = roles[u.role],
     rng = s.rng
   const spread =
-    r.spread * (manual ? (u.zoom ? 0.09 : 0.38) : 1.83) * (u.walking ? 1.5 : 1) * (u.crouch ? 0.65 : 1) +
+    r.spread * (manual ? (u.zoom ? 0.09 : 0.38) : 2.35) * (u.walking ? 1.5 : 1) * (u.crouch ? 0.65 : 1) +
     u.suppression * (manual ? 0.008 : 0.048) +
     (manual ? u.recoil * 0.021 : 0)
   yaw += (rng() + rng() - 1) * spread * 2
@@ -280,7 +280,7 @@ function shoot(s, u, yaw, slope, manual) {
   u.cd = r.delay
   if (!manual) {
     if (++u.burst >= (r.delay < 0.2 ? 5 : 1)) {
-      u.cd += 0.86 + rng() * 1.15
+      u.cd += 1.06 + rng() * 1.48
       u.burst = 0
     }
   }
@@ -294,8 +294,13 @@ function shoot(s, u, yaw, slope, manual) {
     if (l < 0 || l > end) continue
     const miss = Math.abs(x * dz - z * dx),
       impact = y + l * slope
-    if (miss < 2 && impact < eye(t) + 1)
-      t.suppression = Math.min(1, t.suppression + (u.role === 2 ? 0.55 : 0.18))
+    if (miss >= 2 || impact > eye(t) + 1) continue
+    // A round passing the outside of a corner can come within the body's
+    // tolerance on the other side. The hit and suppression must not wrap it.
+    const along = Math.hypot(x, z)
+    if (along && trace(u.x, y, u.z, x / along, (impact - y) / along, z / along, along, s.obstacles) < along)
+      continue
+    t.suppression = Math.min(1, t.suppression + (u.role === 2 ? 0.55 : 0.18))
     if (miss < (manual ? 0.46 : 0.34) && impact > height(t.x, t.z) && impact < eye(t) + 0.32) {
       end = l
       victim = t
@@ -358,7 +363,7 @@ function bot(s, u) {
     z = u.gz
   // Once a lane is secured, leave guards and send other troops to reinforce.
   const holding = u.tactic === 'Hold'
-  if (!holding && !u.locked && !u.waypoints.length && s.tick > 825 && (s.tick + u.id) % 90 === 0) {
+  if (!holding && !u.locked && !u.waypoints.length && s.tick > 1350 && (s.tick + u.id) % 90 === 0) {
     const choices = s.flags.filter((f) => f.owner !== u.side)
     if (choices.length && (u.id % 5 !== 0 || s.alive[u.side] < 8)) {
       const f = choices.reduce((a, b) => (distance(a, u) < distance(b, u) ? a : b))
@@ -387,8 +392,19 @@ function bot(s, u) {
   const goal = { x, z }
   move(goal, 0, 0, s.obstacles)
   const d = distance(goal, u)
+  // Alternate overwatch in short bounds. Men already beside a parapet
+  // can stay put to cover the crossing while their squadmates move up.
+  const overwatch =
+    target &&
+    !staging &&
+    !holding &&
+    d > 2 &&
+    (Math.floor((s.tick + u.role * 25) / 88) + (u.id % 5)) % 2 === 0
   const stop =
-    target && ((!staging && !holding && (u.role === 3 || (u.role === 2 && d < 8))) || distance(target, u) < 5)
+    target &&
+    (overwatch ||
+      (!staging && !holding && (u.role === 3 || (u.role === 2 && d < 8))) ||
+      distance(target, u) < 5)
   const brace = s.impact && fuze(s.tick) < 0.58 && distance(s.impact, u) < 9
   u.crouch = !!brace || (!!target && (u.suppression > 0.54 || ((stop || holding) && u.cd > 0.4)))
   if (d > 0.8 && !stop) {
@@ -409,7 +425,7 @@ function bot(s, u) {
     const dx = (wp.x - u.x) / len,
       dz = (wp.z - u.z) / len
     const patrol = !holding && u.alertUntil < s.tick && Math.abs(u.z) > 8 && s.tick < 750
-    const pace = u.crouch ? 0.39 : patrol ? 0.36 + (u.id % 5) * 0.012 : 0.83
+    const pace = u.crouch ? 0.39 : patrol ? 0.36 + (u.id % 5) * 0.012 : target ? 0.62 : 0.83
     const speed = r.speed * step * pace * (1 - 0.4 * u.suppression)
     move(u, dx * speed, dz * speed, s.obstacles)
     u.walking = true
