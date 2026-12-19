@@ -57,7 +57,6 @@
       for (let i = 0; i < steps; i++) advance(state)
       world.reset()
       if (zoom) world.aim = 1
-      world.opening(soldier, yaw)
       world.render(state, soldier, input, 0.052)
       world.render(state, soldier, input, 0.056)
       const frame = world.renderer.info.render

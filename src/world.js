@@ -262,15 +262,6 @@ export class World {
     this.fx.push(f)
     return f
   }
-  opening(p, yaw) {
-    // Offset from the line of aim so the first objective is readable.
-    this.burst(
-      p.x + 14 * Math.sin(yaw) - 2.22 * Math.cos(yaw),
-      p.z - 14 * Math.cos(yaw) - 2.22 * Math.sin(yaw),
-      0.27,
-    )
-    return this.blasts.at(-1)
-  }
   footstep(u, contact) {
     const side = contact % 2 ? -0.13 : 0.13,
       reach = strideLength(u.crouch) * 0.34
@@ -728,17 +719,24 @@ export class World {
       sight.rise(false) +
       (sight.eyeHeight(true) + sight.rise(true) - sight.eyeHeight(false) - sight.rise(false)) *
         playerPose.crouch
-    const offset = sight.offset(this.aim)
+    // Stop the lateral shoulder offset as well as the boom at masonry.
+    const offset = Math.min(
+      sight.offset(this.aim),
+      Math.max(0, wall(playerPose.x, eye, playerPose.z, b, 0, a, 1, s.obstacles) - 0.09),
+    )
     const slope = Math.tan(input.pitch)
-    const back = wall(
-      playerPose.x + b * offset,
-      eye,
-      playerPose.z + a * offset,
-      -a,
-      -slope,
-      b,
-      sight.distance(this.aim),
-      s.obstacles,
+    const back = Math.max(
+      0,
+      wall(
+        playerPose.x + b * offset,
+        eye,
+        playerPose.z + a * offset,
+        -a,
+        -slope,
+        b,
+        sight.distance(this.aim) + 0.09,
+        s.obstacles,
+      ) - 0.09,
     )
     cam.position.set(
       playerPose.x + b * offset - a * back,

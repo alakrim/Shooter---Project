@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { advance, create, plan, visible, smokeRadius } from '../src/battle.js'
+import { advance, create, plan, firstShell, visible, smokeRadius } from '../src/battle.js'
 import { pathTo, preview, walkable, cover, route, move, distance } from '../src/navigation.js'
 import { snapshot, receive } from '../src/protocol.js'
 
@@ -40,7 +40,7 @@ test('a shell breaches cover in this match and updates the client collision map'
   const start = { x: 45, z: 17 },
     goal = { x: 45, z: 11 }
   assert.ok(pathTo(start, goal).length > 1)
-  a.tick = 64
+  a.tick = firstShell - 1
   a.impact = { x: 45, z: 14 }
   advance(a)
   assert.ok(a.destroyed.includes(barrier.id))

@@ -1,12 +1,16 @@
 import { strideLength } from './stride.js'
-import { height, random } from './ground.js'
+import { height, random, terrainHit } from './ground.js'
+import { recognition } from './conditions.js'
 export { random } from './ground.js'
 // Fixed 30 Hz world, metres, +z south. No rendering, DOM or timer dependencies.
 export const step = 1 / 30
 // Derive the fuze from the shared simulation tick, including late co-op frames.
-const shellInterval = 130,
-  impactTick = 65
-export const fuze = (tick) => (impactTick - (tick % shellInterval)) * step
+export const firstShell = 705,
+  shellInterval = 233
+export const fuze = (tick) => {
+  const phase = tick - firstShell
+  return (phase < 0 ? -phase : (shellInterval - (phase % shellInterval)) % shellInterval) * step
+}
 export const roles = [
   {
     name: 'Riflemen',
@@ -109,6 +113,8 @@ function soldier(id, p, role, side, slot, rng) {
     gx: target.x + (slot - 2) * 2 + rng() * 2 - 1,
     gz: (roles[role].hold + rng() * 4 - 2) * (side ? -1 : 1),
     target: -1,
+    readyAt: 0,
+    alertUntil: 0,
     death: 0,
     tactic: p.tactic || 'Advance',
     locked: !!p.flag,
@@ -150,6 +156,7 @@ export function create(orders = plan(), seed = Math.floor(Math.random() * 2 ** 3
     events: [],
     winner: -1,
     impact: null,
+    dust: null,
     obstacles: cover,
     destroyed: [],
     screens: [],
@@ -159,6 +166,7 @@ export function assign(s, excluded = []) {
   const choices = s.units.filter((u) => !u.side && u.hp > 0 && !excluded.includes(u.id))
   const p = choices[Math.floor(s.rng() * choices.length)]
   if (!p) return -1
+  p.target = -1
   p.pitch = 0
   if (distance(p, { x: p.gx, z: p.gz }) > 0.2) {
     const goal = p.waypoints[0] ?? { x: p.gx, z: p.gz }
@@ -194,10 +202,9 @@ export const sight = {
   distance: (aim) => 2.56 - 0.98 * aim,
 }
 const eye = (u) => height(u.x, u.z) + sight.eyeHeight(u.crouch)
-function trace(x, y, z, dx, dy, dz, max, obstacles) {
+export function trace(x, y, z, dx, dy, dz, max, obstacles) {
   const d = wall(x, y, z, dx, dy, dz, max, obstacles)
-  for (let i = 1; i < d; i += 1.2) if (y + dy * i < height(x + dx * i, z + dz * i)) return i
-  return d
+  return terrainHit(x, y, z, dx, dy, dz, d)
 }
 // Trace fragments from just above the burst to the torso. Test only barriers
 // which survived this shell. A fold in the ground can shelter you too.
@@ -222,32 +229,39 @@ export function smokeRadius(s, cloud) {
   const age = s.tick - cloud.birth
   return 4.65 * clamp(Math.min(age / 22, (270 - age) / 52), 0, 1)
 }
-export function visible(u, t, s) {
-  // Dense smoke breaks acquisition and aim assist. Rounds still travel through it.
+function obscured(u, t, x, z, radius) {
+  const dx = t.x - u.x,
+    dz = t.z - u.z,
+    l = dx * dx + dz * dz
+  if (l <= 6.25 || !radius) return false
+  const f = clamp(((x - u.x) * dx + (z - u.z) * dz) / l, 0, 1)
+  return (u.x + f * dx - x) ** 2 + (u.z + f * dz - z) ** 2 < radius * radius
+}
+
+// The dense, ground-level portion of the shell plume drifts with the wind.
+export function dustRadius(age) {
+  return 2.75 * clamp(Math.min(age * 5, (3.6 - age) * 0.78), 0, 1)
+}
+
+export function visible(u, t, s, y = eye(u)) {
   if (s?.screens.length) {
-    const dx = t.x - u.x,
-      dz = t.z - u.z,
-      l = dx * dx + dz * dz
-    if (l > 6.25)
-      for (const cloud of s.screens) {
-        const f = clamp(((cloud.x - u.x) * dx + (cloud.z - u.z) * dz) / l, 0, 1)
-        if (Math.hypot(u.x + f * dx - cloud.x, u.z + f * dz - cloud.z) < smokeRadius(s, cloud)) return false
-      }
+    for (const cloud of s.screens) if (obscured(u, t, cloud.x, cloud.z, smokeRadius(s, cloud))) return false
+  }
+  if (s?.dust) {
+    const age = (s.tick - s.dust.birth) * step
+    if (obscured(u, t, s.dust.x - 0.47 * age, s.dust.z, dustRadius(age))) return false
   }
   const d = distance(t, u)
   return (
     d < 0.01 ||
-    trace(
-      u.x,
-      eye(u),
-      u.z,
-      (t.x - u.x) / d,
-      (eye(t) - 0.18 - eye(u)) / d,
-      (t.z - u.z) / d,
-      d,
-      s?.obstacles,
-    ) >= d
+    trace(u.x, y, u.z, (t.x - u.x) / d, (eye(t) - 0.22 - y) / d, (t.z - u.z) / d, d, s?.obstacles) >= d
   )
+}
+
+// Fog limits identification, not the physical flight of a round. Both the
+// assistance on a phone and bot perception must first identify a silhouette.
+export function identified(u, t, s, d = distance(u, t)) {
+  return d < Math.min(roles[u.role].range, recognition(u.role, s.tick, t)) && visible(u, t, s)
 }
 function shoot(s, u, yaw, slope, manual) {
   const r = roles[u.role],
@@ -308,21 +322,38 @@ function shoot(s, u, yaw, slope, manual) {
 }
 function seek(s, u) {
   let near = roles[u.role].range
-  u.target = -1
+  let chosen = null
+  const dx = Math.sin(u.yaw),
+    dz = -Math.cos(u.yaw)
   for (const t of s.units) {
     if (t.side === u.side || t.hp <= 0) continue
     const d = distance(t, u)
     if (d >= near || !d) continue
-    if (!visible(u, t, s)) continue
-    u.target = t.id
+    // A close footstep or a nearby weapon can draw a turn. Neither reveals
+    // a soldier behind solid cover. Quiet flanks outside the arc go unseen.
+    const facing = (t.x - u.x) * dx + (t.z - u.z) * dz
+    if (facing < 0.32 * d && !(t.recoil > 0.06 && d < 20) && !(t.walking && !t.crouch && d < 4)) continue
+    if (!identified(u, t, s, d)) continue
+    chosen = t
     near = d
   }
+  if (chosen) {
+    u.target = chosen.id
+    u.readyAt = s.tick + 9 + ((u.id * 7) % 11) + Math.round(near * 0.92) + (chosen.crouch ? 6 : 0)
+  }
+  return chosen
 }
 function bot(s, u) {
   const r = roles[u.role]
-  if ((s.tick + u.id) % 8 === 0) seek(s, u)
-  const enemy = s.units[u.target]
-  const target = enemy?.hp > 0 && (!s.screens.length || visible(u, enemy, s)) ? enemy : null
+  // Scan intermittently, but never track a cached target through cover.
+  let target = s.units[u.target]
+  if (target && (!target.hp || !identified(u, target, s))) {
+    u.target = -1
+    target = null
+    u.burst = 0
+  }
+  if (!target && (s.tick + u.id) % 8 === 0) target = seek(s, u)
+  if (target || u.suppression > 0.1) u.alertUntil = s.tick + 120
   let x = u.gx,
     z = u.gz
   // Once a lane is secured, leave guards and send other troops to reinforce.
@@ -377,14 +408,26 @@ function bot(s, u) {
     const len = Math.max(0.08, distance(wp, u))
     const dx = (wp.x - u.x) / len,
       dz = (wp.z - u.z) / len
-    const speed = r.speed * step * (u.crouch ? 0.45 : 0.88) * (1 - 0.4 * u.suppression)
+    const patrol = !holding && u.alertUntil < s.tick && Math.abs(u.z) > 8 && s.tick < 750
+    const pace = u.crouch ? 0.39 : patrol ? 0.36 + (u.id % 5) * 0.012 : 0.83
+    const speed = r.speed * step * pace * (1 - 0.4 * u.suppression)
     move(u, dx * speed, dz * speed, s.obstacles)
     u.walking = true
-    u.moveYaw = u.yaw = Math.atan2(dx, -dz)
+    u.moveYaw = Math.atan2(dx, -dz)
+    if (!target) u.yaw = u.moveYaw
   }
   if (target) {
-    u.yaw = Math.atan2(target.x - u.x, u.z - target.z)
-    if (u.cd <= 0 && !u.load && u.ammo && s.tick > 80) {
+    // Movement and bracing can put a wall between the eyes and the target
+    // on the actual trigger tick. Recheck from the final stance and position.
+    if (!identified(u, target, s)) {
+      u.target = -1
+      u.burst = 0
+      return
+    }
+    const turn = Math.atan2(target.x - u.x, u.z - target.z) - u.yaw
+    const angle = Math.atan2(Math.sin(turn), Math.cos(turn))
+    u.yaw += clamp(angle, -0.126, 0.126)
+    if (Math.abs(angle) < 0.127 && u.cd <= 0 && !u.load && u.ammo && s.tick >= u.readyAt) {
       shoot(s, u, u.yaw, (eye(target) - 0.22 - eye(u)) / Math.max(0.5, distance(u, target)), false)
     }
   }
@@ -398,7 +441,7 @@ function player(s, u, input) {
   const a = Math.sin(u.yaw),
     b = Math.cos(u.yaw)
   const v =
-    (step * r.speed * (u.crouch ? 0.57 : u.zoom ? 0.72 : 1.24)) / Math.max(1, Math.hypot(input.x, input.z))
+    (step * r.speed * (u.crouch ? 0.44 : u.zoom ? 0.58 : 0.94)) / Math.max(1, Math.hypot(input.x, input.z))
   const forward = (input.x * b + input.z * a) * v,
     across = (input.x * a - input.z * b) * v
   move(u, forward, across, s.obstacles)
@@ -439,7 +482,7 @@ function player(s, u, input) {
       const h = eye(t) - 0.17 - eye(u),
         off = x * b + z * a
       const delta = Math.hypot(off - offset, h - rise - l * Math.tan(u.pitch)) / (l + back)
-      if (delta < best && visible(u, t, s)) {
+      if (delta < best && identified(u, t, s)) {
         yaw = Math.atan2(x, -z)
         slope = h / Math.hypot(x, z)
         best = delta
@@ -509,12 +552,13 @@ export function advance(s, inputs = {}) {
     }
   }
   if (s.screens.length && s.tick - s.screens[0].birth >= 270) s.screens.shift()
-  if (s.tick % shellInterval === impactTick - 50) {
+  if (s.dust && s.tick - s.dust.birth >= 108) s.dust = null
+  if (s.tick >= firstShell - 50 && (s.tick - firstShell + 50) % shellInterval === 0) {
     const x = s.rng() * 86 - 43,
       z = s.rng() * 32 - 16
     s.impact = { x, z }
   }
-  if (s.tick % shellInterval === impactTick) {
+  if (s.impact && fuze(s.tick) === 0) {
     const p = s.impact
     const breached = []
     for (const c of s.obstacles) {
@@ -526,6 +570,7 @@ export function advance(s, inputs = {}) {
       s.destroyed.push(...breached)
       s.obstacles = s.obstacles.filter((c) => !breached.includes(c.id))
     }
+    s.dust = { ...p, birth: s.tick }
     s.events.push({ ...p, kind: 'shell', breached })
     for (const u of s.units) {
       const d = distance(p, u)

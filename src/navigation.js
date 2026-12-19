@@ -4,10 +4,10 @@ export const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
 export const objectives = [-33, 0, 33].map((x, i) => ({ x, z: 0, name: 'ABC'[i] }))
 export const plan = () =>
   [
-    [-39, 18],
-    [-13, 17],
+    [-39, 25],
+    [-13, 24],
     [2, 26],
-    [38, 20],
+    [38, 25],
     [21, 26],
   ].map(([x, z]) => ({ x, z }))
 export const opposing = () => plan().map((p) => ({ x: -p.x, z: -p.z }))
@@ -48,7 +48,10 @@ export function wall(x, y, z, dx, dy, dz, max, obstacles = cover) {
       d = Math.abs(c.d * 0.5 * iz)
     const a = Math.max(0, t - w, u - d),
       b = Math.min(max, t + w, u + d)
-    if (a <= b && y + dy * a <= c.top) max = a
+    if (a > b) continue
+    if (y + dy * a <= c.top) max = a
+    // A descending ray can clear the lip and still enter through the top.
+    else if (dy < 0 && y + dy * b <= c.top) max = (c.top - y) / dy
   }
   return max
 }

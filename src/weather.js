@@ -1,11 +1,8 @@
 import * as T from 'three'
 import { random } from './ground.js'
 
-// Match time drives both views of the squall. Sound and light follow the
-// same front. The opening is wet and blustery, with short quieter spells.
-export function rainfall(tick) {
-  return 0.63 + 0.25 * Math.sin(tick * 0.012) + 0.12 * Math.cos(tick * 0.027)
-}
+import { rainfall, fogDensity } from './conditions.js'
+export { rainfall } from './conditions.js'
 
 export function rain(scene, time, wet) {
   const count = 1960
@@ -52,7 +49,7 @@ export function rain(scene, time, wet) {
   scene.add(lines)
   return (tick, scale) => {
     wet.value = rainfall(tick)
-    scene.fog.density = 0.034 + wet.value * 0.004
+    scene.fog.density = fogDensity(tick)
     geo.setDrawRange(0, Math.round(count * scale * scale) * 2)
   }
 }

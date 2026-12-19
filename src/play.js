@@ -13,6 +13,8 @@ import {
   roles,
   step,
   visible,
+  identified,
+  sight,
   smokeRadius,
 } from './battle.js'
 import { footfall } from './stride.js'
@@ -52,6 +54,7 @@ let threat = 0,
 let net,
   ally = -1
 const footsteps = new Int32Array(50),
+  confirmed = new Float32Array(50),
   mud = new Mud()
 let left,
   right,
@@ -93,6 +96,7 @@ function take(id) {
   hurt = respawn = aimReturn = threat = flash = 0
   audio.reset()
   mud.reset()
+  confirmed.fill(0)
   for (const u of s.units) footsteps[u.id] = footfall(u)
   $('#insignia').innerHTML = icon(symbols[p.role])
   $('#identity b').textContent = roles[p.role].name + '  #' + String(p.id + 1).padStart(2, '0')
@@ -440,7 +444,7 @@ function radar(w, h, k) {
     ctx.stroke()
   }
   for (const u of s.units) {
-    if (!u.hp || u.id === p.id || (u.side && (!u.cd || distance(u, p) >= 22))) continue
+    if (!u.hp || u.id === p.id || (u.side && (confirmed[u.id] < 0.32 || distance(u, p) >= 22))) continue
     dot((u.x - p.x) * scale, (u.z - p.z) * scale, 2.4 * k, u.side ? coral : u.id === ally ? '#ffbb40' : cyan)
   }
   ctx.restore()
@@ -530,6 +534,24 @@ function paint(dt) {
     ctx.stroke()
     ctx.restore()
   }
+  // Let the player see the silhouette before identifying it. Both the
+  // shoulder camera and the soldier need sight. No radar echoes through walls.
+  const camera = world.cam.position
+  for (const u of s.units) {
+    if (!u.side) continue
+    const l = distance(u, p)
+    const chest =
+      u.hp &&
+      p.hp &&
+      l < 30 &&
+      insideSmoke < 0.6 &&
+      world.project(u.x, height(u.x, u.z) + sight.eyeHeight(u.crouch) - 0.22, u.z)
+    const inScope = !scoped || (chest && Math.hypot(chest.x - mid, chest.y - h / 2) < h * 0.405)
+    if (chest && inScope && identified(p, u, s, l) && visible(camera, u, s, camera.y)) {
+      confirmed[u.id] += dt
+      if (confirmed[u.id] >= 0.1) audio.contact(s.tick)
+    } else confirmed[u.id] = 0
+  }
   radar(w, h, k)
   for (const u of s.units) {
     if (!u.hp || u.id === p.id) continue
@@ -538,7 +560,7 @@ function paint(dt) {
     const loc = world.project(u.x, height(u.x, u.z) + (u.crouch ? 1.67 : 2.11), u.z)
     if (loc) {
       if (!u.side) dot(loc.x, loc.y, (u.id === ally ? 6 : 3) * k, u.id === ally ? '#ffbb40' : cyan)
-      else if (l < 30 && visible(p, u, s)) {
+      else if (confirmed[u.id] >= 0.32) {
         ctx.fillStyle = coral
         ctx.beginPath()
         ctx.moveTo(loc.x - 4 * k, loc.y - 3 * k)
@@ -706,7 +728,6 @@ export function prepareWorld(warm = false) {
     if (warm) {
       const preview = create(undefined, 17),
         unit = preview.units[12]
-      world.opening(unit, 0)
       world.render(preview, unit, { yaw: 0, pitch: -0.152 }, 0.1)
     }
     return true
@@ -740,9 +761,6 @@ export function start(plan, updateSound, connection = null) {
   if (connection) online(connection)
   else take(assign(s))
   world.reset()
-  const burst = world.opening(p, input.yaw)
   resize()
   resume()
-  audio.event({ kind: 'shell', x: burst.x, z: burst.z }, p, input.yaw)
-  splash(burst)
 }

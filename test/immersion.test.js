@@ -1,6 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { advance, blastShielded, cover, create, fuze, plan, sight } from '../src/battle.js'
+import {
+  advance,
+  blastShielded,
+  cover,
+  create,
+  firstShell,
+  shellInterval,
+  fuze,
+  plan,
+  sight,
+} from '../src/battle.js'
 import { height } from '../src/ground.js'
 import { flyby } from '../src/sound.js'
 import { foley } from '../src/foley.js'
@@ -13,7 +23,7 @@ test('a standing soldier behind stone takes less blast damage, a breached wall n
     const s = create(plan(), 17)
     const p = s.units[0]
     Object.assign(p, { x: 12, z: -5.95 })
-    s.tick = 64
+    s.tick = firstShell - 1
     s.impact = { x: 12, z }
     assert.ok(blastShielded(s.impact, p, cover))
     assert.ok(!blastShielded(s.impact, p, []))
@@ -31,16 +41,17 @@ test('a standing soldier behind stone takes less blast damage, a breached wall n
 })
 test('warnings repeat on the shared match clock and nearby bots brace', () => {
   const s = create(plan(), 17)
-  for (let i = 0; i < 15; i++) advance(s)
+  s.tick = firstShell - 51
+  advance(s)
   assert.ok(s.impact)
   assert.equal(fuze(s.tick), 50 / 30)
-  assert.equal(fuze(145), 50 / 30)
-  s.tick = 60
+  assert.equal(fuze(firstShell + shellInterval - 50), 50 / 30)
+  s.tick = firstShell - 5
   const p = s.units[12]
   s.impact = { x: p.x, z: p.z }
   advance(s)
   assert.ok(p.crouch)
-  while (s.tick < 65) advance(s)
+  while (s.tick < firstShell) advance(s)
   assert.ok(p.hp > 0 && p.hp < 100)
   assert.equal(s.impact, null)
   assert.equal(fuze(s.tick), 0)

@@ -1,6 +1,6 @@
 import { clamp, distance } from './navigation.js'
 import { random } from './ground.js'
-import { rainfall } from './weather.js'
+import { rainfall } from './conditions.js'
 
 // Make a handful of ragged, wet clods once. Render short-lived stamps into
 // the existing HUD canvas so they can slide down the glass independently.

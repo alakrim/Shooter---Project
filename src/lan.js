@@ -45,6 +45,7 @@ export function validPacket(packet, first) {
     list(s.destroyed, cover.length, coverId) &&
     list(s.screens, 25, (c) => position(c) && [c.birth, c.sx, c.sz].every(number)) &&
     (!s.impact || position(s.impact)) &&
+    (!s.dust || (position(s.dust) && number(s.dust.birth))) &&
     [s.alive, s.score].every((xs) => list(xs, 2, number) && xs.length === 2) &&
     list(
       s.units,

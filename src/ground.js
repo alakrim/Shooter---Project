@@ -36,8 +36,12 @@ function raw(x, z) {
 
 // Cache once. Interpolate on the same diagonal used in the mesh.
 const data = new Float32Array(153 * 113)
+let peak = -Infinity
 for (let z = 0; z < 113; z++)
-  for (let x = 0; x < 153; x++) data[x + z * 153] = raw((x - 76) * 1.1, (z - 56) * 1.1)
+  for (let x = 0; x < 153; x++) {
+    const h = (data[x + z * 153] = raw((x - 76) * 1.1, (z - 56) * 1.1))
+    if (Math.abs(x - 76) <= 48 && Math.abs(z - 56) <= 32) peak = Math.max(peak, h)
+  }
 export function height(x, z) {
   const u = Math.max(0, Math.min(151.99999, x / 1.1 + 76)),
     v = Math.max(0, Math.min(111.99999, z / 1.1 + 56))
@@ -48,4 +52,41 @@ export function height(x, z) {
     b = v - j
   if (a + b < 1) return (1 - a - b) * data[t] + a * data[t + 1] + b * data[t + 153]
   return (a + b - 1) * data[t + 154] + (1 - a) * data[t + 153] + (1 - b) * data[t + 1]
+}
+
+function crossing(start, direction) {
+  if (!direction) return Infinity
+  const index = direction > 0 ? Math.floor(start / 1.1) + 1 : Math.ceil(start / 1.1) - 1
+  return (index * 1.1 - start) / direction
+}
+
+// Each triangle has linear height. Check every crossed edge (including the
+// x + z diagonals) so even a grazing shot cannot skip a narrow trench lip.
+export function terrainHit(x, y, z, dx, dy, dz, end) {
+  if (
+    Math.min(y, y + dy * end) > peak &&
+    Math.max(Math.abs(x), Math.abs(x + dx * end)) < 52 &&
+    Math.max(Math.abs(z), Math.abs(z + dz * end)) < 35
+  )
+    return end
+  const sx = Math.abs(1.1 / dx),
+    sz = Math.abs(1.1 / dz),
+    sd = Math.abs(1.1 / (dx + dz))
+  let tx = crossing(x, dx),
+    tz = crossing(z, dz),
+    td = crossing(x + z, dx + dz)
+  let from = 0,
+    above = y - height(x, z)
+  if (above <= 0) return 0
+  while (from < end) {
+    const t = Math.min(tx, tz, td, end)
+    const gap = y + dy * t - height(x + dx * t, z + dz * t)
+    if (gap <= 0) return from + ((t - from) * above) / (above - gap)
+    if (tx === t) tx += sx
+    if (tz === t) tz += sz
+    if (td === t) td += sd
+    from = t
+    above = gap
+  }
+  return end
 }

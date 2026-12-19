@@ -1,7 +1,7 @@
 import { clamp, distance, fuze, sight, wall } from './battle.js'
 import { height } from './ground.js'
 import { foley } from './foley.js'
-import { rainfall } from './weather.js'
+import { flareAge, flareX, rainfall } from './conditions.js'
 import cues from './sounds.json' with { type: 'json' }
 
 // Keep the near microphone for the listener's own weapon. Walls and distance
@@ -131,6 +131,8 @@ export const audio = {
     this.next = this.cryAt = this.crackAt = this.footAt = this.debrisAt = this.beat = this.breath = 0
     this.gaspAt = this.casingAt = this.panic = this.steps = this.shots = this.breathIndex = 0
     this.shock = 0
+    this.startle = 0
+    this.lastContact = -Infinity
     this.loading = false
     this.lastTick = -1
     if (this.ctx) {
@@ -142,6 +144,19 @@ export const audio = {
     // A soldier's pulse and breathing must not follow a transfer.
     for (const source of this.internal) source.stop()
     this.internal.clear()
+  },
+  contact(tick) {
+    // One intake of breath on a fresh encounter, never for every soldier in
+    // a group. A break in sight of at least twelve seconds re-arms it.
+    const fresh = tick - this.lastContact > 360
+    this.lastContact = tick
+    if (!fresh || !this.ctx || !this.active || !this.enabled || this.panic > 0.1) return
+    this.startle = 1
+    const t = this.ctx.currentTime
+    this.beat = t
+    this.breath = t + 0.85
+    this.voice(720, 2100, 0.26, 0.105, 0, 'noise', 0, true)
+    if (this.bank) this.sample('gear2', 0.16, -0.08, 0.95, true)
   },
   mix(active) {
     this.active = active
@@ -227,13 +242,31 @@ export const audio = {
   },
   update(s, p, yaw) {
     if (!this.ctx || !this.enabled || !this.active || this.lastTick === s.tick) return
-    const dt = this.lastTick < 0 ? 0 : (s.tick - this.lastTick) / 30
+    const previous = this.lastTick
+    const dt = previous < 0 ? 0 : (s.tick - previous) / 30
     this.lastTick = s.tick
     const t = this.ctx.currentTime
     this.shock = Math.max(0, this.shock - dt * 0.56)
     this.panic = Math.max(0, this.panic - dt / 7.5)
+    this.startle = Math.max(0, this.startle - dt / 3.2)
     const pressure = Math.max(this.shock, p.suppression * 0.63, clamp((43 - p.hp) / 52, 0, 0.72))
-    this.outside.frequency.setTargetAtTime(18000 * Math.exp(-3.34 * pressure), t, 0.055)
+    const focus = Math.max(pressure, this.startle ** 4 * 0.31)
+    this.outside.frequency.setTargetAtTime(18000 * Math.exp(-3.34 * focus), t, 0.055)
+    // Distant thunder and a hollow flare launch. Drive one-shots off clock
+    // crossings so skipped guest frames still play the cue once.
+    if (previous >= 0 && dt < 0.6) {
+      if (this.bank && previous < 119 && s.tick >= 119)
+        this.sample('shell2', 0.15, -0.53, 0.69, false, 0, 315)
+      if (flareAge(previous) < 0 && flareAge(s.tick) >= 0) {
+        const origin = { x: flareX(s.tick), z: 0 }
+        const d = distance(p, origin),
+          pan = bearing(origin, p, yaw, d)
+        const v = 1 / (1 + d * 0.05)
+        this.voice(530, 78, 0.53, v * 0.57, pan)
+        this.voice(1890, 490, 0.81, v * 0.2, pan, 'noise', 0.08)
+        this.voice(3100, 980, 1.65, v * 0.17, pan, 'noise', 0.73)
+      }
+    }
     const wet = rainfall(s.tick)
     for (const channel of this.rain) channel.setTargetAtTime(this.rainLevel * (0.3 + 0.7 * wet), t, 0.18)
     let whistle = 0
@@ -251,14 +284,14 @@ export const audio = {
       this.loading = loading
       this.sample(this.bank ? (loading ? 'bolt1' : 'bolt2') : 'bolt', 0.42, 0.18, loading ? 0.9 : 1.04)
     }
-    const nerves = Math.max(pressure, this.panic)
+    const nerves = Math.max(pressure, this.panic, this.startle * 0.84)
     if (nerves > 0.22 && t >= this.beat) {
       this.beat = t + 0.9 - 0.43 * nerves
       this.voice(126, 56, 0.25, 0.36 * nerves, 0, 'sine', 0, true)
       this.voice(101, 52, 0.28, 0.29 * nerves, 0, 'sine', 0.146, true)
     }
     if ((nerves > 0.12 || p.walking) && t >= this.breath) {
-      const effort = Math.max(this.panic, pressure * 0.72)
+      const effort = Math.max(this.panic, pressure * 0.72, this.startle * 0.71)
       const variant = (effort > 0.55 ? 0 : 2) + (this.breathIndex++ % 2)
       const rate = 0.83 + 0.27 * effort + Math.random() * 0.08
       this.breath = t + 1.12 / rate + (1 - effort) * (0.53 + Math.random() * 0.29)
@@ -315,10 +348,33 @@ export const audio = {
         const { mid, gain, delay, hz } = reportMix(e, p, obstacles)
         const variant = mid ? 2 : me ? this.shots++ % 2 : Math.floor(Math.random() * 2)
         const rate = [0.98, 1.02, 0.92, 0.89, 1.09][e.role] + (Math.random() - 0.5) * 0.064
-        this.sample('fire' + e.role + variant, gain, pan, rate, false, delay, hz)
+        const cue = 'fire' + e.role + variant
+        this.sample(cue, gain, pan, rate, false, delay, hz)
         if (me && t >= this.casingAt) {
           this.casingAt = t + 0.32
           this.sample(Math.random() < 0.5 ? 'case1' : 'case2', 0.15, 0.42, 0.95, false, 0.24)
+          // A single short reflection from nearby masonry. Spend at most one
+          // extra voice per ejection and stop reflecting after a breach.
+          let nearest = 20,
+            reflector
+          for (const c of obstacles ?? []) {
+            if (c.kind !== 'stone') continue
+            const d = distance(p, c)
+            if (d >= 4 && d < nearest) {
+              nearest = d
+              reflector = c
+            }
+          }
+          if (reflector && this.voices < 32)
+            this.sample(
+              cue,
+              0.21 / (1 + nearest * 0.1),
+              bearing(reflector, p, yaw, nearest),
+              rate,
+              false,
+              (nearest * 2) / 343,
+              1860,
+            )
         }
         return
       }
