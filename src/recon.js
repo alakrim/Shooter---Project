@@ -1,0 +1,127 @@
+import { cover, move, roles, visible } from './battle.js'
+import { height, random } from './ground.js'
+
+// Same 120 m x 80 m frame as the orders map. Sample the center soldier after
+// collision resolution. Each cell represents a standing target before combat.
+export function firingLanes(order, role, columns = 192) {
+  const origin = { x: order.x, z: order.z }
+  move(origin, 0, 0)
+  const rows = Math.round((columns * 2) / 3),
+    range = roles[role].range
+  const cells = new Uint8Array(columns * rows)
+  const target = { x: 0, z: 0 }
+  for (let i = 0; i < rows; i++) {
+    target.z = ((i + 0.5) * 80) / rows - 40
+    const dz = target.z - origin.z
+    if (Math.abs(target.z) > 37 || Math.abs(dz) >= range) continue
+    for (let j = 0; j < columns; j++) {
+      target.x = ((j + 0.5) * 120) / columns - 60
+      const dx = target.x - origin.x
+      if (Math.abs(target.x) > 54 || dx * dx + dz * dz >= range * range) continue
+      if (visible(origin, target)) cells[i * columns + j] = 1
+    }
+  }
+  return { origin, range, cells, columns, rows }
+}
+
+function relief() {
+  const paper = document.createElement('canvas'),
+    randomGrain = random(438)
+  const width = (paper.width = 720),
+    heightPx = (paper.height = 480)
+  const ctx = paper.getContext('2d'),
+    image = ctx.createImageData(width, heightPx)
+  // Oblique hill shading and contour lines every 25 cm reveal subtle folds
+  // in the ground that matter from a soldier's eye height.
+  for (let row = 0; row < heightPx; row++)
+    for (let col = 0; col < width; col++) {
+      const x = col / 6 - 60,
+        z = row / 6 - 40,
+        h = height(x, z)
+      const rise = height(x + 0.42, z + 0.42) - height(x - 0.42, z - 0.42)
+      const contour = Math.abs(h * 4 - Math.round(h * 4))
+      const line = contour < 0.05 ? 21 * (1 - contour / 0.05) : 0
+      const shade = 42 + Math.max(-24, Math.min(26, h * 23 + rise * 31)) + line + randomGrain() * 8
+      const i = 4 * (row * width + col)
+      image.data[i] = shade * 0.8
+      image.data[i + 1] = shade + 9
+      image.data[i + 2] = shade + 13
+      image.data[i + 3] = 255
+    }
+  ctx.putImageData(image, 0, 0)
+  return paper
+}
+
+export function surveys(map, canvas) {
+  let base,
+    frame = 0,
+    last
+  const mask = document.createElement('canvas')
+  const ctx = canvas.getContext('2d')
+  function render(order, role, coarse) {
+    base ??= relief()
+    const factor = canvas.width / 120
+    ctx.setTransform(factor, 0, 0, factor, 60 * factor, 40 * factor)
+    ctx.drawImage(base, -60, -40, 120, 80)
+    if (order) {
+      const { origin, range, columns, rows, cells } = firingLanes(order, role, coarse ? 84 : 192)
+      mask.width = columns
+      mask.height = rows
+      const m = mask.getContext('2d'),
+        image = m.createImageData(columns, rows)
+      for (let i = 0; i < cells.length; i++) {
+        if (!cells[i]) continue
+        const k = i * 4
+        image.data[k] = 255
+        image.data[k + 1] = 182
+        image.data[k + 2] = 73
+        image.data[k + 3] = 112
+      }
+      m.putImageData(image, 0, 0)
+      ctx.drawImage(mask, -60, -40, 120, 80)
+      ctx.save()
+      ctx.setLineDash([0.68, 0.56])
+      ctx.strokeStyle = '#ffcb73cc'
+      ctx.lineWidth = 0.16
+      ctx.beginPath()
+      ctx.arc(origin.x, origin.z, range, 0, Math.PI * 2)
+      ctx.stroke()
+      ctx.restore()
+    }
+    // Raised outlines mark the actual footprints used to block a shot.
+    for (const c of cover) {
+      const x = c.x - c.w * 0.5,
+        z = c.z - c.d * 0.5
+      ctx.fillStyle = '#061017bb'
+      ctx.fillRect(x + 0.16, z + 0.32, c.w, c.d)
+      ctx.fillStyle = c.kind === 'bags' ? '#c3b699' : '#acb8bb'
+      ctx.fillRect(x, z, c.w, c.d)
+      ctx.lineWidth = 0.13
+      ctx.strokeStyle = '#1b2124'
+      ctx.strokeRect(x, z, c.w, c.d)
+      if (c.kind === 'bags')
+        for (let i = 1; i < 8; i++) {
+          ctx.fillStyle = '#675942'
+          ctx.fillRect(x + (c.w * i) / 8, z, 0.105, c.d)
+        }
+    }
+  }
+  return function refresh(on, order, role, dragging) {
+    map.classList.toggle('survey', on)
+    canvas.hidden = !on
+    if (!on) {
+      if (frame) cancelAnimationFrame(frame)
+      frame = 0
+      last = undefined
+      return
+    }
+    const key = [role, order?.x, order?.z, dragging].join('/')
+    if (key === last) return
+    last = key
+    if (frame) cancelAnimationFrame(frame)
+    frame = requestAnimationFrame(() => {
+      frame = 0
+      render(order, role, dragging)
+    })
+  }
+}

@@ -26,9 +26,10 @@
         </section>
       </aside>
       <div id="map">
+        <canvas id="terrain" aria-hidden="true" width="1080" height="720" hidden></canvas>
         <div class="grid"></div>
         <div class="location">
-          <label><b></b>SECTOR 07</label>
+          <label><b></b><span id="sector">SECTOR 07</span></label>
           <h2>BLACK RIDGE</h2>
         </div>
         <div class="tools">
@@ -38,6 +39,13 @@
             aria-pressed="false"
             title="Show all routes"
             data-icon="routes"
+          ></button>
+          <button
+            id="sight"
+            data-icon="binoculars"
+            aria-pressed="false"
+            aria-label="Inspect terrain and firing lanes"
+            title="Terrain and firing lanes"
           ></button>
           <button aria-label="Toggle audio" id="sound"></button>
           <button aria-label="Field manual" id="help" data-icon="help"></button>

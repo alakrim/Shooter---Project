@@ -1,9 +1,10 @@
+import { firingLanes } from '../src/recon.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import { body, thigh, boot } from '../src/infantry.js'
 import { landscape } from '../src/landscape.js'
-import { advance, create, plan, roles, sight } from '../src/battle.js'
+import { advance, create, plan, roles, sight, visible } from '../src/battle.js'
 import { height } from '../src/ground.js'
 
 test('both infantry detail levels carry the right pose capacity and valid arm and cloth weights', () => {
@@ -73,4 +74,30 @@ test('shots track a target centered in the shoulder camera while standing, crouc
       advance(s, { 0: { x: 0, z: 0, pitch, yaw: 0, zoom, crouch, fire: true } })
       assert.ok(victim.hp < 100)
     }
+})
+
+test('survey colors match the center soldier’s range and cover checks after deployment', () => {
+  const orders = plan()
+  // Start the squad on top of a barricade to exercise collision resolution.
+  orders[3] = { x: 23, z: 21 }
+  const deployment = create(orders, 3)
+  for (const role of [1, 3]) {
+    const { cells, columns, rows, origin, range } = firingLanes(orders[role], role)
+    const center = deployment.units[role * 5 + 2]
+    assert.equal(origin.x, center.x)
+    assert.equal(origin.z, center.z)
+    assert.equal(range, roles[role].range)
+    let blocked = 0,
+      clear = 0
+    for (let i = 0; i < cells.length; i += 7) {
+      const x = (((i % columns) + 0.5) * 120) / columns - 60
+      const z = ((Math.floor(i / columns) + 0.5) * 80) / rows - 40
+      const target = { x, z, crouch: false }
+      const inReach = Math.abs(x) <= 54 && Math.abs(z) <= 37 && Math.hypot(x - center.x, z - center.z) < range
+      const expected = inReach && visible(center, target, deployment)
+      assert.equal(cells[i], Number(expected))
+      if (inReach) expected ? clear++ : blocked++
+    }
+    assert.ok(blocked > 0 && clear > 0)
+  }
 })
