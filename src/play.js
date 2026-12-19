@@ -1,3 +1,4 @@
+import { icon, symbols } from './icons.js'
 import { report } from './report.js'
 import { receive } from './protocol.js'
 import { World } from './world.js'
@@ -57,7 +58,8 @@ function resize() {
     innerWidth * 0.58,
   )
   vignette.addColorStop(0, '#00000000')
-  vignette.addColorStop(1, '#0e11146b')
+  vignette.addColorStop(0.64, '#070e1724')
+  vignette.addColorStop(1, '#07101a8c')
   world?.resize()
 }
 addEventListener('resize', resize)
@@ -75,6 +77,7 @@ function take(id) {
   input.pitch = -0.152
   input.zoom = input.crouch = false
   hurt = respawn = aimReturn = threat = flash = 0
+  $('#insignia').innerHTML = icon(symbols[p.role])
   $('#identity b').textContent = roles[p.role].name + '  #' + String(p.id + 1).padStart(2, '0')
   $('#aim').classList.remove('on')
   $('#duck').classList.remove('on')
@@ -355,6 +358,66 @@ function dot(x, y, r, c) {
 function text(node, value) {
   if (node.textContent !== value) node.textContent = value
 }
+function radar(w, h, k) {
+  const r = h * 0.088,
+    scale = r / 33
+  ctx.save()
+  ctx.translate(w * 0.968 - r - Math.min(h * 0.16, w * 0.115), h * 0.128)
+  dot(0, 0, r, '#0d1b25ad')
+  ctx.beginPath()
+  ctx.arc(0, 0, r, 0, Math.PI * 2)
+  ctx.clip()
+  const arc = Math.atan(Math.tan((world.cam.fov * Math.PI) / 360) * world.cam.aspect)
+  ctx.beginPath()
+  ctx.moveTo(0, 0)
+  ctx.arc(0, 0, r, -Math.PI / 2 - arc, -Math.PI / 2 + arc)
+  ctx.fillStyle = '#b9def126'
+  ctx.fill()
+  ctx.strokeStyle = '#c2dfeb42'
+  ctx.lineWidth = 0.85
+  for (const fraction of [0.33, 0.667, 1]) {
+    ctx.beginPath()
+    ctx.arc(0, 0, r * fraction, 0, Math.PI * 2)
+    ctx.stroke()
+  }
+  ctx.beginPath()
+  ctx.moveTo(-r, 0)
+  ctx.lineTo(r, 0)
+  ctx.moveTo(0, -r)
+  ctx.lineTo(0, r)
+  ctx.stroke()
+  ctx.save()
+  ctx.rotate(-input.yaw)
+  ctx.fillStyle = '#c4d2cc6b'
+  for (const c of s.obstacles) {
+    ctx.fillRect((c.x - p.x - c.w * 0.5) * scale, (c.z - p.z - c.d * 0.5) * scale, c.w * scale, c.d * scale)
+  }
+  for (const f of s.flags) {
+    ctx.strokeStyle = [cyan, coral][f.owner] || '#faf3da8c'
+    ctx.strokeRect((f.x - p.x) * scale - k * 3, -p.z * scale - k * 3, k * 6, k * 6)
+  }
+  for (const cloud of s.screens)
+    dot((cloud.x - p.x) * scale, (cloud.z - p.z) * scale, smokeRadius(s, cloud) * scale, '#f1f1e999')
+  for (const u of s.units) {
+    if (!u.hp || u.id === p.id || (u.side && (!u.cd || distance(u, p) >= 22))) continue
+    dot((u.x - p.x) * scale, (u.z - p.z) * scale, 2.4 * k, u.side ? coral : u.id === ally ? '#ffbb40' : cyan)
+  }
+  ctx.restore()
+  ctx.fillStyle = '#f6faf8'
+  ctx.beginPath()
+  ctx.moveTo(0, -7 * k)
+  ctx.lineTo(5 * k, 5 * k)
+  ctx.lineTo(0, 3 * k)
+  ctx.lineTo(-5 * k, 5 * k)
+  ctx.fill()
+  for (let j = 0; j < 24; j++) {
+    ctx.fillStyle = j % 3 ? '#e1ece568' : '#e1ece5c9'
+    ctx.fillRect(-0.65, -r, 1.3, (j % 3 ? 3 : 6) * k)
+    ctx.rotate(Math.PI / 12)
+  }
+  ctx.restore()
+}
+
 function paint() {
   const w = innerWidth,
     h = innerHeight,
@@ -414,27 +477,10 @@ function paint() {
     ctx.stroke()
     ctx.restore()
   }
-  const r = h * 0.082,
-    rx = w * 0.965 - r - Math.min(h * 0.157, w * 0.115),
-    ry = h * 0.127
-  dot(rx, ry, r, '#0a1a22aa')
-  ctx.strokeStyle = '#e2f6ff69'
-  ctx.lineWidth = 1
-  for (const m of [0.5, 1]) {
-    ctx.beginPath()
-    ctx.arc(rx, ry, m * r, 0, Math.PI * 2)
-    ctx.stroke()
-  }
-  const a = Math.sin(input.yaw),
-    b = Math.cos(input.yaw)
+  radar(w, h, k)
   for (const u of s.units) {
     if (!u.hp || u.id === p.id) continue
     const l = distance(u, p)
-    if (l < 33 && (!u.side || (u.cd > 0 && l < 22))) {
-      const x = u.x - p.x,
-        z = u.z - p.z
-      dot(rx + (r * (x * b + z * a)) / 33, ry + (r * (z * b - x * a)) / 33, 2.4 * k, u.side ? coral : cyan)
-    }
     if (l > 44 || scoped || insideSmoke > 0.6) continue
     const loc = world.project(u.x, height(u.x, u.z) + (u.crouch ? 1.67 : 2.11), u.z)
     if (loc) {
@@ -449,25 +495,21 @@ function paint() {
       }
     }
   }
-  for (const cloud of s.screens) {
-    const x = cloud.x - p.x,
-      z = cloud.z - p.z
-    if (x * x + z * z < 900)
-      dot(
-        rx + (r * (x * b + z * a)) / 33,
-        ry + (r * (z * b - x * a)) / 33,
-        (smokeRadius(s, cloud) * r) / 33,
-        '#f1f1e999',
-      )
-  }
-  dot(rx, ry, 3.8 * k, 'white')
   ctx.textAlign = 'center'
   ctx.font = '700 ' + Math.round(k * 17) + 'px Barlow Condensed'
   for (const f of s.flags) {
     const loc = world.project(f.x, 5.75, 0)
     if (!loc || scoped || loc.y < h * 0.115) continue
     const tint = [cyan, coral][f.owner] || '#fff3dc'
-    dot(loc.x, loc.y, k * 14, '#10181ac9')
+    ctx.save()
+    ctx.translate(loc.x, loc.y)
+    ctx.rotate(Math.PI * 0.25)
+    ctx.strokeStyle = tint
+    ctx.fillStyle = '#10181abb'
+    ctx.lineWidth = k
+    ctx.fillRect(-10 * k, -10 * k, 20 * k, 20 * k)
+    ctx.strokeRect(-10 * k, -10 * k, 20 * k, 20 * k)
+    ctx.restore()
     ctx.fillStyle = tint
     ctx.fillText(f.name, loc.x, loc.y + 5 * k)
     ctx.fillRect(loc.x - k * 13, loc.y + 16 * k, 26 * k * Math.abs(f.meter), 3 * k)
@@ -539,10 +581,14 @@ function paint() {
               ? (capture.owner === 0 ? 'DEFENDING ' : 'CAPTURING ') + capture.name
               : s.tick < 125
                 ? touch
-                  ? 'LEFT MOVE   /   RIGHT LOOK   /   HOLD TO FIRE'
+                  ? 'LEFT TO MOVE    ·    RIGHT TO LOOK    ·    HOLD TO FIRE'
                   : 'WASD MOVE   /   CLICK TO AIM & FIRE   /   P PAUSE'
                 : ''
-  text($('#status'), status)
+  const hint = status.startsWith('LEFT') || status.startsWith('WASD')
+  $('#status').classList.toggle('hint', hint)
+  text($('#status'), hint && (input.fire || input.zoom || p.walking) ? '' : status)
+  $('#reload').classList.toggle('low', !p.load && p.ammo <= roles[p.role].magazine * 0.24)
+  $('#identity').classList.toggle('low', p.hp < 36)
 }
 
 function frame(now) {
