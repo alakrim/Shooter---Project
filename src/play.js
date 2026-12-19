@@ -1,6 +1,6 @@
 import { receive } from './protocol.js'
 import { World } from './world.js'
-import { advance, assign, clamp, create, distance, roles, step, visible } from './battle.js'
+import { advance, assign, clamp, create, distance, roles, step, visible, smokeRadius } from './battle.js'
 import { height } from './ground.js'
 import { audio } from './sound.js'
 
@@ -28,6 +28,11 @@ let last,
   frames = 0,
   sample,
   vignette
+let threat = 0,
+  aimReturn = 0,
+  flash = 0,
+  hitBearing = 0,
+  insideSmoke = 0
 let net,
   ally = -1,
   footstep = 0,
@@ -59,7 +64,7 @@ function clear() {
   keys.clear()
   left = right = null
   stickX = stickZ = 0
-  input.fire = input.reload = false
+  input.smoke = input.fire = input.reload = false
   $('#stick i').style.transform = ''
 }
 function take(id) {
@@ -68,7 +73,7 @@ function take(id) {
   input.yaw = p.yaw
   input.pitch = -0.152
   input.zoom = input.crouch = false
-  hurt = respawn = 0
+  hurt = respawn = aimReturn = threat = flash = 0
   $('#identity b').textContent = roles[p.role].name + '  #' + String(p.id + 1).padStart(2, '0')
   $('#aim').classList.remove('on')
   $('#duck').classList.remove('on')
@@ -110,14 +115,14 @@ function pause() {
   modal.innerHTML =
     '<label>BLACK RIDGE</label><h2>PAUSED</h2><p>' +
     (touch
-      ? 'Left thumb to move. Drag on the right to look. Hold the bullet button to fire.'
-      : 'WASD to move. Click the field for mouse look, or drag to aim. Fire with left click or Space. Right click to zoom. C crouches, R reloads, Q swaps.') +
+      ? 'Left thumb to move. Drag on the right to look. Hold the bullet button to fire. Tap the canister to throw smoke.'
+      : 'WASD to move. Click the field for mouse look, or drag to aim. Fire with left click or Space. Right click to zoom. C crouches, R reloads, G throws smoke, Q swaps.') +
     '</p><p>' +
     roles[p.role].gun +
     ' · ' +
     roles[p.role].task +
-    ' · Nearest flag on deployment: ' +
-    p.order +
+    ' · ' +
+    (p.tactic === 'Hold' ? 'Hold position' : p.tactic + ' → ' + p.order) +
     '</p><button class="primary">RESUME</button><button id="mix"></button><button id="leave">RETURN TO MAP</button>'
   if (net) modal.querySelector('h2').textContent = 'CO-OP / MATCH STILL LIVE'
   const label = () => ($('#mix').textContent = audio.enabled ? 'MUTE SOUND' : 'ENABLE SOUND')
@@ -186,6 +191,9 @@ function toggle(name, id) {
 }
 $('#aim').onclick = () => toggle('zoom', '#aim')
 $('#duck').onclick = () => toggle('crouch', '#duck')
+$('#smoke').onclick = () => {
+  if (p.smoke) input.smoke = true
+}
 $('#reload').onclick = () => (input.reload = true)
 function look(dx, dy) {
   const k = (input.zoom ? 0.56 : 1) * (touch ? 3.1 / innerHeight : 0.0034)
@@ -258,6 +266,7 @@ document.addEventListener('keydown', (e) => {
   if (e.code === 'Escape' || e.code === 'KeyP') pause()
   if (e.code === 'KeyQ') swap()
   if (e.code === 'KeyC') $('#duck').click()
+  if (e.code === 'KeyG') $('#smoke').click()
   if (e.code === 'KeyR') input.reload = true
   if (e.code === 'Space') {
     e.preventDefault()
@@ -281,12 +290,12 @@ function tick() {
   if (keys.has('ArrowUp')) look(0, -12)
   if (keys.has('ArrowDown')) look(0, 12)
   if (net) {
-    if (!net.sent || performance.now() - net.sent > 28 || input.reload) transmit()
-    input.reload = false
+    if (!net.sent || performance.now() - net.sent > 28 || input.reload || input.smoke) transmit()
+    input.smoke = input.reload = false
     return
   }
   advance(s, { [p.id]: input })
-  input.reload = false
+  input.smoke = input.reload = false
   events(s.events)
   if (!p.hp) {
     if (!respawn) respawn = s.tick + 45
@@ -302,9 +311,22 @@ function events(list) {
         hit = e.dead ? 0.36 : 0.17
         if (e.dead) frags++
       }
-      if (e.id === p.id) hurt = 1
+      if (e.id === p.id) {
+        hurt = 1
+        const src = s.units[e.by] ?? list.find((v) => v.kind === 'shell')
+        if (src) {
+          threat = 1
+          hitBearing = Math.atan2(src.x - p.x, p.z - src.z)
+        }
+      }
     }
-    if (e.kind === 'shot' && e.id === p.id) input.pitch = Math.min(0.59, input.pitch + 0.009)
+    if (e.kind === 'shell') flash = clamp(1 - distance(e, p) / 22, 0, 1) * 0.7
+    if (e.kind === 'shot' && e.id === p.id) {
+      const kick = [0.014, 0.007, 0.012, 0.026, 0.011][p.role] * (input.crouch ? 0.65 : 1)
+      const next = Math.min(0.62, input.pitch + kick)
+      aimReturn += (next - input.pitch) * 0.77
+      input.pitch = next
+    }
   }
 }
 
@@ -353,6 +375,14 @@ function paint() {
     mid = w / 2,
     k = clamp(h / 720, 0.64, 1.6)
   ctx.clearRect(0, 0, w, h)
+  if (insideSmoke) {
+    ctx.fillStyle = 'rgba(153,163,162,' + insideSmoke * 0.91 + ')'
+    ctx.fillRect(0, 0, w, h)
+  }
+  if (flash > 0) {
+    ctx.fillStyle = 'rgba(255,215,156,' + flash + ')'
+    ctx.fillRect(0, 0, w, h)
+  }
   ctx.fillStyle = vignette
   ctx.fillRect(0, 0, w, h)
   if (hurt || p.hp < 36 || p.suppression > 0.1) {
@@ -366,6 +396,37 @@ function paint() {
     )
     ctx.fillStyle = g
     ctx.fillRect(0, 0, w, h)
+  }
+  const scoped = input.zoom && p.role === 3 && p.hp && !p.load
+  if (scoped) {
+    const lens = h * 0.435
+    ctx.save()
+    ctx.translate(mid, h / 2)
+    const shade = ctx.createRadialGradient(0, 0, lens * 0.68, 0, 0, lens * 1.03)
+    shade.addColorStop(0, 'transparent')
+    shade.addColorStop(0.86, '#0006')
+    shade.addColorStop(1, '#040709f5')
+    ctx.fillStyle = shade
+    ctx.fillRect(-mid, -h / 2, w, h)
+    ctx.fillStyle = '#11191bd9'
+    for (let i = 0; i < 4; i++) {
+      ctx.rotate(Math.PI / 2)
+      ctx.fillRect(-0.65, 7, 1.3, lens - 7)
+      ctx.fillRect(-2, lens * 0.5, 4, lens * 0.5)
+      for (let j = 1; j <= 4; j++) ctx.fillRect(-3, lens * j * 0.1, 6, 1)
+    }
+    ctx.restore()
+  }
+  if (threat > 0) {
+    ctx.save()
+    ctx.translate(mid, h / 2)
+    ctx.rotate(hitBearing - input.yaw)
+    ctx.strokeStyle = 'rgba(255,65,41,' + threat + ')'
+    ctx.lineWidth = k * 5
+    ctx.beginPath()
+    ctx.arc(0, 0, h * 0.157, -2.03, -1.11)
+    ctx.stroke()
+    ctx.restore()
   }
   const r = h * 0.082,
     rx = w * 0.965 - r - Math.min(h * 0.157, w * 0.115),
@@ -388,11 +449,11 @@ function paint() {
         z = u.z - p.z
       dot(rx + (r * (x * b + z * a)) / 33, ry + (r * (z * b - x * a)) / 33, 2.4 * k, u.side ? coral : cyan)
     }
-    if (l > 44) continue
+    if (l > 44 || scoped || insideSmoke > 0.6) continue
     const loc = world.project(u.x, height(u.x, u.z) + (u.crouch ? 1.67 : 2.11), u.z)
     if (loc) {
       if (!u.side) dot(loc.x, loc.y, (u.id === ally ? 6 : 3) * k, u.id === ally ? '#ffbb40' : cyan)
-      else if (l < 30 && visible(p, u)) {
+      else if (l < 30 && visible(p, u, s)) {
         ctx.fillStyle = coral
         ctx.beginPath()
         ctx.moveTo(loc.x - 4 * k, loc.y - 3 * k)
@@ -402,12 +463,23 @@ function paint() {
       }
     }
   }
+  for (const cloud of s.screens) {
+    const x = cloud.x - p.x,
+      z = cloud.z - p.z
+    if (x * x + z * z < 900)
+      dot(
+        rx + (r * (x * b + z * a)) / 33,
+        ry + (r * (z * b - x * a)) / 33,
+        (smokeRadius(s, cloud) * r) / 33,
+        '#f1f1e999',
+      )
+  }
   dot(rx, ry, 3.8 * k, 'white')
   ctx.textAlign = 'center'
   ctx.font = '700 ' + Math.round(k * 17) + 'px Barlow Condensed'
   for (const f of s.flags) {
     const loc = world.project(f.x, 5.75, 0)
-    if (!loc || loc.y < h * 0.115) continue
+    if (!loc || scoped || loc.y < h * 0.115) continue
     const tint = [cyan, coral][f.owner] || '#fff3dc'
     dot(loc.x, loc.y, k * 14, '#10181ac9')
     ctx.fillStyle = tint
@@ -428,13 +500,24 @@ function paint() {
   ctx.fillStyle = hit ? coral : '#fff'
   ctx.shadowColor = '#182027'
   ctx.shadowBlur = 3
-  const gap = (input.zoom ? 5 : 10) + p.suppression * 10
-  for (let i = 0; i < 4; i++) {
-    ctx.rotate(Math.PI / 2)
-    ctx.fillRect(-1, k * gap, 2, k * 9)
-  }
+  const gap = (input.zoom ? 5 : 10) + p.suppression * 10 + p.recoil * 9
+  if (!scoped || hit)
+    for (let i = 0; i < 4; i++) {
+      ctx.rotate(Math.PI / 2)
+      ctx.fillRect(-1, k * gap, 2, k * 9)
+    }
   ctx.fillRect(-1, -1, 2.4, 2.4)
   ctx.restore()
+  if (p.load) {
+    ctx.strokeStyle = '#ffcb73'
+    ctx.lineWidth = 2 * k
+    ctx.beginPath()
+    ctx.arc(mid, h / 2, 23 * k, -Math.PI / 2, Math.PI * (1.5 - p.load))
+    ctx.stroke()
+  }
+  if ($('#smoke').disabled === !!p.smoke) $('#smoke').disabled = !p.smoke
+  const remain = Math.max(0, 180 - Math.floor(s.tick * step))
+  text($('#timer'), Math.floor(remain / 60) + ':' + String(remain % 60).padStart(2, '0'))
   $('#identity i').style.width = p.hp + '%'
   text($('#identity span'), s.alive[0] + ' / 25  ALIVE')
   const board =
@@ -462,13 +545,17 @@ function paint() {
       ? 'INCOMING ARTILLERY'
       : p.aid > 0 && s.tick - p.aid < 22
         ? '+  FIELD DRESSING'
-        : capture
-          ? (capture.owner === 0 ? 'DEFENDING ' : 'CAPTURING ') + capture.name
-          : s.tick < 125
-            ? touch
-              ? 'LEFT MOVE   /   RIGHT LOOK   /   HOLD TO FIRE'
-              : 'WASD MOVE   /   CLICK TO AIM & FIRE   /   P PAUSE'
-            : ''
+        : insideSmoke > 0.4
+          ? 'SMOKE SCREEN'
+          : p.suppression > 0.7
+            ? 'SUPPRESSED'
+            : capture
+              ? (capture.owner === 0 ? 'DEFENDING ' : 'CAPTURING ') + capture.name
+              : s.tick < 125
+                ? touch
+                  ? 'LEFT MOVE   /   RIGHT LOOK   /   HOLD TO FIRE'
+                  : 'WASD MOVE   /   CLICK TO AIM & FIRE   /   P PAUSE'
+                : ''
   text($('#status'), status)
 }
 
@@ -483,6 +570,14 @@ function frame(now) {
   last = now
   hit = Math.max(0, hit - dt)
   hurt = Math.max(0, hurt - dt * 1.6)
+  threat = Math.max(0, threat - dt * 1.24)
+  flash = Math.max(0, flash - dt * 3)
+  const recovery = aimReturn * (1 - Math.exp(-dt * 5.5))
+  input.pitch = clamp(input.pitch - recovery, -0.73, 0.63)
+  aimReturn -= recovery
+  insideSmoke = 0
+  for (const cloud of s.screens)
+    insideSmoke = Math.max(insideSmoke, clamp((smokeRadius(s, cloud) - distance(cloud, p)) / 2, 0, 1))
   bank += dt
   while (bank >= step && s.winner === -1) {
     tick()

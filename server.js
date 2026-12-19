@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { WebSocketServer, WebSocket } from 'ws'
 import { create, assign, advance, clamp } from './src/battle.js'
+import { tactics } from './src/navigation.js'
 import { snapshot } from './src/protocol.js'
 
 const mime = {
@@ -24,7 +25,14 @@ const valid = (orders) =>
   Array.isArray(orders) &&
   orders.length === 5 &&
   orders.every(
-    (p) => Number.isFinite(p?.x) && Math.abs(p.x) <= 51 && Number.isFinite(p.z) && p.z >= 16 && p.z <= 27,
+    (p) =>
+      Number.isFinite(p?.x) &&
+      Math.abs(p.x) <= 51 &&
+      Number.isFinite(p.z) &&
+      p.z >= 16 &&
+      p.z <= 27 &&
+      (p.flag === undefined || ['A', 'B', 'C'].includes(p.flag)) &&
+      (p.tactic === undefined || tactics.includes(p.tactic)),
   )
 const num = (x) => (Number.isFinite(x) ? x : 0)
 function controls(msg) {
@@ -36,6 +44,7 @@ function controls(msg) {
     fire: !!msg.fire,
     zoom: !!msg.zoom,
     reload: !!msg.reload,
+    smoke: !!msg.smoke,
     crouch: !!msg.crouch,
   }
 }
@@ -108,7 +117,7 @@ export function host() {
       }
       advance(s, inputs)
       events.push(...s.events)
-      for (const peer of peers) peer.input.reload = false
+      for (const peer of peers) peer.input.reload = peer.input.smoke = false
       if (s.tick % 2 === 0 || s.winner !== -1) {
         const state = snapshot(s)
         for (const peer of peers) {
@@ -156,7 +165,10 @@ export function host() {
       if (!peer.input || msg.id !== peer.id) return
       peer.last = Date.now()
       peer.swap ||= !!msg.swap
-      peer.input = controls(msg)
+      const next = controls(msg)
+      next.smoke ||= peer.input.smoke
+      next.reload ||= peer.input.reload
+      peer.input = next
     })
     peer.on('close', () => {
       clearTimeout(timeout)

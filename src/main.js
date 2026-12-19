@@ -1,4 +1,5 @@
 import './style.css'
+import { preview } from './navigation.js'
 import { roles, objectives, plan, opposing, route, clamp, distance } from './battle.js'
 import { icon, symbols } from './icons.js'
 import { start } from './play.js'
@@ -20,7 +21,7 @@ $('#sound').onclick = () => {
 }
 $('#help').onclick = () => {
   modal.innerHTML =
-    '<label>FIELD MANUAL / 01</label><h2>TAKE BLACK RIDGE</h2><p><strong>Deploy.</strong> Drag a squad in the blue zone, or select a role and tap the map. Each squad heads for its nearest flag. Marksmen and support hang back. Medics heal within 5 m.</p><p><strong>Control.</strong> Stand within 7 m of a flag with more soldiers than the enemy. Each captured flag earns 1 point per second. Reach 100, eliminate the enemy, or lead after 3 minutes.</p><p><strong>Fight.</strong> Move on the left, drag right to look and hold fire to shoot. Crouch behind sandbags. Swap to a random ally or take over automatically on death.</p><button class="primary">RETURN TO MAP</button>'
+    '<label>FIELD MANUAL / 01</label><h2>TAKE BLACK RIDGE</h2><p><strong>Deploy.</strong> Drag a squad in the blue zone, or select a role and tap the map. Tap a flag to pin it. Tap it again to restore automatic targeting. Advance goes straight in, Flank takes a side route, Hold defends the deployment spot. Medics heal within 5 m.</p><p><strong>Control.</strong> Stand within 7 m of a flag with more soldiers than the enemy. Each captured flag earns 1 point per second. Reach 100, eliminate the enemy, or lead after 3 minutes.</p><p><strong>Fight.</strong> Move on the left, drag right to look and hold fire to shoot. Throw smoke to hide a crossing. Watch for artillery breaches. Swap soldiers or take over automatically on death.</p><button class="primary">RETURN TO MAP</button>'
   modal.querySelector('button').onclick = () => modal.close()
   modal.showModal()
 }
@@ -29,9 +30,21 @@ function place(el, p) {
   el.style.top = 50 + p.z / 0.8 + '%'
 }
 for (const p of [...opposing(), ...objectives]) {
-  const el = document.createElement('div')
+  const el = document.createElement(p.name ? 'button' : 'div')
   el.className = p.name ? 'point' : 'foe'
   el.innerHTML = p.name ? '<b>' + p.name + '</b>' : icon('enemy')
+  if (p.name) {
+    el.dataset.flag = p.name
+    el.setAttribute('aria-label', 'Objective ' + p.name)
+    el.onclick = () => {
+      if (selected < 0) return
+      const order = orders[selected]
+      if (order.tactic === 'Hold') order.tactic = 'Advance'
+      if (order.flag === p.name) delete order.flag
+      else order.flag = p.name
+      draw()
+    }
+  }
   markers.append(el)
   place(el, p)
 }
@@ -69,7 +82,7 @@ roles.forEach((role, i) => {
     if (drag.moved) relocate(e)
   }
   unit.onlostpointercapture = () => {
-    if (drag?.moved) select(-1)
+    if (drag?.moved) draw()
     drag = null
   }
   cards.push(card)
@@ -79,32 +92,93 @@ function select(i) {
   selected = i
   draw()
 }
+let overview = false
+$('#routes').onclick = () => {
+  overview = !overview
+  $('#routes').setAttribute('aria-pressed', String(overview))
+  draw()
+}
+$('#done').onclick = () => select(-1)
+$('#task').onclick = () => {
+  delete orders[selected].flag
+  draw()
+}
+for (const btn of document.querySelectorAll('[data-tactic]')) {
+  btn.onclick = () => {
+    orders[selected].tactic = btn.dataset.tactic
+    draw()
+  }
+}
 function draw() {
-  $('#paths').innerHTML = ''
+  const active = orders[selected],
+    show = !!active || overview
+  const lines = []
+  map.classList.toggle('editing', !!active)
+  $('#commands').hidden = !active
+  $('#tip').hidden = !!active
+  $('#tip').innerHTML =
+    icon('hand') + (overview ? 'Select a squad to change orders' : 'Drag squads or tap to give orders')
+  for (const el of document.querySelectorAll('[data-flag]')) {
+    el.disabled = !active
+    el.classList.toggle(
+      'assigned',
+      !!active && active.tactic !== 'Hold' && route(active).name === el.dataset.flag,
+    )
+  }
+  if (active) {
+    for (const el of document.querySelectorAll('[data-tactic]'))
+      el.setAttribute('aria-pressed', String(el.dataset.tactic === (active.tactic || 'Advance')))
+    $('#task').textContent =
+      active.tactic === 'Hold' ? 'Stay' : (active.flag ? 'Pin ' : 'Auto ') + route(active).name
+    $('#task').disabled = !active.flag || active.tactic === 'Hold'
+  }
   units.forEach((unit, i) => {
     const p = orders[i],
-      f = route(p)
+      focus = i === selected,
+      hold = p.tactic === 'Hold'
     place(unit, p)
-    for (const el of [unit, cards[i]]) el.classList.toggle('active', selected === i)
-    if (i === selected) {
-      const x = 50 + p.x / 1.2,
-        y = 50 + p.z / 0.8
-      $('#paths').innerHTML =
-        '<line x1="' +
-        x +
-        '%" y1="' +
-        y +
-        '%" x2="' +
-        (50 + f.x / 1.2) +
-        '%" y2="50%" stroke="#ffb448" stroke-width="2" stroke-dasharray="6 6"/>'
+    for (const el of [unit, cards[i]]) el.classList.toggle('active', focus)
+    cards[i].querySelector('small').textContent =
+      p.flag || (p.tactic && p.tactic !== 'Advance')
+        ? hold
+          ? 'Defend position'
+          : (p.tactic || 'Advance') + ' → ' + route(p).name
+        : roles[i].task
+    if (!show || (!overview && !focus)) return
+    const hue = focus ? '#ffba52' : '#79d7ff'
+    if (hold) {
+      lines.push(
+        '<circle cx="' + (50 + p.x / 1.2) + '" cy="' + (50 + p.z / 0.8) + '" r="6" stroke="' + hue + '" />',
+      )
+      return
     }
+    const points = preview(p, roles[i].hold)
+    const coords = points.map((v) => 50 + v.x / 1.2 + ',' + (50 + v.z / 0.8)).join(' ')
+    const end = points[points.length - 1]
+    const tx = 50 + end.x / 1.2,
+      ty = 50 + end.z / 0.8
+    lines.push(
+      '<g opacity="' +
+        (focus || !active ? 1 : 0.48) +
+        '"><polyline points="' +
+        coords +
+        '" stroke="#0a141abb" class="under"/><polyline points="' +
+        coords +
+        '" stroke="' +
+        hue +
+        '" class="march"/><circle cx="' +
+        tx +
+        '" cy="' +
+        ty +
+        '" r="0.62" fill="' +
+        hue +
+        '"/></g>',
+    )
   })
-  $('#tip').innerHTML =
-    icon('hand') +
-    (selected < 0
-      ? 'Drag squads to position them'
-      : roles[selected].name + '  →  ' + route(orders[selected]).name + '  ·  Tap blue zone to place')
+  $('#paths').innerHTML = lines.join('')
 }
+$('#paths').setAttribute('viewBox', '0 0 100 100')
+$('#paths').setAttribute('preserveAspectRatio', 'none')
 function relocate(e) {
   const r = map.getBoundingClientRect()
   const p = {
@@ -126,14 +200,14 @@ function relocate(e) {
         }
       }
   }
-  orders[selected] = target
+  orders[selected] = { ...orders[selected], ...target }
   draw()
 }
 map.onpointerdown = (e) => {
   if (e.target.closest('button') || selected < 0 || drag) return
   const r = map.getBoundingClientRect()
   if (e.clientY > r.top + r.height * 0.66) relocate(e)
-  select(-1)
+  else select(-1)
 }
 $('#reset').onclick = () => {
   orders = plan()

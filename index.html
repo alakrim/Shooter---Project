@@ -32,6 +32,13 @@
           <h2>BLACK RIDGE</h2>
         </div>
         <div class="tools">
+          <button
+            id="routes"
+            aria-label="Show all routes"
+            aria-pressed="false"
+            title="Show all routes"
+            data-icon="routes"
+          ></button>
           <button aria-label="Toggle audio" id="sound"></button>
           <button aria-label="Field manual" id="help" data-icon="help"></button>
         </div>
@@ -41,6 +48,13 @@
         <div id="markers"></div>
         <footer>
           <button id="reset"><i data-icon="reset"></i> RESET</button>
+          <div id="commands" hidden>
+            <button id="task" aria-label="Clear objective"></button>
+            <button data-tactic="Advance">Advance</button>
+            <button data-tactic="Flank">Flank</button>
+            <button data-tactic="Hold">Hold</button>
+            <button id="done" aria-label="Confirm orders" data-icon="check"></button>
+          </div>
           <div id="tip"><i data-icon="hand"></i>Drag squads to position them</div>
           <div class="north">
             N<svg viewBox="0 0 32 32">
@@ -61,10 +75,12 @@
         <span></span>
       </div>
       <div id="score"></div>
+      <div id="timer"></div>
       <button id="pause" aria-label="Pause" data-icon="pause"></button>
       <button id="swap"><i data-icon="random"></i><span>SWAP</span></button>
       <div id="status"></div>
       <div id="stick"><i></i></div>
+      <button class="pad" id="smoke" data-icon="smoke" aria-label="Throw smoke"></button>
       <button class="pad" id="duck" data-icon="duck" aria-label="Crouch"></button>
       <button class="pad" id="aim" data-icon="scope" aria-label="Aim"></button>
       <button class="pad" id="fire" data-icon="bullet" aria-label="Fire"></button>

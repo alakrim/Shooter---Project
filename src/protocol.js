@@ -1,3 +1,4 @@
+import { cover } from './navigation.js'
 // Positional wire format. Send input only upstream, health and hits belong to the host.
 export const fields = [
   'x',
@@ -14,6 +15,9 @@ export const fields = [
   'aid',
   'cd',
   'kills',
+  'smoke',
+  'recoil',
+  'moveYaw',
 ]
 export function snapshot(s) {
   const round = (n) => (typeof n === 'number' ? Math.round(n * 1000) / 1000 : n)
@@ -24,10 +28,14 @@ export function snapshot(s) {
     flags: s.flags,
     winner: s.winner,
     impact: s.impact,
+    screens: s.screens,
+    destroyed: s.destroyed,
     units: s.units.map((u) => fields.map((k) => round(u[k]))),
   }
 }
 export function receive(s, { units, ...rest }) {
+  if (rest.destroyed.length !== s.destroyed.length)
+    s.obstacles = cover.filter((c) => !rest.destroyed.includes(c.id))
   Object.assign(s, rest)
   units.forEach((v, i) => fields.forEach((key, j) => (s.units[i][key] = v[j])))
 }

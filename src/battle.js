@@ -64,75 +64,21 @@ export const roles = [
     hold: 4,
   },
 ]
-export const clamp = (n, a, b) => Math.max(a, Math.min(n, b))
-export const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
-export const objectives = [-33, 0, 33].map((x, i) => ({ x, z: 0, name: 'ABC'[i] }))
-export const plan = () =>
-  [
-    [-39, 18],
-    [-13, 17],
-    [2, 26],
-    [38, 20],
-    [21, 26],
-  ].map(([x, z]) => ({ x, z }))
-export const opposing = () =>
-  [
-    [37, 19],
-    [7, 19],
-    [-26, 18],
-    [-43, 27],
-    [-7, 26],
-  ].map(([x, z]) => ({ x, z: -z }))
-export const route = (p) => objectives.reduce((a, b) => (distance(a, p) <= distance(b, p) ? a : b))
-export const cover = []
-for (const side of [-1, 1]) {
-  for (const x of [-47, -35, -22, -9, 5, 18, 31, 45]) {
-    cover.push({ x: x * side, z: side * ((Math.abs(x) % 4) + 13), w: 7, h: 1.04, d: 1, kind: 'bags' })
-  }
-  for (const [x, z, w, d, h] of [
-    [-12, 7, 5, 1.1, 1.94],
-    [12, 4, 4, 1.2, 1.28],
-    [16, 1, 1, 5, 2.1],
-    [-6, 10, 3, 1, 1.05],
-    [-38, 5, 4, 1, 1.03],
-    [29, 7, 5, 1, 1.12],
-    [-48, 1, 3, 2, 1.55],
-    [-23, 9, 3, 1.5, 1.25],
-    [23, 21, 3, 2, 1.1],
-  ]) {
-    cover.push({ x: x * side, z: z * side, w, d, h, kind: 'stone' })
-  }
-}
-for (const c of cover) c.top = height(c.x, c.z) + c.h
-// First hit against a box, direction parameterized by horizontal distance.
-export function wall(x, y, z, dx, dy, dz, max) {
-  const ix = 1 / (dx || 1e-8),
-    iz = 1 / (dz || 1e-8)
-  for (const c of cover) {
-    const t = (c.x - x) * ix,
-      u = (c.z - z) * iz,
-      w = Math.abs(c.w * 0.5 * ix),
-      d = Math.abs(c.d * 0.5 * iz)
-    const a = Math.max(0, t - w, u - d),
-      b = Math.min(max, t + w, u + d)
-    if (a <= b && y + dy * a <= c.top) max = a
-  }
-  return max
-}
-export function move(p, dx, dz) {
-  p.x = clamp(p.x + dx, -54, 54)
-  p.z = clamp(p.z + dz, -37, 37)
-  for (const c of cover) {
-    const x = p.x - c.x,
-      z = p.z - c.z,
-      ox = c.w * 0.5 + 0.32 - Math.abs(x),
-      oz = c.d * 0.5 + 0.32 - Math.abs(z)
-    if (ox > 0 && oz > 0) {
-      if (ox < oz) p.x += Math.sign(x || 1) * ox
-      else p.z += Math.sign(z || 1) * oz
-    }
-  }
-}
+import {
+  clamp,
+  distance,
+  objectives,
+  plan,
+  opposing,
+  route,
+  cover,
+  wall,
+  move,
+  approach,
+  pathTo,
+  walkable,
+} from './navigation.js'
+export { clamp, distance, objectives, plan, opposing, route, cover, wall, move } from './navigation.js'
 function soldier(id, p, role, side, slot, rng) {
   const target = route(p)
   const unit = {
@@ -159,9 +105,21 @@ function soldier(id, p, role, side, slot, rng) {
     gz: (roles[role].hold + rng() * 4 - 2) * (side ? -1 : 1),
     target: -1,
     death: 0,
-    flank: slot % 2 ? 1 : -1,
+    tactic: p.tactic || 'Advance',
+    locked: !!p.flag,
+    waypoints: approach(p, side, slot),
+    path: [],
+    breachCount: 0,
+    smoke: 1,
+    recoil: 0,
+    moveYaw: side ? Math.PI : 0,
   }
   move(unit, 0, 0)
+  if (unit.tactic === 'Hold') {
+    unit.gx = unit.x
+    unit.gz = unit.z
+  }
+  for (const wp of unit.waypoints) move(wp, 0, 0)
   return unit
 }
 export function create(orders = plan(), seed = Math.floor(Math.random() * 2 ** 32)) {
@@ -170,6 +128,8 @@ export function create(orders = plan(), seed = Math.floor(Math.random() * 2 ** 3
   const enemy = opposing()
   // Vary enemy fire teams between the visible approach lanes.
   if (rng() < 0.5) [enemy[0], enemy[1]] = [enemy[1], enemy[0]]
+  // Pressure either outer approach instead of repeating a single opening.
+  if (rng() < 0.6) enemy[1].tactic = 'Flank'
   for (const [side, army] of [orders, enemy].entries()) {
     army.forEach((p, r) => {
       for (let i = 0; i < 5; i++) units.push(soldier(units.length, p, r, side, i, rng))
@@ -185,6 +145,9 @@ export function create(orders = plan(), seed = Math.floor(Math.random() * 2 ** 3
     events: [],
     winner: -1,
     impact: null,
+    obstacles: cover,
+    destroyed: [],
+    screens: [],
   }
 }
 export function assign(s, excluded = []) {
@@ -192,7 +155,12 @@ export function assign(s, excluded = []) {
   const p = choices[Math.floor(s.rng() * choices.length)]
   if (!p) return -1
   p.pitch = 0
-  p.yaw = Math.atan2(p.gx - p.x, p.z - p.gz)
+  if (distance(p, { x: p.gx, z: p.gz }) > 0.2) {
+    const goal = p.waypoints[0] ?? { x: p.gx, z: p.gz }
+    p.yaw = Math.atan2(goal.x - p.x, p.z - goal.z)
+  }
+  p.cd = Math.min(0.14, p.cd)
+  p.path = []
   p.crouch = false
   return p.id
 }
@@ -214,38 +182,64 @@ function damage(s, u, hp, killer) {
   }
 }
 const eye = (u) => height(u.x, u.z) + (u.crouch ? 0.91 : 1.49)
-function trace(x, y, z, dx, dy, dz, max) {
-  const d = wall(x, y, z, dx, dy, dz, max)
+function trace(x, y, z, dx, dy, dz, max, obstacles) {
+  const d = wall(x, y, z, dx, dy, dz, max, obstacles)
   for (let i = 1; i < d; i += 1.2) if (y + dy * i < height(x + dx * i, z + dz * i)) return i
   return d
 }
-export function visible(u, t) {
+export function smokeRadius(s, cloud) {
+  const age = s.tick - cloud.birth
+  return 4.65 * clamp(Math.min(age / 22, (270 - age) / 52), 0, 1)
+}
+export function visible(u, t, s) {
+  // Dense smoke breaks acquisition and aim assist. Rounds still travel through it.
+  if (s?.screens.length) {
+    const dx = t.x - u.x,
+      dz = t.z - u.z,
+      l = dx * dx + dz * dz
+    if (l > 6.25)
+      for (const cloud of s.screens) {
+        const f = clamp(((cloud.x - u.x) * dx + (cloud.z - u.z) * dz) / l, 0, 1)
+        if (Math.hypot(u.x + f * dx - cloud.x, u.z + f * dz - cloud.z) < smokeRadius(s, cloud)) return false
+      }
+  }
   const d = distance(t, u)
   return (
     d < 0.01 ||
-    trace(u.x, eye(u), u.z, (t.x - u.x) / d, (eye(t) - 0.18 - eye(u)) / d, (t.z - u.z) / d, d) >= d
+    trace(
+      u.x,
+      eye(u),
+      u.z,
+      (t.x - u.x) / d,
+      (eye(t) - 0.18 - eye(u)) / d,
+      (t.z - u.z) / d,
+      d,
+      s?.obstacles,
+    ) >= d
   )
 }
 function shoot(s, u, yaw, slope, manual) {
   const r = roles[u.role],
     rng = s.rng
   const spread =
-    r.spread * (manual ? (u.zoom ? 0.09 : 0.38) : 1.55) * (u.walking ? 1.35 : 1) * (u.crouch ? 0.65 : 1) +
-    u.suppression * (manual ? 0.008 : 0.048)
+    r.spread * (manual ? (u.zoom ? 0.09 : 0.38) : 1.83) * (u.walking ? 1.5 : 1) * (u.crouch ? 0.65 : 1) +
+    u.suppression * (manual ? 0.008 : 0.048) +
+    (manual ? u.recoil * 0.021 : 0)
   yaw += (rng() + rng() - 1) * spread * 2
   slope += (rng() + rng() - 1) * spread
   const dx = Math.sin(yaw),
     dz = -Math.cos(yaw),
     y = eye(u)
+  u.recoil = Math.min(1, u.recoil + [0.6, 0.24, 0.31, 0.9, 0.42][u.role] * (u.crouch ? 0.65 : 1))
   u.ammo--
   u.cd = r.delay
   if (!manual) {
     if (++u.burst >= (r.delay < 0.2 ? 5 : 1)) {
-      u.cd += 0.42 + rng() * 0.7
+      u.cd += 0.86 + rng() * 1.15
       u.burst = 0
     }
   }
-  let end = trace(u.x, y, u.z, dx, slope, dz, Math.min(r.range * 1.35, 76)),
+  let end = trace(u.x, y, u.z, dx, slope, dz, Math.min(r.range * 1.35, 76), s.obstacles),
     victim
   for (const t of s.units) {
     if (t.hp <= 0 || t.side === u.side) continue
@@ -264,6 +258,8 @@ function shoot(s, u, yaw, slope, manual) {
   }
   s.events.push({
     kind: 'shot',
+    role: u.role,
+    stopped: !victim && end < Math.min(r.range * 1.35, 76),
     id: u.id,
     x: u.x,
     y,
@@ -286,7 +282,7 @@ function seek(s, u) {
     if (t.side === u.side || t.hp <= 0) continue
     const d = distance(t, u)
     if (d >= near || !d) continue
-    if (!visible(u, t)) continue
+    if (!visible(u, t, s)) continue
     u.target = t.id
     near = d
   }
@@ -295,11 +291,12 @@ function bot(s, u) {
   const r = roles[u.role]
   if ((s.tick + u.id) % 8 === 0) seek(s, u)
   const enemy = s.units[u.target]
-  const target = enemy?.hp > 0 ? enemy : null
+  const target = enemy?.hp > 0 && (!s.screens.length || visible(u, enemy, s)) ? enemy : null
   let x = u.gx,
     z = u.gz
   // Once a lane is secured, leave guards and send other troops to reinforce.
-  if (s.tick > 600 && (s.tick + u.id) % 90 === 0) {
+  const holding = u.tactic === 'Hold'
+  if (!holding && !u.locked && !u.waypoints.length && s.tick > 825 && (s.tick + u.id) % 90 === 0) {
     const choices = s.flags.filter((f) => f.owner !== u.side)
     if (choices.length && (u.id % 5 !== 0 || s.alive[u.side] < 8)) {
       const f = choices.reduce((a, b) => (distance(a, u) < distance(b, u) ? a : b))
@@ -307,7 +304,13 @@ function bot(s, u) {
       u.gz = s.rng() * 7 - 3.5
     }
   }
-  if (u.role === 4) {
+  if (u.waypoints.length && distance(u, u.waypoints[0]) < 1.6) u.waypoints.shift()
+  const staging = u.waypoints[0]
+  if (staging) {
+    x = staging.x
+    z = staging.z
+  }
+  if (!holding && !staging && u.role === 4) {
     let best = 16
     for (const t of s.units) {
       if (t === u || t.side !== u.side || !t.hp || t.hp >= 80) continue
@@ -319,33 +322,37 @@ function bot(s, u) {
       }
     }
   }
-  const d = Math.hypot(x - u.x, z - u.z)
-  const stop = target && (u.role === 3 || (u.role === 2 && d < 8) || distance(target, u) < 6)
-  u.crouch = !!target && (u.suppression > 0.54 || (stop && u.cd > 0.4))
+  const goal = { x, z }
+  move(goal, 0, 0, s.obstacles)
+  const d = distance(goal, u)
+  const stop =
+    target && ((!staging && !holding && (u.role === 3 || (u.role === 2 && d < 8))) || distance(target, u) < 5)
+  u.crouch = !!target && (u.suppression > 0.54 || ((stop || holding) && u.cd > 0.4))
   if (d > 0.8 && !stop) {
-    let dx = (x - u.x) / d,
-      dz = (z - u.z) / d
-    // Slide around the nearest parapet instead of pushing into it.
-    for (const c of cover) {
-      const a = u.x - c.x,
-        b = u.z - c.z
-      if (Math.abs(a) > c.w / 2 + 0.63 || Math.abs(b) > c.d / 2 + 0.63) continue
-      if (Math.abs(b) >= c.d / 2 + 0.3 && dz * b < 0) {
-        dx = Math.sign(a || u.flank)
-        dz = 0
-      } else if (Math.abs(a) >= c.w / 2 + 0.3 && dx * a < 0) {
-        dz = Math.sign(b || u.flank)
-        dx = 0
-      }
+    // Reuse a route until its destination changes, the unit is displaced or cover falls.
+    const path = u.path
+    while (path.length > 1 && (distance(u, path[0]) < 0.17 || walkable(u, path[1], s.obstacles))) path.shift()
+    if (
+      !path.length ||
+      u.breachCount !== s.destroyed.length ||
+      distance(goal, path[path.length - 1]) > 1.3 ||
+      ((s.tick + u.id) % 18 === 0 && !walkable(u, path[0], s.obstacles))
+    ) {
+      u.path = pathTo(u, goal, s.obstacles)
+      u.breachCount = s.destroyed.length
     }
+    const wp = u.path.length === 1 ? goal : u.path[0]
+    const len = Math.max(0.08, distance(wp, u))
+    const dx = (wp.x - u.x) / len,
+      dz = (wp.z - u.z) / len
     const speed = r.speed * step * (u.crouch ? 0.45 : 0.88) * (1 - 0.4 * u.suppression)
-    move(u, dx * speed, dz * speed)
+    move(u, dx * speed, dz * speed, s.obstacles)
     u.walking = true
-    u.yaw = Math.atan2(dx, -dz)
+    u.moveYaw = u.yaw = Math.atan2(dx, -dz)
   }
   if (target) {
     u.yaw = Math.atan2(target.x - u.x, u.z - target.z)
-    if (u.cd <= 0 && !u.load && u.ammo && s.tick > 65) {
+    if (u.cd <= 0 && !u.load && u.ammo && s.tick > 80) {
       shoot(s, u, u.yaw, (eye(target) - 0.22 - eye(u)) / Math.max(0.5, distance(u, target)), false)
     }
   }
@@ -360,7 +367,25 @@ function player(s, u, input) {
     b = Math.cos(u.yaw)
   const v =
     (step * r.speed * (u.crouch ? 0.57 : u.zoom ? 0.72 : 1.24)) / Math.max(1, Math.hypot(input.x, input.z))
-  move(u, (input.x * b + input.z * a) * v, (input.x * a - input.z * b) * v)
+  const forward = (input.x * b + input.z * a) * v,
+    across = (input.x * a - input.z * b) * v
+  move(u, forward, across, s.obstacles)
+  if (forward || across) u.moveYaw = Math.atan2(forward, -across)
+  if (input.smoke && u.smoke) {
+    u.smoke = 0
+    const range = clamp(13 + input.pitch * 11, 5, 19)
+    const length = wall(u.x, eye(u) + 0.8, u.z, a, 0, -b, range, s.obstacles)
+    const cloud = {
+      x: clamp(u.x + a * length, -54, 54),
+      z: clamp(u.z - b * length, -37, 37),
+      birth: s.tick + 21,
+      id: u.id,
+      sx: u.x,
+      sz: u.z,
+    }
+    s.screens.push(cloud)
+    s.events.push({ kind: 'throw', id: u.id, x: u.x, z: u.z })
+  }
   u.walking = !!(input.x || input.z)
   if (input.reload && !u.load && u.ammo < r.magazine) u.load = 1.85
   if (input.fire && !u.load && u.cd <= 0 && u.ammo) {
@@ -377,7 +402,7 @@ function player(s, u, input) {
       const h = eye(t) - 0.17 - eye(u),
         off = x * b + z * a
       const delta = Math.hypot(off - (u.zoom ? 0.57 : 1.04), h - 0.67 - l * Math.tan(u.pitch)) / (l + 2.6)
-      if (delta < best && visible(u, t)) {
+      if (delta < best && visible(u, t, s)) {
         yaw = Math.atan2(x, -z)
         slope = h / Math.hypot(x, z)
         best = delta
@@ -408,6 +433,7 @@ export function advance(s, inputs = {}) {
   for (const u of s.units) {
     if (!u.hp) continue
     u.cd -= step
+    u.recoil = Math.max(0, u.recoil - step * 1.65)
     u.suppression = Math.max(0, u.suppression - step * 0.6)
     if (u.load > 0) {
       u.load = Math.max(0, u.load - step)
@@ -433,19 +459,30 @@ export function advance(s, inputs = {}) {
         const scale = ((0.85 - d) * 0.5) / (d || 1)
         const x = d ? (t.x - u.x) * scale : 0.4,
           z = (t.z - u.z) * scale
-        move(t, x, z)
-        move(u, -x, -z)
+        move(t, x, z, s.obstacles)
+        move(u, -x, -z, s.obstacles)
       }
     }
   }
+  if (s.screens.length && s.tick - s.screens[0].birth >= 270) s.screens.shift()
   if (s.tick % 130 === 15) {
     const x = s.rng() * 86 - 43,
-      z = s.rng() * 26 - 13
+      z = s.rng() * 32 - 16
     s.impact = { x, z }
   }
   if (s.tick % 130 === 65) {
     const p = s.impact
-    s.events.push({ ...p, kind: 'shell' })
+    const breached = []
+    for (const c of s.obstacles) {
+      const dx = Math.max(0, Math.abs(c.x - p.x) - c.w / 2),
+        dz = Math.max(0, Math.abs(c.z - p.z) - c.d / 2)
+      if (Math.hypot(dx, dz) < (c.kind === 'bags' ? 5 : 3.2)) breached.push(c.id)
+    }
+    if (breached.length) {
+      s.destroyed.push(...breached)
+      s.obstacles = s.obstacles.filter((c) => !breached.includes(c.id))
+    }
+    s.events.push({ ...p, kind: 'shell', breached })
     for (const u of s.units) {
       const d = distance(p, u)
       if (u.hp && d < 9) {

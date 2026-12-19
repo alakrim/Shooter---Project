@@ -78,18 +78,40 @@ export const audio = {
       me = p.id === e.id,
       t = this.ctx.currentTime
     const pan = ((e.x - p.x) * Math.cos(p.yaw) + (e.z - p.z) * Math.sin(p.yaw)) / (d + 1)
-    if (e.kind === 'shell') {
+    if (e.kind === 'throw') {
+      if (me) {
+        this.voice(3500, 1000, 0.13, 0.43)
+        this.voice(2500, 780, 1.7, 0.3, 0, 'noise', 0.68)
+      }
+    } else if (e.kind === 'shell') {
       const v = 1.6 / (1 + d * 0.06)
       this.voice(2000, 56, 1.96, v, pan)
       this.voice(116, 28, 1.35, v, 0, 'sine')
       this.voice(560, 98, 1.8, v * 0.7, -pan, 'noise', 0.19)
       if (d < 9) this.voice(3200, 2700, 1.8, 0.042, 0, 'sine', 0.04)
     } else if (e.kind === 'shot') {
+      if (!me && d > 4 && t > (this.crackAt || 0)) {
+        const x = e.ex - e.x,
+          z = e.ez - e.z
+        const l = Math.max(0.01, Math.hypot(x, z))
+        const f = ((p.x - e.x) * x + (p.z - e.z) * z) / (l * l)
+        const miss = Math.abs((p.x - e.x) * z - (p.z - e.z) * x) / l
+        if (miss < 1.6 && f > 0 && f <= 1) {
+          this.crackAt = t + 0.15
+          this.voice(8500, 1500, 0.125, 0.6, pan)
+          this.voice(1400, 320, 0.24, 0.055, -pan, 'sine', 0.02)
+        }
+      }
       if (!me && t < this.next) return
       this.next = t + 0.044
       const v = me ? 0.97 : 0.5 / (1 + d * 0.17)
       this.voice(me ? 9000 : 3700, 320, 0.255, v, pan)
-      this.voice(175, 46, 0.31, v * 0.64, pan, 'triangle')
+      const pitch = [151, 240, 143, 109, 195][e.role]
+      this.voice(pitch, 43, e.role === 3 ? 0.48 : 0.29, v * 0.64, pan, 'triangle')
+      if (me && (e.role === 0 || e.role === 3)) {
+        this.voice(4200, 480, 0.14, 0.27, 0.25, 'noise', 0.22)
+        this.voice(2670, 760, 0.11, 0.21, 0.23, 'noise', 0.37)
+      }
       this.voice(1380, 86, 0.74, v * 0.54, -pan, 'noise', 0.075)
     } else if (e.dead && t > this.cryAt) {
       this.cryAt = t + 0.73

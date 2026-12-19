@@ -1,0 +1,170 @@
+import { height } from './ground.js'
+export const clamp = (n, a, b) => Math.max(a, Math.min(n, b))
+export const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
+export const objectives = [-33, 0, 33].map((x, i) => ({ x, z: 0, name: 'ABC'[i] }))
+export const plan = () =>
+  [
+    [-39, 18],
+    [-13, 17],
+    [2, 26],
+    [38, 20],
+    [21, 26],
+  ].map(([x, z]) => ({ x, z }))
+export const opposing = () => plan().map((p) => ({ x: -p.x, z: -p.z }))
+export const route = (p) =>
+  objectives.find((f) => f.name === p.flag) ??
+  objectives.reduce((a, b) => (distance(a, p) <= distance(b, p) ? a : b))
+export const cover = []
+for (const side of [-1, 1]) {
+  for (const x of [-47, -35, -22, -9, 5, 18, 31, 45]) {
+    cover.push({ x: x * side, z: side * ((Math.abs(x) % 4) + 13), w: 7, h: 1.04, d: 1, kind: 'bags' })
+  }
+  for (const [x, z, w, d, h] of [
+    [-12, 7, 5, 1.1, 1.94],
+    [12, 4, 4, 1.2, 1.28],
+    [16, 1, 1, 5, 2.1],
+    [-6, 10, 3, 1, 1.05],
+    [-38, 5, 4, 1, 1.03],
+    [29, 7, 5, 1, 1.12],
+    [-48, 1, 3, 2, 1.55],
+    [-23, 9, 3, 1.5, 1.25],
+    [23, 21, 3, 2, 1.1],
+  ]) {
+    cover.push({ x: x * side, z: z * side, w, d, h, kind: 'stone' })
+  }
+}
+cover.forEach((c, id) => {
+  c.id = id
+  c.top = height(c.x, c.z) + c.h
+})
+// First hit against a box, direction parameterized by horizontal distance.
+export function wall(x, y, z, dx, dy, dz, max, obstacles = cover) {
+  const ix = 1 / (dx || 1e-8),
+    iz = 1 / (dz || 1e-8)
+  for (const c of obstacles) {
+    const t = (c.x - x) * ix,
+      u = (c.z - z) * iz,
+      w = Math.abs(c.w * 0.5 * ix),
+      d = Math.abs(c.d * 0.5 * iz)
+    const a = Math.max(0, t - w, u - d),
+      b = Math.min(max, t + w, u + d)
+    if (a <= b && y + dy * a <= c.top) max = a
+  }
+  return max
+}
+export function move(p, dx, dz, obstacles = cover) {
+  p.x = clamp(p.x + dx, -54, 54)
+  p.z = clamp(p.z + dz, -37, 37)
+  for (const c of obstacles) {
+    const x = p.x - c.x,
+      z = p.z - c.z,
+      ox = c.w * 0.5 + 0.32 - Math.abs(x),
+      oz = c.d * 0.5 + 0.32 - Math.abs(z)
+    if (ox > 0 && oz > 0) {
+      if (ox < oz) p.x += Math.sign(x || 1) * ox
+      else p.z += Math.sign(z || 1) * oz
+    }
+  }
+}
+
+// Route the squad center and individual soldiers through the same approach.
+// An order can pin a flag independently of the deployment point.
+export const tactics = ['Advance', 'Flank', 'Hold']
+export function approach(p, side = 0, slot = 2) {
+  if (p.tactic !== 'Flank') return []
+  const f = route(p)
+  const sign = side ? -1 : 1,
+    flank = p.x >= f.x ? 1 : -1
+  const spread = (slot - 2) * 0.86
+  return [
+    { x: f.x + flank * (11 + spread), z: sign * 8 },
+    { x: f.x + flank * (9 + spread), z: sign * (-3 + spread * 0.65) },
+  ]
+}
+
+// Clearance allows for the body collider. Test line segments against the
+// inflated cover rectangles, including the case of parallel travel.
+export function walkable(a, b, obstacles = cover) {
+  const dx = b.x - a.x,
+    dz = b.z - a.z,
+    ix = 1 / (dx || 1e-9),
+    iz = 1 / (dz || 1e-9)
+  for (const c of obstacles) {
+    const t = (c.x - a.x) * ix,
+      u = (c.z - a.z) * iz
+    const w = (c.w / 2 + 0.319) * Math.abs(ix),
+      d = (c.d / 2 + 0.319) * Math.abs(iz)
+    if (Math.max(0, t - w, u - d) < Math.min(1, t + w, u + d)) return false
+  }
+  return true
+}
+
+function corners(obstacles) {
+  const nodes = []
+  for (const c of obstacles) {
+    for (const a of [-1, 1])
+      for (const b of [-1, 1]) {
+        const p = { x: c.x + a * (c.w / 2 + 0.52), z: c.z + b * (c.d / 2 + 0.52), edges: [] }
+        for (const q of nodes) {
+          if (!walkable(p, q, obstacles)) continue
+          const cost = distance(p, q)
+          p.edges.push({ node: q, cost })
+          q.edges.push({ node: p, cost })
+        }
+        nodes.push(p)
+      }
+  }
+  return nodes
+}
+// Cache one visibility graph per cover layout, including each room's breaches.
+const graphs = new WeakMap()
+export function pathTo(from, goal, obstacles = cover) {
+  const to = { x: goal.x, z: goal.z }
+  move(to, 0, 0, obstacles)
+  if (walkable(from, to, obstacles)) return [to]
+  if (!graphs.has(obstacles)) graphs.set(obstacles, corners(obstacles))
+  const nodes = graphs.get(obstacles)
+  let best = Infinity,
+    finish
+  for (const v of nodes) {
+    v.g = walkable(from, v, obstacles) ? distance(from, v) : Infinity
+    v.h = distance(v, to)
+    v.parent = null
+    v.closed = false
+  }
+  for (;;) {
+    let next,
+      score = best
+    for (const v of nodes)
+      if (!v.closed && v.g + v.h < score) {
+        score = v.g + v.h
+        next = v
+      }
+    if (!next) break
+    if (walkable(next, to, obstacles)) {
+      best = score
+      finish = next
+      break
+    }
+    next.closed = true
+    for (const { node, cost } of next.edges) {
+      if (node.closed || node.g <= next.g + cost) continue
+      node.g = next.g + cost
+      node.parent = next
+    }
+  }
+  const path = [to]
+  while (finish) {
+    path.push({ x: finish.x, z: finish.z })
+    finish = finish.parent
+  }
+  return path.reverse()
+}
+export function preview(p, hold = 0) {
+  if (p.tactic === 'Hold') return [p]
+  const points = [p]
+  for (const goal of [...approach(p), { x: route(p).x, z: hold }]) {
+    points.push(...pathTo(points[points.length - 1], goal))
+  }
+  return points
+}

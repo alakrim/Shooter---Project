@@ -261,8 +261,14 @@ export function landscape(scene, material) {
       }
     }
   }
+  // One index buffer for both intact barricades and the rubble beneath them.
+  // Only rewrite draw indices after a breach, never rebuild the terrain.
+  const barriers = new Model(),
+    ranges = []
+  const debris = random(926)
   for (const c of cover) {
-    const m = tile(c.x, c.z),
+    const start = barriers.p.length / 3
+    const m = barriers,
       y = height(c.x, c.z)
     const bag = c.kind === 'bags',
       n = bag ? 8 : Math.ceil(c.w / 1.35),
@@ -276,6 +282,24 @@ export function landscape(scene, material) {
         if (bag) m.add(stone, x, mid, c.z, w * 0.66, 0.194, 0.555, color, 0, r() * 0.18, 0)
         else m.box(x, mid, c.z, w - 0.02, c.h / rows - 0.012, c.d, color, 0, 0.06 * r(), r() * 0.05)
       }
+    const rubble = barriers.p.length / 3
+    for (let i = 0; i < 18; i++) {
+      const x = c.x + (debris() - 0.5) * (c.w + 1),
+        z = c.z + (debris() - 0.5) * (c.d + 1.4)
+      m.add(
+        shard,
+        x,
+        height(x, z) + 0.02,
+        z,
+        0.18 + debris() * 0.4,
+        0.04 + debris() * 0.16,
+        0.23 + debris() * 0.18,
+        bag ? 0x746044 : 0x57524c,
+        0.12,
+        debris() * 3,
+      )
+    }
+    ranges.push({ start, rubble, end: barriers.p.length / 3 })
   }
   for (let i = 0; i < 285; i++) {
     const x = r() * 144 - 72,
@@ -315,4 +339,17 @@ export function landscape(scene, material) {
   }
   for (const f of objectives) tile(f.x, 0).bar(f.x, height(f.x, 0) - 0.5, 0, f.x, 5, 0, 0.069, steel)
   for (const m of tiles.values()) scene.add(new T.Mesh(m.finish(), material))
+  const geo = barriers.finish()
+  const index = new T.Uint32BufferAttribute(new Uint32Array(geo.attributes.position.count), 1)
+  geo.setIndex(index)
+  scene.add(new T.Mesh(geo, material))
+  return (destroyed) => {
+    let count = 0
+    ranges.forEach(({ start, rubble, end }, id) => {
+      const broken = destroyed.includes(id)
+      for (let i = broken ? rubble : start; i < (broken ? end : rubble); i++) index.array[count++] = i
+    })
+    index.needsUpdate = true
+    geo.setDrawRange(0, count)
+  }
 }
