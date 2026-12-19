@@ -338,6 +338,8 @@ function online(connection) {
     if (!paused) events(packet.events)
     if (s.winner !== -1) end()
   }
+  // Acknowledge the first snapshot before a slow first frame can stall LAN startup.
+  transmit()
   socket.onclose = () => {
     exit()
     modal.innerHTML =
@@ -645,22 +647,38 @@ function frame(now) {
   if (s.winner !== -1) end()
   else raf = requestAnimationFrame(frame)
 }
-export function start(plan, updateSound, connection = null) {
-  orders = plan
-  drawSound = updateSound
+// A phone room starts its socket read timeout as soon as the peer joins.
+// Prepare geometry and submit the first frame before the handshake.
+export function prepareWorld(warm = false) {
+  if (world) return true
   try {
-    world ??= new World($('#view'))
-  } catch (err) {
-    audio.mix(false)
-    if (connection) {
-      connection.socket.onclose = null
-      connection.socket.close()
+    world = new World($('#view'))
+    if (warm) {
+      const preview = create(undefined, 17),
+        unit = preview.units[12]
+      world.opening(unit, 0)
+      world.render(preview, unit, { yaw: 0, pitch: -0.152 }, 0.1)
     }
+    return true
+  } catch (err) {
+    world = null
+    audio.mix(false)
     console.error(err)
     modal.innerHTML =
       '<h2>3D UNAVAILABLE</h2><p>Use a current WebGL 2 browser with hardware acceleration enabled.</p><button class="primary">RETURN</button>'
     modal.querySelector('button').onclick = () => modal.close()
-    modal.showModal()
+    if (!modal.open) modal.showModal()
+    return false
+  }
+}
+export function start(plan, updateSound, connection = null) {
+  orders = plan
+  drawSound = updateSound
+  if (!prepareWorld()) {
+    if (connection) {
+      connection.socket.onclose = null
+      connection.socket.close()
+    }
     return
   }
   $('#plan').hidden = true

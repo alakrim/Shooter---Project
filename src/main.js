@@ -3,7 +3,7 @@ import { phoneRoom } from './lan.js'
 import { preview } from './navigation.js'
 import { roles, objectives, plan, opposing, route, clamp, distance } from './battle.js'
 import { icon, symbols } from './icons.js'
-import { start } from './play.js'
+import { prepareWorld, start } from './play.js'
 import { audio } from './sound.js'
 
 const $ = (q) => document.querySelector(q)
@@ -249,8 +249,19 @@ function installCoop(port) {
     $('#join').onclick = () => connect({ join: $('#code').value.toUpperCase().trim() })
     modal.showModal()
   }
-  function connect(request) {
+  async function connect(request) {
     audio.init()
+    modal.innerHTML = '<label>BLACK RIDGE</label><h2>PREPARING BATTLEFIELD…</h2>'
+    // Give the dialog a paint before asset creation and let the warm frame
+    // finish before opening the connection. Escape may dismiss it meanwhile.
+    const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
+    const loading = modal.querySelector('h2')
+    const cancelledLoad = () => !modal.open || !loading.isConnected
+    await nextFrame()
+    await nextFrame()
+    if (cancelledLoad() || !prepareWorld(true)) return
+    await nextFrame()
+    if (cancelledLoad()) return
     const socket = port
       ? phoneRoom(port)
       : new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/battle')

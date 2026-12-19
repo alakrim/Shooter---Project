@@ -315,6 +315,17 @@ function woods(tile, r, pick) {
 }
 
 function scatter(tile, r, pick) {
+  const chips = random(112)
+  for (const c of craters) {
+    for (let i = 0; i < 9; i++) {
+      const a = i * 2.39,
+        l = c.r * (0.311 + chips() * 0.493),
+        x = c.x + Math.sin(a) * l,
+        z = c.z + Math.cos(a) * l
+      const w = 0.074 + chips() * 0.215
+      tile(x, z).add(gravel, x, height(x, z), z, w, w * 0.57, w * 1.35, rock[i % 4], 0.24, a)
+    }
+  }
   // The tail of each tile's buffer holds only small nearby dressing.
   for (let i = 0; i < 2880; i++) {
     const x = r() * 116 - 58,
