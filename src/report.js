@@ -12,9 +12,10 @@ export function report(s, frags, online) {
       : Math.max(...score) >= 100
         ? 'OBJECTIVES SECURED'
         : 'TIME LIMIT'
+  const count = s.size / roles.length
   const rows = roles
     .map((role, i) => {
-      const squad = s.units.slice(i * 5, i * 5 + 5)
+      const squad = s.units.slice(i * count, (i + 1) * count)
       const { tactic, order } = squad[0]
       const alive = squad.filter((u) => u.hp > 0).length
       return (
@@ -29,7 +30,9 @@ export function report(s, frags, online) {
         (alive ? '' : 'lost') +
         '">' +
         alive +
-        ' / 5</td></tr>'
+        ' / ' +
+        count +
+        '</td></tr>'
       )
     })
     .join('')

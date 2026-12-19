@@ -5,7 +5,7 @@ import { phoneRoom } from './lan.js'
 import { formations } from './formations.js'
 import { field, preview, move } from './navigation.js'
 import { recognition } from './conditions.js'
-import { roles, objectives, plan, opposing, route, clamp, distance } from './battle.js'
+import { sizes, roles, objectives, plan, opposing, route, clamp, distance } from './battle.js'
 import { icon, symbols } from './icons.js'
 import { prepareWorld, start } from './play.js'
 import { audio } from './sound.js'
@@ -69,6 +69,20 @@ for (const p of [...opposing(), ...objectives]) {
   markers.append(el)
   place(el, p)
 }
+const strength = $('#strength')
+for (const n of sizes) strength.add(new Option(n + ' vs ' + n, n, n === 25, n === 25))
+let perSide = 25
+strength.onchange = () => {
+  perSide = Number(strength.value)
+  updateStrength()
+}
+function updateStrength() {
+  const count = perSide / roles.length
+  for (const [i, card] of cards.entries()) {
+    card.querySelector('span').innerHTML = icon('person') + count
+    units[i].querySelector('span').innerHTML = '<i></i>'.repeat(count)
+  }
+}
 const units = [],
   cards = []
 roles.forEach((role, i) => {
@@ -82,12 +96,12 @@ roles.forEach((role, i) => {
     role.task +
     '</small></div><span>' +
     icon('person') +
-    '5</span>'
+    '</span>'
   $('#roles').append(card)
   const unit = document.createElement('button')
   unit.className = 'unit'
   unit.setAttribute('aria-label', 'Position ' + role.name)
-  unit.innerHTML = '<b></b>' + icon(symbols[i]) + '<span>' + '<i></i>'.repeat(5) + '</span>'
+  unit.innerHTML = '<b></b>' + icon(symbols[i]) + '<span></span>'
   markers.append(unit)
   card.onclick = () => select(selected === i ? -1 : i)
   unit.onpointerdown = (e) => {
@@ -318,11 +332,12 @@ $('#plans').onclick = () => {
   $('#cancel').onclick = () => modal.close()
   modal.showModal()
 }
+updateStrength()
 draw()
 $('#start').onclick = () => {
   select(-1)
   audio.init()
-  start(orders, soundButton)
+  start(orders, soundButton, null, perSide)
 }
 
 if (document.querySelector('meta[name=coop]')) installCoop()
@@ -340,16 +355,22 @@ function installCoop(port) {
   $('.tools').prepend(coop)
   coop.onclick = () => {
     modal.innerHTML =
-      '<label>LOCAL NETWORK / 2 PLAYERS</label><h2>CO-OP ASSAULT</h2><p>Lead a platoon together against 25 bots. Host with your current deployment, or enter a host’s code to use theirs.</p><button class="primary" id="host">HOST MATCH</button><input id="code" placeholder="' +
+      '<label>LOCAL NETWORK / 2 PLAYERS</label><h2>CO-OP ASSAULT</h2><p>Lead a platoon together against ' +
+      perSide +
+      ' bots. Host with your current deployment, or enter a host’s code to use theirs.</p><button class="primary" id="host">HOST MATCH</button><input id="code" placeholder="' +
       size +
       '-CHARACTER CODE" maxlength="' +
       size +
       '" autocomplete="off" aria-label="Room code"><button id="join">JOIN MATCH</button><button id="cancel">CANCEL</button>'
     if (port)
       modal.querySelector('p').textContent =
-        'Use the same trusted Wi-Fi on both phones. Host with your current deployment or enter your partner’s code.'
+        'Use the same trusted Wi-Fi. Host ' +
+        perSide +
+        ' vs ' +
+        perSide +
+        ' with your orders or join your partner’s match.'
     $('#cancel').onclick = () => modal.close()
-    $('#host').onclick = () => connect({ host: orders })
+    $('#host').onclick = () => connect({ host: orders, size: perSide })
     $('#join').onclick = () => connect({ join: $('#code').value.toUpperCase().trim() })
     modal.showModal()
   }

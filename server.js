@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { WebSocketServer, WebSocket } from 'ws'
+import { sizes } from './src/battle.js'
 import { valid, match } from './src/match.js'
 const mime = {
   html: 'text/html',
@@ -54,7 +55,7 @@ export function host() {
   }
   function begin(room) {
     clearTimeout(room.expiry)
-    const game = (room.game = match(room.orders))
+    const game = (room.game = match(room.orders, room.size))
     const messages = game.initial()
     room.players.forEach((peer, i) => send(peer, messages[i]))
     room.timer = setInterval(() => {
@@ -81,9 +82,9 @@ export function host() {
       if (!msg || typeof msg !== 'object') return peer.close()
       if (!room) {
         clearTimeout(timeout)
-        if (valid(msg.host) && rooms.size < 24) {
+        if (valid(msg.host) && sizes.includes(msg.size ?? 25) && rooms.size < 24) {
           const code = randomBytes(3).toString('hex').toUpperCase()
-          room = { code, players: [peer], orders: msg.host }
+          room = { code, players: [peer], orders: msg.host, size: msg.size ?? 25 }
           rooms.set(code, room)
           room.expiry = setTimeout(() => close(room), 120000)
           send(peer, { code })

@@ -1,16 +1,17 @@
+import { sizes } from './battle.js'
 import { cover } from './navigation.js'
 import { match, valid } from './match.js'
 import { fields } from './protocol.js'
 
 const number = Number.isFinite
 const position = (v) => number(v?.x) && number(v.z)
-const soldier = (id) => Number.isInteger(id) && id >= 0 && id < 25
+const soldier = (id, size) => Number.isInteger(id) && id >= 0 && id < size
 const list = (xs, max, check) => Array.isArray(xs) && xs.length <= max && xs.every(check)
 const coverId = (id) => Number.isInteger(id) && id >= 0 && id < cover.length
-function event(e) {
+function event(e, size) {
   if (!position(e)) return false
   if (e.kind === 'shell') return list(e.breached, cover.length, coverId)
-  if (!Number.isInteger(e.id) || e.id < 0 || e.id >= 50) return false
+  if (!Number.isInteger(e.id) || e.id < 0 || e.id >= 2 * size) return false
   if (e.kind === 'throw') return true
   if (e.kind === 'hit') return number(e.y)
   return (
@@ -22,13 +23,21 @@ function event(e) {
   )
 }
 
-export function validPacket(packet, first) {
+export function validPacket(packet, first, expectedSize) {
   const s = packet?.state
-  if (!s || !soldier(packet.id)) return false
+  const size = s?.size
+  if (
+    !sizes.includes(size) ||
+    (expectedSize !== undefined && size !== expectedSize) ||
+    !soldier(packet.id, size)
+  )
+    return false
   if (
     first
       ? !valid(packet.start)
-      : !list(packet.events, 240, event) || !number(packet.cooldown) || !soldier(packet.ally)
+      : !list(packet.events, 400, (e) => event(e, size)) ||
+        !number(packet.cooldown) ||
+        !soldier(packet.ally, size)
   )
     return false
   return (
@@ -51,23 +60,25 @@ export function validPacket(packet, first) {
     s.flags.length === 3 &&
     list(
       s.routes,
-      25,
+      size,
       (r) => Array.isArray(r) && r.length === 2 && r.every((n) => Number.isInteger(n) && n >= 0 && n <= 2),
     ) &&
-    s.routes.length === 25 &&
+    s.routes.length === size &&
     list(s.destroyed, cover.length, coverId) &&
-    list(s.screens, 25, (c) => position(c) && [c.birth, c.sx, c.sz].every(number)) &&
+    list(s.grenades, size, (g) => position(g) && soldier(g.id, size) && [g.y, g.fuse].every(number)) &&
+    list(s.screens, size, (c) => position(c) && [c.birth, c.sx, c.sz].every(number)) &&
     (!s.impact || position(s.impact)) &&
     (!s.dust || (position(s.dust) && number(s.dust.birth))) &&
     [s.alive, s.score].every((xs) => list(xs, 2, number) && xs.length === 2) &&
+    s.alive.every((n) => Number.isInteger(n) && n >= 0 && n <= size) &&
     list(
       s.units,
-      50,
+      size * 2,
       (values) =>
         list(values, fields.length, (v) => typeof v === 'boolean' || number(v)) &&
         values.length === fields.length,
     ) &&
-    s.units.length === 50
+    s.units.length === size * 2
   )
 }
 
@@ -77,6 +88,7 @@ export function phoneRoom(port) {
   let active = false,
     leader = false,
     game,
+    size,
     timer,
     ready = false,
     finished = false
@@ -109,7 +121,8 @@ export function phoneRoom(port) {
         active = true
         leader = !!msg.host
         if (leader) {
-          game = match(msg.host)
+          size = msg.size ?? 25
+          game = match(msg.host, size)
           post('host')
         } else post('join ' + msg.join)
       } else if (leader) game.input(0, msg)
@@ -130,11 +143,12 @@ export function phoneRoom(port) {
     try {
       const payload = JSON.parse(data.slice(5))
       if (leader) {
-        if (!soldier(payload?.id)) return finish('invalid')
+        if (!soldier(payload?.id, size)) return finish('invalid')
         game.input(1, payload)
         ready = true
       } else {
-        if (!validPacket(payload, first)) return finish('invalid')
+        if (!validPacket(payload, first, size)) return finish('invalid')
+        size = payload.state.size
         first = false
         deliver(payload)
       }

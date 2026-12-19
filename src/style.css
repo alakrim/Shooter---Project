@@ -123,20 +123,20 @@ section {
   letter-spacing: 0.13em;
   height: 11%;
 }
-.roster span {
-  display: flex;
-  align-items: center;
-  gap: 0.28em;
-  color: #eef3f6;
-  letter-spacing: 0.02em;
-  font: 500 0.92em var(--mono);
+.roster label {
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
 }
-.roster i {
-  font-size: 1.28em;
-}
-.roster small {
-  color: #96a3a9;
-  font-size: 1em;
+#strength {
+  color: var(--blu);
+  padding: 0.25em 0.6em;
+  background: #13242d;
+  border: 1px solid #47728a;
+  border-radius: 3px;
+  min-height: min(3em, 8vh);
+  font: 700 1.07em var(--head);
+  cursor: pointer;
 }
 #roles {
   height: 64%;
@@ -422,6 +422,9 @@ footer button,
   top: 106%;
   display: flex;
   gap: 0.2em;
+  flex-wrap: wrap;
+  justify-content: center;
+  width: 2.7em;
 }
 .unit i {
   width: 0.37em;
@@ -1038,7 +1041,13 @@ dialog .primary {
   right: calc(10% + 7.6em);
   bottom: 13%;
 }
-#smoke:disabled {
+#frag {
+  right: calc(10% + 7.6em);
+  bottom: calc(13% + 6em);
+  color: #ffd699;
+}
+#smoke:disabled,
+#frag:disabled {
   opacity: 0.32;
   pointer-events: none;
 }
@@ -1251,5 +1260,18 @@ dialog:has(#report) {
   }
   .point small {
     font-size: 0.93em;
+  }
+}
+
+@media (orientation: landscape) {
+  #live {
+    font-size: clamp(8px, min(2.6vh, 1.29vw), 22px);
+  }
+  .pad {
+    min-width: 42px;
+    min-height: 42px;
+  }
+  #frag {
+    bottom: calc(13% + max(48px, 6em));
   }
 }

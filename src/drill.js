@@ -1,6 +1,6 @@
 import { create, move } from './battle.js'
 
-export const sizes = Array.from({ length: 10 }, (_, i) => (i + 1) * 5)
+export { sizes } from './battle.js'
 
 // Stress the same firefight at every size. The camera soldier stays back,
 // and both lines keep fighting at full strength for the whole sample.

@@ -16,6 +16,7 @@ export const fields = [
   'cd',
   'kills',
   'smoke',
+  'frag',
   'recoil',
   'moveYaw',
 ]
@@ -23,6 +24,7 @@ export function snapshot(s) {
   const round = (n) => (typeof n === 'number' ? Math.round(n * 1000) / 1000 : n)
   return {
     tick: s.tick,
+    size: s.size,
     alive: s.alive,
     score: s.score,
     flags: s.flags,
@@ -30,6 +32,7 @@ export function snapshot(s) {
     impact: s.impact,
     dust: s.dust,
     screens: s.screens,
+    grenades: s.grenades,
     destroyed: s.destroyed,
     // Orders are shared at join. Only the current destination and the
     // number of outstanding turns can change. Red routes stay private.
@@ -40,7 +43,18 @@ export function snapshot(s) {
 export function receive(s, { units, ...rest }) {
   if (rest.destroyed.length !== s.destroyed.length)
     s.obstacles = cover.filter((c) => !rest.destroyed.includes(c.id))
-  for (const key of ['tick', 'alive', 'score', 'flags', 'winner', 'impact', 'dust', 'screens', 'destroyed'])
+  for (const key of [
+    'tick',
+    'alive',
+    'score',
+    'flags',
+    'winner',
+    'impact',
+    'dust',
+    'screens',
+    'grenades',
+    'destroyed',
+  ])
     s[key] = rest[key]
   rest.routes.forEach(([flag, left], i) => {
     const u = s.units[i]

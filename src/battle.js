@@ -4,6 +4,7 @@ import { recognition } from './conditions.js'
 export { random } from './ground.js'
 // Fixed 30 Hz world, metres, +z south. No rendering, DOM or timer dependencies.
 export const step = 1 / 30
+export const sizes = Array.from({ length: 10 }, (_, i) => (i + 1) * 5)
 // Derive the fuze from the shared simulation tick, including late co-op frames.
 export const firstShell = 705,
   shellInterval = 233
@@ -125,6 +126,7 @@ function soldier(id, p, role, side, slot, rng) {
     path: [],
     breachCount: 0,
     smoke: 1,
+    frag: 1,
     recoil: 0,
     moveYaw: side ? Math.PI : 0,
   }
@@ -138,8 +140,7 @@ function soldier(id, p, role, side, slot, rng) {
   return unit
 }
 export function create(orders = plan(), seed = Math.floor(Math.random() * 2 ** 32), size = 25) {
-  if (!Number.isInteger(size) || size < 5 || size > 50 || size % 5)
-    throw new RangeError('Use 5 to 50 troops in steps of five')
+  if (!sizes.includes(size)) throw new RangeError('Use 5 to 50 troops in steps of five')
   const rng = random(seed)
   const units = []
   // Red plans independently of blue orders. Its five starting positions
@@ -179,6 +180,7 @@ export function create(orders = plan(), seed = Math.floor(Math.random() * 2 ** 3
   }
   return {
     rng,
+    size,
     units,
     flags: objectives.map((o) => ({ ...o, meter: 0, owner: -1, held: [0, 0] })),
     tick: 0,
@@ -191,6 +193,7 @@ export function create(orders = plan(), seed = Math.floor(Math.random() * 2 ** 3
     obstacles: cover,
     destroyed: [],
     screens: [],
+    grenades: [],
   }
 }
 export function assign(s, excluded = []) {
@@ -504,6 +507,22 @@ function player(s, u, input) {
     across = (input.x * a - input.z * b) * v
   move(u, forward, across, s.obstacles)
   if (forward || across) u.moveYaw = Math.atan2(forward, -across)
+  if (input.frag && u.frag) {
+    u.frag = 0
+    const pitch = clamp(input.pitch + 0.49, -0.28, 1.08)
+    const speed = 15 * Math.cos(pitch)
+    s.grenades.push({
+      id: u.id,
+      x: u.x,
+      y: eye(u),
+      z: u.z,
+      vx: a * speed,
+      vy: 15 * Math.sin(pitch),
+      vz: -b * speed,
+      fuse: s.tick + 51,
+    })
+    s.events.push({ kind: 'throw', id: u.id, x: u.x, z: u.z })
+  }
   if (input.smoke && u.smoke) {
     u.smoke = 0
     const range = clamp(13 + input.pitch * 11, 5, 19)
@@ -547,6 +566,47 @@ function player(s, u, input) {
       }
     }
     shoot(s, u, yaw, slope, true)
+  }
+}
+// Sweep the airborne segment through the same walls and terrain as bullets.
+// A blocked grenade drops on the near side and can hurt its thrower.
+function grenades(s) {
+  for (let i = s.grenades.length - 1; i >= 0; i--) {
+    const g = s.grenades[i]
+    if (s.tick >= g.fuse) {
+      s.grenades.splice(i, 1)
+      const owner = s.units[g.id]
+      s.events.push({ kind: 'shell', x: g.x, z: g.z, frag: true, breached: [] })
+      for (const u of s.units) {
+        if (!u.hp || (u.side === owner.side && u !== owner)) continue
+        const d = distance(g, u)
+        if (d > 6 || blastShielded(g, u, s.obstacles)) continue
+        u.suppression = 1
+        damage(s, u, (6 - d) * (u.crouch ? 18 : 27), u === owner ? undefined : owner)
+      }
+      continue
+    }
+    const speed = Math.hypot(g.vx, g.vz)
+    g.vy -= step * 9.81
+    if (speed > 0) {
+      const dx = g.vx / speed,
+        dz = g.vz / speed
+      const length = trace(g.x, g.y, g.z, dx, g.vy / speed, dz, speed * step, s.obstacles)
+      const blocked = length < speed * step
+      const travel = blocked ? Math.max(0, length - 0.08) : length
+      g.x = clamp(g.x + dx * travel, -field.x, field.x)
+      g.z = clamp(g.z + dz * travel, -field.z, field.z)
+      if (blocked) {
+        g.vx = g.vz = 0
+        g.vy = Math.min(0, g.vy)
+      }
+    }
+    const floor = height(g.x, g.z) + 0.09
+    g.y = Math.max(floor, g.y + g.vy * step)
+    if (g.y === floor) {
+      g.vy = g.vy < -2 ? -g.vy * 0.24 : 0
+      g.vx = g.vz = 0
+    }
   }
 }
 function control(s) {
@@ -614,6 +674,7 @@ export function advance(s, inputs = {}) {
       }
     }
   }
+  if (s.grenades.length) grenades(s)
   if (s.screens.length && s.tick - s.screens[0].birth >= 270) s.screens.shift()
   if (s.dust && s.tick - s.dust.birth >= 108) s.dust = null
   if (s.tick >= firstShell - 50 && (s.tick - firstShell + 50) % shellInterval === 0) {

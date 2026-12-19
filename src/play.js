@@ -55,11 +55,12 @@ let threat = 0,
   insideSmoke = 0
 let net,
   ally = -1
-const footsteps = new Int32Array(50),
-  confirmed = new Float32Array(50),
+const footsteps = new Int32Array(100),
+  confirmed = new Float32Array(100),
   mud = new Mud()
 let left,
   right,
+  trigger,
   stickX = 0,
   stickZ = 0
 const touch = matchMedia('(pointer:coarse)').matches
@@ -84,9 +85,9 @@ function resize() {
 addEventListener('resize', resize)
 function clear() {
   keys.clear()
-  left = right = null
+  left = right = trigger = null
   stickX = stickZ = 0
-  input.smoke = input.fire = input.reload = false
+  input.frag = input.smoke = input.fire = input.reload = false
   $('#stick i').style.transform = ''
 }
 function take(id) {
@@ -102,8 +103,10 @@ function take(id) {
   for (const u of s.units) footsteps[u.id] = footfall(u)
   $('#insignia').innerHTML = icon(symbols[p.role])
   $('#identity b').textContent = roles[p.role].name + '  #' + String(p.id + 1).padStart(2, '0')
-  $('#aim').classList.remove('on')
-  $('#duck').classList.remove('on')
+  for (const id of ['#aim', '#duck']) {
+    $(id).classList.remove('on')
+    $(id).setAttribute('aria-pressed', 'false')
+  }
   clear()
 }
 function swap() {
@@ -142,8 +145,8 @@ function pause() {
   modal.innerHTML =
     '<label>BLACK RIDGE</label><h2>PAUSED</h2><p>' +
     (touch
-      ? 'Left thumb to move. Drag on the right to look. Hold the bullet button to fire. Tap the canister to throw smoke.'
-      : 'WASD to move. Click the field for mouse look, or drag to aim. Fire with left click or Space. Right click to zoom. C crouches, R reloads, G throws smoke, Q swaps.') +
+      ? 'Left thumb to move. Drag on the right to look. Hold the bullet button to fire. Tap the canister for smoke or the round grenade for a timed explosion.'
+      : 'WASD to move. Click the field for mouse look, or drag to aim. Fire with left click or Space. Right click to zoom. C crouches, R reloads, G throws smoke, F throws a grenade, Q swaps.') +
     '</p><p>' +
     roles[p.role].gun +
     ' · ' +
@@ -184,7 +187,7 @@ function end() {
   modal.innerHTML = report(s, frags, !orders)
   modal.querySelector('.primary').onclick = () => {
     exit()
-    if (orders) start(orders, drawSound)
+    if (orders) start(orders, drawSound, null, s.size)
   }
   $('#leave').onclick = exit
   modal.showModal()
@@ -195,18 +198,37 @@ modal.oncancel = (e) => {
   if (s.winner === -1) resume()
   else exit()
 }
-$('#pause').onclick = pause
-$('#swap').onclick = swap
+// Android generates a compatibility click only for the primary touch.
+// Dispatch every pad on its own press. Keep keyboard and accessibility clicks.
+function press(id, action) {
+  const button = $(id)
+  button.onpointerdown = (e) => {
+    if (e.button !== 0 || !active || paused || button.disabled) return
+    e.preventDefault()
+    action()
+  }
+  button.onclick = (e) => {
+    if (e.detail === 0 && active && !paused && !button.disabled) action()
+  }
+}
 function toggle(name, id) {
   input[name] = !input[name]
   $(id).classList.toggle('on', input[name])
+  $(id).setAttribute('aria-pressed', String(input[name]))
 }
-$('#aim').onclick = () => toggle('zoom', '#aim')
-$('#duck').onclick = () => toggle('crouch', '#duck')
-$('#smoke').onclick = () => {
+press('#pause', pause)
+press('#swap', swap)
+press('#aim', () => toggle('zoom', '#aim'))
+press('#duck', () => toggle('crouch', '#duck'))
+press('#smoke', () => {
   if (p.smoke) input.smoke = true
-}
-$('#reload').onclick = () => (input.reload = true)
+})
+press('#frag', () => {
+  if (p.frag) input.frag = true
+})
+press('#reload', () => {
+  input.reload = true
+})
 function look(dx, dy) {
   const k = (input.zoom ? 0.56 : 1) * (touch ? 3.1 / innerHeight : 0.0034)
   input.yaw += dx * k
@@ -227,7 +249,7 @@ field.onpointerdown = (e) => {
   } else if (e.clientX < innerWidth * 0.42 && !left) {
     left = e
     stick(e)
-  } else right = e
+  } else if (!right) right = e
 }
 function stick(e) {
   const el = $('#stick').getBoundingClientRect()
@@ -241,15 +263,20 @@ function stick(e) {
 field.onpointermove = (e) => {
   if (document.pointerLockElement) return
   if (e.pointerId === left?.pointerId) stick(e)
-  if (e.pointerId === right?.pointerId) {
+  if (e.pointerId === trigger?.pointerId) {
+    look(e.clientX - trigger.clientX, e.clientY - trigger.clientY)
+    trigger = e
+  } else if (e.pointerId === right?.pointerId) {
     look(e.clientX - right.clientX, e.clientY - right.clientY)
     right = e
   }
 }
 $('#fire').onpointerdown = (e) => {
+  if (trigger) return
+  e.preventDefault()
   $('#fire').setPointerCapture(e.pointerId)
   input.fire = true
-  right = e
+  trigger = e
 }
 $('#fire').onpointermove = field.onpointermove
 function release(e) {
@@ -259,10 +286,16 @@ function release(e) {
     $('#stick i').style.transform = ''
   }
   if (e.pointerId === right?.pointerId) right = null
-  if (e.target === $('#fire') || e.pointerType === 'mouse') input.fire = false
+  if (e.pointerId === trigger?.pointerId) {
+    trigger = null
+    input.fire = false
+  }
+  if (e.pointerType === 'mouse' && e.button === 0) input.fire = false
 }
 window.addEventListener('pointerup', release)
 window.addEventListener('pointercancel', release)
+field.addEventListener('lostpointercapture', release)
+$('#fire').addEventListener('lostpointercapture', release)
 document.addEventListener('mousemove', (e) => {
   if (document.pointerLockElement) look(e.movementX, e.movementY)
 })
@@ -279,6 +312,7 @@ document.addEventListener('keydown', (e) => {
   if (e.code === 'KeyQ') swap()
   if (e.code === 'KeyC') $('#duck').click()
   if (e.code === 'KeyG') $('#smoke').click()
+  if (e.code === 'KeyF') $('#frag').click()
   if (e.code === 'KeyR') input.reload = true
   if (e.code === 'Space') {
     e.preventDefault()
@@ -302,12 +336,13 @@ function tick() {
   if (keys.has('ArrowUp')) look(0, -12)
   if (keys.has('ArrowDown')) look(0, 12)
   if (net) {
-    if (!net.sent || performance.now() - net.sent > 28 || input.reload || input.smoke) transmit()
-    input.smoke = input.reload = false
+    if (!net.sent || performance.now() - net.sent > 28 || input.reload || input.smoke || input.frag)
+      transmit()
+    input.smoke = input.frag = input.reload = false
     return
   }
   advance(s, { [p.id]: input })
-  input.smoke = input.reload = false
+  input.smoke = input.frag = input.reload = false
   events(s.events)
   if (!p.hp) {
     if (!respawn) respawn = s.tick + 45
@@ -473,6 +508,12 @@ function radar(w, h, k) {
     ctx.strokeRect((f.x - p.x) * scale - k * 3, (f.z - p.z) * scale - k * 3, k * 6, k * 6)
   }
   guidance(scale, r, k)
+  for (const g of s.grenades) {
+    const x = (g.x - p.x) * scale,
+      z = (g.z - p.z) * scale
+    dot(x, z, 6 * scale, '#ff994a46')
+    dot(x, z, 3 * k, '#ffbd5e')
+  }
   for (const cloud of s.screens)
     dot((cloud.x - p.x) * scale, (cloud.z - p.z) * scale, smokeRadius(s, cloud) * scale, '#f1f1e999')
   if (s.impact) {
@@ -673,11 +714,12 @@ function paint(dt) {
     ctx.arc(mid, h / 2, 23 * k, -Math.PI / 2, Math.PI * (1.5 - p.load))
     ctx.stroke()
   }
+  if ($('#frag').disabled === !!p.frag) $('#frag').disabled = !p.frag
   if ($('#smoke').disabled === !!p.smoke) $('#smoke').disabled = !p.smoke
   const remain = Math.max(0, 180 - Math.floor(s.tick * step))
   text($('#timer'), Math.floor(remain / 60) + ':' + String(remain % 60).padStart(2, '0'))
   $('#identity i').style.width = p.hp + '%'
-  text($('#identity span'), s.alive[0] + ' / 25  ALIVE')
+  text($('#identity span'), s.alive[0] + ' / ' + s.size + '  ALIVE')
   const board =
     '<b>' +
     Math.min(100, Math.floor(s.score[0])) +
@@ -709,15 +751,17 @@ function paint(dt) {
           ? 'SMOKE SCREEN'
           : obstructed && (input.zoom || input.fire)
             ? 'MUZZLE BLOCKED'
-            : p.suppression > 0.7
-              ? 'SUPPRESSED'
-              : capture
-                ? (capture.owner === 0 ? 'DEFENDING ' : 'CAPTURING ') + capture.name
-                : s.tick < 125
-                  ? touch
-                    ? 'LEFT TO MOVE    ·    RIGHT TO LOOK    ·    HOLD TO FIRE'
-                    : 'WASD MOVE   /   CLICK TO AIM & FIRE   /   P PAUSE'
-                  : ''
+            : s.grenades.some((g) => distance(g, p) < 6)
+              ? 'GRENADE / TAKE COVER'
+              : p.suppression > 0.7
+                ? 'SUPPRESSED'
+                : capture
+                  ? (capture.owner === 0 ? 'DEFENDING ' : 'CAPTURING ') + capture.name
+                  : s.tick < 125
+                    ? touch
+                      ? 'LEFT TO MOVE    ·    RIGHT TO LOOK    ·    HOLD TO FIRE'
+                      : 'WASD MOVE   /   CLICK TO AIM & FIRE   /   P PAUSE'
+                    : ''
   const hint = status.startsWith('LEFT') || status.startsWith('WASD')
   $('#status').classList.toggle('hint', hint)
   text($('#status'), hint && (input.fire || input.zoom || p.walking) ? '' : status)
@@ -799,7 +843,7 @@ export function prepareWorld(warm = false) {
     return false
   }
 }
-export function start(plan, updateSound, connection = null) {
+export function start(plan, updateSound, connection = null, size = 25) {
   orders = plan
   drawSound = updateSound
   if (!prepareWorld()) {
@@ -811,7 +855,7 @@ export function start(plan, updateSound, connection = null) {
   }
   $('#plan').hidden = true
   $('#live').hidden = $('#portrait').hidden = false
-  s = create(orders)
+  s = create(orders, undefined, connection?.msg.state.size ?? size)
   active = true
   bank = hit = swapAt = frags = 0
   ally = -1

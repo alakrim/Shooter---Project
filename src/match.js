@@ -36,14 +36,15 @@ function controls(msg) {
     zoom: !!msg.zoom,
     reload: !!msg.reload,
     smoke: !!msg.smoke,
+    frag: !!msg.frag,
     crouch: !!msg.crouch,
   }
 }
 
 // One authority for both the Node host and the Android room leader.
-export function match(orders) {
+export function match(orders, size = 25) {
   const peers = [{}, {}]
-  const s = create(orders)
+  const s = create(orders, undefined, size)
   function transfer(peer) {
     const id = assign(
       s,
@@ -67,6 +68,7 @@ export function match(orders) {
     peer.last = Date.now()
     peer.swap ||= !!msg.swap
     const next = controls(msg)
+    next.frag ||= peer.input.frag
     next.smoke ||= peer.input.smoke
     next.reload ||= peer.input.reload
     peer.input = next
@@ -88,7 +90,7 @@ export function match(orders) {
     }
     advance(s, inputs)
     events.push(...s.events)
-    for (const peer of peers) peer.input.reload = peer.input.smoke = false
+    for (const peer of peers) peer.input.reload = peer.input.smoke = peer.input.frag = false
     if (s.tick % 2 === 0 || s.winner !== -1) {
       const state = snapshot(s)
 

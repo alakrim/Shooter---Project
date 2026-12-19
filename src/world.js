@@ -155,7 +155,7 @@ export class World {
       scene,
       new T.CylinderGeometry(0.065, 0.065, 0.22, 6),
       new T.MeshLambertMaterial({ color: 0x5d613d }),
-      25,
+      100,
     )
     const cloth = new T.PlaneGeometry(1.65, 0.96, 12, 5).translate(0.825, 0, 0)
     // Frayed cloth, with longer torn strips below the tie.
@@ -534,6 +534,23 @@ export class World {
     }
   }
   screens(s) {
+    for (const g of s.grenades) {
+      put(this.cans, g.x, g.y, g.z, s.tick * 0.35, g.id, s.tick * 0.19, 1.5, 1.1, 1.5)
+      if (this.glow.count < 80)
+        put(
+          this.glow,
+          g.x,
+          g.y + 0.06,
+          g.z,
+          this.cam.rotation.x,
+          this.cam.rotation.y,
+          0,
+          0.37,
+          0.37,
+          1,
+          0xffac41,
+        )
+    }
     for (const cloud of s.screens) {
       const age = s.tick - cloud.birth
       if (age < 0) {
