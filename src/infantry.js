@@ -1,3 +1,4 @@
+import * as T from 'three'
 import { Model, stone, shard, tube } from './models.js'
 
 const leather = 0x463124,
@@ -110,7 +111,10 @@ export function body(side, role = -1) {
       [0.947, 0.095, 0.117, -0.114, helm],
     ])
     m.box(0, 0.348, 0.18, 0.38, 0.433, 0.209, canvas, -0.15)
+    for (const sign of [-1, 1]) m.box(0.122 * sign, 0.345, 0.289, 0.039, 0.41, 0.018, leather, -0.15)
+    m.add(tube(7, 1), 0, 0.081, 0, 0.26, 0.103, 0.179, leather)
   }
+  const shoulder = m.p.length / 3
   // Arms wrap around the rifle with a low right elbow.
   m.bar(0.246, 0.452, -0.09, 0.361, 0.184, -0.195, 0.106, coat, 0.84, 7)
   m.bar(0.35, 0.175, -0.192, 0.243, 0.39, -0.491, 0.095, coat, 0.74, 7)
@@ -132,7 +136,20 @@ export function body(side, role = -1) {
     m.add(stone, 0.195, 0.45, -0.805, 0.067, 0.078, 0.073, leather)
   }
   rifle(m, role)
-  return m.finish()
+  // Two weights per vertex let the arms pivot at the shoulder and the hem
+  // follow the leading thigh, without another draw call or a skeleton per unit.
+  const geometry = m.finish(),
+    vertices = geometry.attributes.position
+  const weights = new Float32Array(2 * vertices.count)
+  for (let i = 0; i < vertices.count; i++) {
+    weights[2 * i] = i >= shoulder ? 1 : 0
+    weights[2 * i + 1] = Math.max(0, -vertices.getY(i) * 3.1)
+  }
+  geometry.setAttribute('uv', new T.BufferAttribute(weights, 2))
+  const capacity = close ? 5 : 25
+  const pose = new T.InstancedBufferAttribute(new Float32Array(capacity * 4), 4)
+  geometry.setAttribute('pose', pose.setUsage(T.DynamicDrawUsage))
+  return geometry
 }
 
 function pack(m, role) {

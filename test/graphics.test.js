@@ -1,0 +1,76 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import * as T from 'three'
+import { body, thigh, boot } from '../src/infantry.js'
+import { landscape } from '../src/landscape.js'
+import { advance, create, plan, roles, sight } from '../src/battle.js'
+import { height } from '../src/ground.js'
+
+test('both infantry detail levels carry the right pose capacity and valid arm and cloth weights', () => {
+  for (const side of [0, 1]) {
+    const distant = body(side)
+    assert.equal(distant.attributes.pose.count, 25)
+    for (const role of roles.keys()) {
+      const near = body(side, role)
+      const { position, normal, color, uv, pose } = near.attributes
+      assert.equal(pose.count, 5)
+      assert.ok(position.array.every(Number.isFinite))
+      assert.ok(uv.array.every((v) => v >= 0 && v <= 1.01))
+      assert.ok(uv.array.some((v, i) => i % 2 === 0 && v === 1))
+      assert.ok(uv.array.some((v, i) => i % 2 === 1 && v > 0.9))
+      assert.equal(normal.count, position.count)
+      assert.equal(color.count, position.count)
+      assert.ok(distant.attributes.position.count < position.count * 0.2)
+    }
+  }
+  for (const part of [thigh(0), boot()]) {
+    const normal = part.attributes.normal
+    assert.ok(normal.normalized)
+    const v = new T.Vector3()
+    for (let i = 0; i < normal.count; i++)
+      assert.ok(Math.abs(v.fromBufferAttribute(normal, i).length() - 1) < 0.01)
+  }
+})
+
+test('camera culling preserves breaches and a full shadow refresh restores offscreen tiles', () => {
+  const scene = new T.Scene()
+  const field = landscape(scene, new T.MeshLambertMaterial())
+  const cam = new T.PerspectiveCamera(57, 16 / 9, 0.055, 76)
+  cam.position.set(2, 2.4, 28)
+  cam.rotation.set(-0.152, 0.18, 0, 'YXZ')
+  cam.updateMatrixWorld()
+  const barrier = scene.children.find((m) => m.geometry.index).geometry
+  const indices = () => barrier.index.array.slice(0, barrier.drawRange.count)
+  field.cull(cam, true, [])
+  const intact = indices()
+  field.cull(cam, true, [0])
+  const breached = indices()
+  assert.notEqual(intact.length, breached.length)
+  field.cull(cam, false, [0])
+  assert.ok(scene.children.some((m) => !m.visible))
+  assert.ok(indices().length < breached.length)
+  const version = barrier.index.version
+  field.cull(cam, false, [0])
+  assert.equal(barrier.index.version, version)
+  field.cull(cam, true, [0])
+  assert.ok(scene.children.every((m) => m.visible))
+  assert.deepEqual(indices(), breached)
+  field.cull(cam, true, [])
+  assert.deepEqual(indices(), intact)
+})
+
+test('shots track a target centered in the shoulder camera while standing, crouched or zoomed', () => {
+  for (const crouch of [false, true])
+    for (const zoom of [false, true]) {
+      const s = create(plan(), 17)
+      const shooter = s.units[0],
+        victim = s.units[25]
+      Object.assign(shooter, { x: 0, z: 5, cd: 0 })
+      Object.assign(victim, { x: sight.offset(+zoom), z: -3 })
+      const y = height(0, 5) + sight.eyeHeight(crouch) + sight.rise(crouch)
+      const chest = height(victim.x, victim.z) + sight.eyeHeight(false) - 0.17
+      const pitch = Math.atan((chest - y) / 8)
+      advance(s, { 0: { x: 0, z: 0, pitch, yaw: 0, zoom, crouch, fire: true } })
+      assert.ok(victim.hp < 100)
+    }
+})

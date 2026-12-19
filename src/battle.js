@@ -181,7 +181,14 @@ function damage(s, u, hp, killer) {
     if (killer) killer.kills++
   }
 }
-const eye = (u) => height(u.x, u.z) + (u.crouch ? 0.91 : 1.49)
+// One camera rig for the rendered reticle and the host's manual shot calculation.
+export const sight = {
+  eyeHeight: (crouch) => (crouch ? 0.91 : 1.49),
+  rise: (crouch) => (crouch ? 0.47 : 0.45),
+  offset: (aim) => 0.69 - 0.12 * aim,
+  distance: (aim) => 2.56 - 0.98 * aim,
+}
+const eye = (u) => height(u.x, u.z) + sight.eyeHeight(u.crouch)
 function trace(x, y, z, dx, dy, dz, max, obstacles) {
   const d = wall(x, y, z, dx, dy, dz, max, obstacles)
   for (let i = 1; i < d; i += 1.2) if (y + dy * i < height(x + dx * i, z + dz * i)) return i
@@ -390,8 +397,13 @@ function player(s, u, input) {
   if (input.reload && !u.load && u.ammo < r.magazine) u.load = 1.85
   if (input.fire && !u.load && u.cd <= 0 && u.ammo) {
     // Align muzzle with the over-shoulder camera. Soft aim assist inside a narrow cone.
-    let yaw = u.yaw + (u.zoom ? 0.028 : 0.052),
-      slope = Math.tan(u.pitch) + (u.zoom ? 0.011 : 0.015),
+    const aim = u.zoom ? 1 : 0,
+      offset = sight.offset(aim),
+      rise = sight.rise(u.crouch),
+      back = sight.distance(aim)
+    const zero = u.zoom ? 30 : 20
+    let yaw = u.yaw + Math.atan2(offset, zero),
+      slope = Math.tan(u.pitch) + rise / zero,
       best = u.zoom ? 0.04 : 0.066
     for (const t of s.units) {
       if (!t.hp || t.side === u.side) continue
@@ -401,7 +413,7 @@ function player(s, u, input) {
       if (l <= 0 || l > r.range * 1.35) continue
       const h = eye(t) - 0.17 - eye(u),
         off = x * b + z * a
-      const delta = Math.hypot(off - (u.zoom ? 0.57 : 1.04), h - 0.67 - l * Math.tan(u.pitch)) / (l + 2.6)
+      const delta = Math.hypot(off - offset, h - rise - l * Math.tan(u.pitch)) / (l + back)
       if (delta < best && visible(u, t, s)) {
         yaw = Math.atan2(x, -z)
         slope = h / Math.hypot(x, z)

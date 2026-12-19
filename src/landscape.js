@@ -87,10 +87,10 @@ function soil(tiles, tile, r) {
         }
       }
     const m = tile(cx, cz),
-      level = low + 0.21
+      level = low + 0.375
     function edge(i) {
       const a = (i / 14) * Math.PI * 2,
-        l = c.r * (0.48 + r() * 0.13)
+        l = c.r * (0.55 + r() * 0.095)
       const x = cx + Math.sin(a) * l,
         z = cz + Math.cos(a) * l
       return [x, Math.min(level, height(x, z) - 0.024), z]

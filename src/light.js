@@ -48,8 +48,8 @@ export function lighting(scene, renderer) {
   const tile = weathering()
   scene.background = new T.Color(0x9caeb7)
   scene.fog = new T.FogExp2(0x9caeb7, 0.035)
-  const sun = new T.DirectionalLight(0xffdfb8, 3.8)
-  sun.position.set(-59, 51, -34)
+  const sun = new T.DirectionalLight(0xffdfbc, 4.65)
+  sun.position.set(-62, 41, -38)
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFSoftShadowMap
   renderer.shadowMap.autoUpdate = false
@@ -59,7 +59,7 @@ export function lighting(scene, renderer) {
   Object.assign(sun.shadow.camera, { left: -70, right: 70, bottom: -62, top: 62, near: 1, far: 210 })
   sun.shadow.normalBias = 0.044
   sun.shadow.bias = -0.00015
-  scene.add(sun, new T.HemisphereLight(0xd2e5fc, 0x939097, 1.96))
+  scene.add(sun, new T.HemisphereLight(0xd3e7ff, 0x82818b, 1.73))
   const time = { value: 0 }
   const sky = new T.Mesh(
     new T.SphereGeometry(66, 24, 16),
@@ -94,15 +94,37 @@ export function lighting(scene, renderer) {
     shader.uniforms.tile = { value: tile }
     shader.uniforms.time = time
     shader.vertexShader =
-      'varying vec4 vField;\n' +
-      shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        `
+      `varying vec4 vField;
+      #ifdef INFANTRY
+        attribute vec4 pose;
+      #endif
+      ` +
+      shader.vertexShader
+        .replace(
+          '#include <beginnormal_vertex>',
+          `
+        #include <beginnormal_vertex>
+        #ifdef INFANTRY
+          mat2 shoulder=mat2(pose.x,pose.y,-pose.y,pose.x);
+          objectNormal.yz=mix(objectNormal.yz,shoulder*objectNormal.yz,uv.x);
+        #endif
+      `,
+        )
+        .replace(
+          '#include <begin_vertex>',
+          `
       #include <begin_vertex>
+      #ifdef INFANTRY
+        vec2 pivot=vec2(.452,-.09);
+        vec2 raised=shoulder*(position.yz-pivot)+pivot;
+        transformed.yz=mix(position.yz,raised+vec2(pose.w,0.),uv.x);
+        transformed.z+=uv.y*(abs(pose.z)*.11-position.x*pose.z*.71);
+        transformed.y+=uv.y*abs(pose.z)*.081;
+      #endif
       // Project in object space so the grain follows the uniform as it moves.
       vField=vec4(position.xz+position.y*vec2(.52,1.11),uv);
     `,
-      )
+        )
     shader.fragmentShader =
       'varying vec4 vField; uniform sampler2D tile;uniform float time;\n' +
       shader.fragmentShader.replace(
@@ -114,27 +136,36 @@ export function lighting(scene, renderer) {
         float edge=1.-abs(dot(normal,viewDir));
         float rim=edge*edge*edge;
         float sunward=max(dot(worldN,vec3(-.682,.619,-.39)),0.);
-        #ifdef USE_INSTANCING
+        #ifdef INFANTRY
           vec3 grain=texture2D(tile,vField.xy*1.6).rgb;
-          outgoingLight*=.79+.31*grain.g+.11*grain.r;
-          outgoingLight+=rim*(vec3(.032,.048,.062)*(.28+skyN)+vec3(.235,.18,.11)*sunward);
+          outgoingLight*=.59+.42*grain.g+.28*grain.r+.32*grain.b;
+          float glint=max(0.,dot(normal,normalize(viewDir+mat3(viewMatrix)*vec3(-.742,.49,-.455))));
+          outgoingLight+=pow(glint,32.)*vec3(.11,.099,.085)*(.62+grain.g);
+          outgoingLight+=rim*(vec3(.042,.065,.09)*(.28+skyN)+vec3(.39,.258,.141)*sunward);
           outgoingLight+=.04*pow(skyN,8.)*vec3(.73,.85,1.);
         #else
           vec3 grain=texture2D(tile,vField.xy*.305).rgb;
           float mud=vField.z;
           float water=vField.w;
-          outgoingLight*=.49+.59*grain.r+.45*grain.g+.23*grain.b;
+          outgoingLight*=.28+.67*grain.r+.55*grain.g+.46*grain.b;
+          // Low sun picks up the wet patches and leaves a cooler tone in shadow.
+          float gloss=smoothstep(.53,.74,grain.r*.74+grain.g*.26);
+          outgoingLight*=vec3(.87,.914,1.);
+          outgoingLight+=gloss*rim*mud*skyN*vec3(.066,.09,.13);
           outgoingLight+=rim*vec3(.023,.037,.058)*skyN*(.17+mud*grain.g);
           if(water>.5){
             vec2 ripple=vec2(.15,.83)*vField.xy+vec2(.0,time*.029);
             float wave=texture2D(tile,ripple).r;
             vec3 reflection=mix(vec3(.049,.084,.103),vec3(.36,.49,.59),rim*.93+wave*.18);
             outgoingLight=mix(outgoingLight*.3,reflection,clamp(1.3*wave+.34*grain.r,.13,.95));
-            outgoingLight+=smoothstep(.72,.86,wave)*.27;
+            outgoingLight+=smoothstep(.72,.86,wave)*.21;
           }
         #endif
         #include <opaque_fragment>`,
       )
   }
-  return { sky, solid, time }
+  const infantry = solid.clone()
+  infantry.defines = { ...solid.defines, INFANTRY: 1 }
+  infantry.onBeforeCompile = solid.onBeforeCompile
+  return { sky, solid, infantry, time }
 }

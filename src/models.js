@@ -81,13 +81,33 @@ export class Model {
   finish() {
     const g = new T.BufferGeometry()
     g.setAttribute('position', new T.Float32BufferAttribute(this.p, 3))
-    g.setAttribute('color', new T.Float32BufferAttribute(this.c, 3))
+    // Keep positions precise, pack linear albedo and flat normals into six
+    // bytes per vertex. No intermediate float normal buffer on mobile.
+    const colors = new Uint8ClampedArray(this.c.length)
+    for (let i = 0; i < colors.length; i++) colors[i] = this.c[i] * 255
+    g.setAttribute('color', new T.BufferAttribute(new Uint8Array(colors.buffer), 3, true))
+    const normals = new Int8Array(this.p.length)
+    const a = new T.Vector3(),
+      b = new T.Vector3(),
+      c = new T.Vector3()
+    for (let i = 0; i < this.p.length; i += 9) {
+      a.fromArray(this.p, i)
+      b.fromArray(this.p, i + 3).sub(a)
+      c.fromArray(this.p, i + 6).sub(a)
+      b.cross(c).normalize().multiplyScalar(127)
+      for (let j = i; j < i + 9; j += 3) {
+        normals[j] = Math.round(b.x)
+        normals[j + 1] = Math.round(b.y)
+        normals[j + 2] = Math.round(b.z)
+      }
+    }
+    g.setAttribute('normal', new T.BufferAttribute(normals, 3, true))
     if (this.ground) {
       const mask = new Uint8Array((this.p.length / 3) * 2)
       for (let i = 0; i < this.water; i++) mask[i * 2 + (i < this.ground ? 0 : 1)] = 255
       g.setAttribute('uv', new T.Uint8BufferAttribute(mask, 2, true))
     }
-    g.computeVertexNormals()
+    this.c.length = this.p.length = 0
     return g
   }
 }

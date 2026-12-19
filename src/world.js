@@ -3,7 +3,7 @@ import { lighting } from './light.js'
 import { height, random } from './ground.js'
 import { landscape } from './landscape.js'
 import { body, thigh, boot } from './infantry.js'
-import { clamp, distance, wall, roles, smokeRadius, cover } from './battle.js'
+import { clamp, distance, wall, roles, sight, smokeRadius, cover } from './battle.js'
 
 const rnd = Math.random,
   vec = new T.Vector3(),
@@ -86,7 +86,7 @@ export class World {
     this.resize()
     this.cam = new T.PerspectiveCamera(54, innerWidth / innerHeight, 0.055, 76)
     const scene = (this.scene = new T.Scene())
-    const { sky, solid, time } = lighting(scene, renderer)
+    const { sky, solid, infantry, time } = lighting(scene, renderer)
     this.sky = sky
     this.time = time
     this.field = landscape(scene, solid)
@@ -94,9 +94,9 @@ export class World {
       if (m.material === solid) m.receiveShadow = m.castShadow = true
     })
     this.units = [0, 1].map((s) => [
-      pool(scene, body(s), solid, 25),
+      pool(scene, body(s), infantry, 25),
       pool(scene, thigh(s), solid, 50),
-      ...roles.map((_, role) => pool(scene, body(s, role), solid, 5)),
+      ...roles.map((_, role) => pool(scene, body(s, role), infantry, 5)),
     ])
     this.boots = pool(scene, boot(), solid, 100)
     this.boots.receiveShadow = true
@@ -141,7 +141,7 @@ export class World {
         opacity: 0.43,
         depthWrite: false,
       }),
-      112,
+      128,
     )
     this.plumes.renderOrder = 1
     this.screenClouds.renderOrder = 3
@@ -222,15 +222,15 @@ export class World {
   opening(p, yaw) {
     // Offset from the line of aim so the first objective is readable.
     this.burst(
-      p.x + 14 * Math.sin(yaw) - 3.4 * Math.cos(yaw),
-      p.z - 14 * Math.cos(yaw) - 3.4 * Math.sin(yaw),
+      p.x + 14 * Math.sin(yaw) - 2.22 * Math.cos(yaw),
+      p.z - 14 * Math.cos(yaw) - 2.22 * Math.sin(yaw),
       0.27,
     )
   }
   burst(x, z, age = 0) {
     const y = height(x, z)
     this.light.position.set(x, y + 1.6, z)
-    this.light.intensity = 224
+    this.light.intensity = 297
     this.blasts.push({ x, y, z, age })
     if (this.blasts.length > 3) this.blasts.shift()
     // Ejecta start fast. Incandescent fragments draw out along their velocity.
@@ -263,13 +263,13 @@ export class World {
         this.blasts.splice(i, 1)
         continue
       }
-      const heat = clamp(1.42 - t * 1.14, 0, 1)
+      const heat = clamp(1.34 - t * 0.83, 0, 1)
       const lift = 1 - Math.exp(-t * 4.4)
       if (heat > 0) {
         this.flame(x, y, z, heat * (0.79 + lift * 0.97), t, yaw)
         for (let j = 0; j < 12; j++) {
           const a = j * 2.39,
-            l = lift * (0.41 + 0.424 * (j % 5)),
+            l = lift * (0.41 + 0.545 * (j % 5)),
             h = (1 + (j % 4) * 0.36) * heat
           put(
             this.sparks,
@@ -278,16 +278,32 @@ export class World {
             z + Math.cos(a) * l,
             0.4 * Math.cos(a),
             0,
-            -0.8 * Math.sin(a),
-            0.22 * heat,
+            -0.98 * Math.sin(a),
+            0.147 * heat,
             h,
-            0.22 * heat,
+            0.147 * heat,
             j % 3 ? 0xff7019 : 0xffb432,
           )
         }
       }
       const d = Math.hypot(x - this.cam.position.x, z - this.cam.position.z)
       if (d < 2.8) continue
+      for (let j = 0; j < 4 && t < 3.6; j++) {
+        const size = (2.6 + j * 0.431) * Math.min(1, t, 3.6 - t)
+        put(
+          this.plumes,
+          x - 0.47 * t + 0.423 * Math.cos(j),
+          y + 0.51 + j * 0.78,
+          z + Math.sin(j) * 0.57,
+          this.cam.rotation.x,
+          -yaw,
+          j * 0.89 + t * 0.31,
+          size,
+          size,
+          1,
+          0x443832,
+        )
+      }
       for (let j = 0; j < 18; j++) {
         const a = j * 2.39,
           l = lift * (0.32 + ((j * 7) % 11) * 0.181)
@@ -295,11 +311,11 @@ export class World {
           v = z + Math.cos(a) * l
         const rise = lift * (2.5 + 0.36 * (j % 7) - l * 0.67) + t * 0.98
         const b = y + 0.54 + rise
-        const w = (0.46 + 0.176 * (j % 5)) * (0.45 + 0.84 * lift)
-        const r = w * clamp(1.5 - 0.54 * t - (j % 3) * 0.1, 0, 1)
+        const w = (0.355 + 0.159 * (j % 5)) * (0.45 + 0.84 * lift)
+        const r = w * clamp(1.39 - 0.55 * t - (j % 3) * 0.1, 0, 1)
         if (r > 0.02)
-          put(this.smoke, u, b, v, a + t * 0.16, a, t * 0.34, r, r * 1.06, r, j % 2 ? 0x393333 : 0x514b47)
-        if (j % 2 === 0 && this.plumes.count < 112) {
+          put(this.smoke, u, b, v, a + t * 0.27, a, t * 0.54, r, r * 1.16, r, j % 2 ? 0x393333 : 0x514b47)
+        if (j % 2 === 0 && this.plumes.count < 128) {
           const size = (2.7 + t * 0.74) * w * clamp(6 - t, 0, 1)
           put(this.plumes, u, b + 0.2, v, this.cam.rotation.x, -yaw, a + 0.1 * t, size, size, 1, 0x413d3c)
         }
@@ -310,9 +326,9 @@ export class World {
     if (this.sparks.count > 210 || r <= 0) return
     for (let j = 0; j < 8; j++) {
       const a = j * 2.399
-      const l = r * (0.19 + 0.23 * (j % 3))
+      const l = r * (0.25 + 0.248 * (j % 3))
       const h = (0.61 + 0.28 * Math.sin(t * 10 + a) + 0.18 * (j % 3)) * r
-      const radius = r * (0.38 + 0.104 * (j % 3))
+      const radius = r * (0.37 + 0.048 * (j % 3))
       put(
         this.sparks,
         x + Math.sin(a) * l,
@@ -324,7 +340,7 @@ export class World {
         radius,
         h,
         radius,
-        [0xffd660, 0xff8821, 0xff5e16][j % 3],
+        [0xffde49, 0xff7516, 0xf8460b][j % 3],
       )
     }
     const toward = Math.sin(yaw),
@@ -372,9 +388,11 @@ export class World {
       for (let i = 0; i < 10; i++)
         this.particle(e.x, e.y + height(e.x, e.z), e.z, 0.025 + rnd() * 0.08, 'debris', 0.42, 3, 0x910e0b)
     } else {
-      const y = e.y
-      const x = e.x + e.dx * 1.35 - e.dz * 0.19,
-        z = e.z + e.dz * 1.35 + e.dx * 0.19
+      const barrel = e.role === 1 || e.role === 4 ? 1.08 : 1.39
+      const length = Math.hypot(e.ex - e.x, e.ez - e.z)
+      const y = e.y + (e.ey - e.y) * Math.min(1, barrel / Math.max(0.01, length))
+      const x = e.x + e.dx * barrel - e.dz * 0.19,
+        z = e.z + e.dz * barrel + e.dx * 0.19
       this.particle(x, y, z, 0.29, 'fire', 0.085, 0, 0xffcc61)
       this.particle(x, y, z, 0.27, 'ash', 0.65, 0.48, 0xb3a99b)
       if (rnd() < 0.45 || e.id === p.id) {
@@ -434,7 +452,7 @@ export class World {
     }
   }
   effects(s, dt, yaw) {
-    this.light.intensity *= Math.exp(-dt * (this.light.intensity < 8 ? 24 : 3))
+    this.light.intensity *= Math.exp(-dt * (this.light.intensity < 8 ? 24 : 2.56))
     this.barrage(dt, yaw)
     const time = this.time.value
     for (const [x, z] of fires) {
@@ -447,7 +465,7 @@ export class World {
       for (let j = 0; j < 9; j++) {
         const h = (time * 1.6 + j * 1.58) % 14
         const size = (3.52 + h * 0.59) * Math.min(1, (14 - h) * 0.5, 0.4 + h * 0.38)
-        const dx = h * (0.26 + h * 0.028) - Math.sin(h + j) * 0.5
+        const dx = h * (0.21 + h * 0.021) - Math.sin(h + j + x) * 0.84
         put(
           this.plumes,
           x - dx,
@@ -486,12 +504,13 @@ export class World {
     for (let i = this.fx.length - 1; i >= 0; i--) {
       const f = this.fx[i]
       const k = f.life / f.max
-      f.life -= dt
+      // Ensure short-lived muzzle flashes and tracers survive at least one render.
       if (f.life <= 0) {
         this.fx[i] = this.fx[this.fx.length - 1]
         this.fx.pop()
         continue
       }
+      f.life -= dt
       if (f.type === 'line') {
         if (this.trace.count >= 100) continue
         const dx = f.ex - f.x,
@@ -506,8 +525,8 @@ export class World {
           -Math.atan2(dy, Math.hypot(dx, dz)),
           Math.atan2(dx, dz),
           0,
-          0.017 * k,
-          0.017 * k,
+          0.021 * k,
+          0.021 * k,
           Math.min(7, length * 0.44),
         )
         continue
@@ -578,7 +597,7 @@ export class World {
       yaw = input.yaw
     const a = Math.sin(yaw),
       b = Math.cos(yaw),
-      walk = p.walking ? Math.sin(p.cycle) : 0
+      walk = p.walking ? Math.sin(p.cycle + p.id * 2.39) : 0
     const zoom = input.zoom,
       sh = this.shake
     if (this.breachCount !== s.destroyed.length) {
@@ -587,11 +606,22 @@ export class World {
     }
     this.aim += ((zoom ? 1 : 0) - this.aim) * (1 - Math.exp(-dt * 17))
     this.rest += ((input.fire || p.recoil > 0.02 ? 0 : 1) - this.rest) * (1 - Math.exp(-dt * 24))
-    const back = wall(p.x, height(p.x, p.z) + 1.85, p.z, -a, 0, b, 2.56 - 0.98 * this.aim, s.obstacles)
-    const offset = 0.69 - 0.12 * this.aim
+    const eye = height(playerPose.x, playerPose.z) + sight.eyeHeight(p.crouch) + sight.rise(p.crouch)
+    const offset = sight.offset(this.aim)
+    const slope = Math.tan(input.pitch)
+    const back = wall(
+      playerPose.x + b * offset,
+      eye,
+      playerPose.z + a * offset,
+      -a,
+      -slope,
+      b,
+      sight.distance(this.aim),
+      s.obstacles,
+    )
     cam.position.set(
       playerPose.x + b * offset - a * back,
-      height(p.x, p.z) + (p.crouch ? 1.38 : 1.94) - Math.sin(input.pitch) * back + 0.033 * walk,
+      eye - slope * back + 0.025 * walk,
       playerPose.z + a * offset + b * back,
     )
     cam.position.y = Math.max(cam.position.y, height(cam.position.x, cam.position.z) + 0.45)
@@ -613,7 +643,8 @@ export class World {
     for (const mesh of this.pools) mesh.count = 0
     this.screens(s)
     for (const u of s.units) {
-      const { x, z, cycle, yaw: poseYaw } = this.poses[u.id]
+      const { x, z, yaw: poseYaw } = this.poses[u.id]
+      const cycle = this.poses[u.id].cycle + u.id * 2.39
       const forward = (x - cam.position.x) * a - (z - cam.position.z) * b
       const lateral = (x - cam.position.x) * b + (z - cam.position.z) * a
       if (
@@ -659,20 +690,25 @@ export class World {
         this.slopePatch(this.blood, tiltX, tiltZ)
       }
       if (u === p && back < 0.9) continue
-      const lean = (u.walking ? 0.14 : 0.03) + (u.crouch ? 0.17 : 0)
+      const lean = (u.walking ? 0.154 : 0.027) + (u.crouch ? 0.147 : 0)
       const loading = u.load > 0 ? 0.36 * Math.sin(u.load * 1.57) : 0
       const rest = u === p ? (1 - this.aim) * this.rest : u.walking && u.recoil === 0 ? 0.37 : 0
+      const pitch = u === p ? input.pitch + this.kick : 0
+      const torsoAngle =
+        fall * 1.51 + (1 - fall) * (pitch * 0.29 + 0.121 * rest - lean - loading * 0.46 + u.recoil * 0.031)
+      const aimAngle =
+        (1 - fall) * (pitch * (1 - 0.8 * rest) + 0.151 * rest - loading + 0.106 * u.recoil + run * 0.082) -
+        torsoAngle * (1 - fall)
+      const lift = (1 - fall) * (1 - rest) * (u.crouch ? 0.034 : 0.092)
+      const pose = torso.geometry.attributes.pose
+      pose.setXYZW(torso.count, Math.cos(aimAngle), Math.sin(aimAngle), run, lift)
       put(
         torso,
         x,
         y,
         z,
-        fall * 1.51 +
-          (u === p ? input.pitch * (1 - 0.7 * rest) + this.kick : 0) +
-          rest * 0.119 -
-          (1 - fall) * (lean + loading) +
-          u.recoil * 0.11,
-        -facing + run * 0.12 - rest * 0.475,
+        torsoAngle,
+        -facing + run * 0.12 - rest * 0.43,
         fall * 0.13 + loading * 0.7 + run * 0.089 + breath,
       )
       for (const sign of [-1, 1]) {
@@ -708,6 +744,7 @@ export class World {
       mesh.visible = mesh.count > 0
       if (!mesh.visible) continue
       mesh.instanceMatrix.needsUpdate = true
+      if (mesh.geometry.attributes.pose) mesh.geometry.attributes.pose.needsUpdate = true
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
     }
     this.field.cull(cam, this.renderer.shadowMap.needsUpdate, s.destroyed)
