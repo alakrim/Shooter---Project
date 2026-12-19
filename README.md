@@ -1,18 +1,28 @@
 # Ashline — Black Ridge
 
-**Version 0.4.0** is an Android-first tactical shooter. Deploy five squads of five, then take control of a randomly chosen soldier against 25 bots. Fight offline or team up with one other player on your Wi-Fi network. One Android phone can host the match.
+**Version 0.5.0** is an Android-first tactical shooter. Deploy five squads of five, then take control of a randomly chosen soldier against 25 bots. Fight offline or team up with one other player on your Wi-Fi network. One Android phone can host the match.
 
-[Android test build](builds/Ashline-debug.apk) · [Watch 8 seconds of combat with stereo sound](docs/assault.mp4) · [Deployment](docs/deployment.webp) · [Terrain survey](docs/terrain.webp) · [Smoke screen](docs/smoke.webp)
+[Android test build](builds/Ashline-debug.apk) · [Watch 9 seconds of combat](docs/assault.mp4) · [Compare the stereo mixes](docs/audio-comparison.mp3) · [Deployment](docs/deployment.webp) · [Terrain survey](docs/terrain.webp) · [Smoke screen](docs/smoke.webp)
 
 ![Support soldier following two squads across the duckboards under artillery fire](docs/combat.webp)
 
-Rain blows across the ridge. Boots knock on timber and splash through flooded shell holes. In stereo you can hear a round pass your ear before the distant rifle report. A nearby blast briefly muffles the fighting, bringing your breathing and pulse to the foreground.
+Rain blows across the ridge. Boots knock on timber and splash through flooded shell holes. You can hear a round pass your ear before the distant rifle report. A wall muffles the gunfire until a shell tears through it.
+
+**When you're hit**, your soldier gasps, his breathing quickens and his pulse starts pounding. Even a light wound triggers the response. Another hit prolongs it. The initial panic subsides over 7.5 seconds, though low health and incoming fire can keep your breathing heavy.
 
 **When you hear the whistle**, look for the orange circle on the radar. Its rim fills as the shell approaches. Move outside the 9 m blast radius or crouch behind cover. A bank of earth or a barrier that survives the hit cuts fragment damage by 76%. A wall destroyed by that shell offers no protection. Watch for bots ducking just before impact and new gaps opening through the scorched line.
 
-![Crouched behind the line as artillery breaches the sandbags](docs/barrage.webp)
+Shells landing within 16 m splash mud across the edges of your view. Surviving cover reduces the spray. The rain washes the mud away, and switching soldiers clears it immediately.
 
-The gameplay clip follows Support #13 toward B. It was captured frame by frame in Chromium at 960 × 540 using scripted controls and the game’s audio engine. The export plays at 24 fps. See the [rendering check](#compare-rendering-workload) for measured geometry counts.
+![A shell explodes beside Support #13, spattering mud around the edges of the screen](docs/barrage.webp)
+
+The gameplay clip follows Support #13 toward B. It was captured frame by frame in Chromium at 960 × 540 using scripted controls and the game’s audio engine. The export plays at 24 fps. In the [audio comparison](docs/audio-comparison.mp3) the same eight seconds play twice. Version 0.4.0 plays first and 0.5.0 starts at 0:09. Both excerpts measure −17.5 LUFS. The gameplay video retains the in-game levels.
+
+### Sound on mobile
+
+The game loads 43 sounds from one 328 KiB Ogg Vorbis file while the deployment map is open. The decoded mono buffer uses about 4.9 MiB. The stereo mix combines recordings with generated sounds for bullet passes, heartbeat and blast pressure. Gunshots use near and mid-distance recordings, travel time and filtering based on cover. If the device cannot decode the recordings, procedural effects remain available.
+
+The game and clips include *Oculus Audio Pack 01* by [Oculus VR, LLC](https://developers.meta.com/vr/downloads/package/oculus-audio-pack-1/), edited and mixed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The Free Firearm Sound Library and additional effects by rubberduck are CC0. See the [full credits and edits](public/NOTICE.txt) or open **Field Manual → Sound Credits** in the game.
 
 ## Play
 
@@ -50,7 +60,7 @@ After the battle, compare squad orders, kills and survivors in the [after-action
 
 ## Two Android phones on Wi-Fi
 
-1. Install the same 0.4.0 APK on both devices. Connect both to a trusted Wi-Fi network with private IPv4 addresses and communication between devices enabled.
+1. Install the same 0.5.0 APK on both devices. Connect both to a trusted Wi-Fi network with private IPv4 addresses and communication between devices enabled.
 2. On the first phone, position the squads, tap the group icon and select **Host match**.
 3. On the second phone, tap the group icon, enter the ten-character room code and select **Join match** within two minutes. Keep both apps in the foreground. The gold marker shows your partner.
 
@@ -66,7 +76,7 @@ npm test
 npm run dev
 ```
 
-Open the development server on port 5173. For production assets, run `npm run build` and serve `dist/` over HTTP. The game ships with all fonts, artwork, geometry and synthesized sound locally. No accounts or API keys are needed.
+Open the development server on port 5173. For production assets, run `npm run build` and serve `dist/` over HTTP. The game ships with all fonts, artwork, geometry and audio locally. No accounts or API keys are needed.
 
 ## Browser co-op using a computer on the LAN
 
@@ -93,7 +103,7 @@ The build produces `out/Ashline-debug.apk` and verifies it with apksigner. The l
 
 ## Performance and verification
 
-- `npm test` covers deployment, firing lanes, assignment, cover, combat, healing, flanking, smoke, shell breaches, footing, bullet sound direction, weather, match completion, phone packet validation and a two-client WebSocket session.
+- `npm test` covers deployment, firing lanes, assignment, cover, combat, healing, flanking, smoke, shell breaches, mud splashes, footing, sound direction and occlusion, injury response, audio cue ranges, weather, match completion, phone packet validation and a two-client WebSocket session.
 - Run `bash scripts/test-lan.sh` with a JDK and a private IPv4 network interface to exercise the Java transport locally. It checks room codes, rejection of a wrong code, 50 two-way message exchanges and disconnection.
 - `npm run benchmark` runs 18 seeded bot matches across three deployments. It measures the fixed-step simulation without browser rendering.
 - `npm run benchmark -- --balance` runs 96 matches with the default deployment and a wider range of seeds. On version 0.4.0, blue won 54 and red won 42. There were 61 objective wins, 35 eliminations and zero timeouts. Matches averaged 63.49 simulated seconds. This measures bot play only.
