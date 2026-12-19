@@ -31,6 +31,9 @@ export function snapshot(s) {
     dust: s.dust,
     screens: s.screens,
     destroyed: s.destroyed,
+    // Orders are shared at join. Only the current destination and the
+    // number of outstanding turns can change. Red routes stay private.
+    routes: s.units.slice(0, s.units.length / 2).map((u) => ['ABC'.indexOf(u.order), u.waypoints.length]),
     units: s.units.map((u) => fields.map((k) => round(u[k]))),
   }
 }
@@ -39,5 +42,10 @@ export function receive(s, { units, ...rest }) {
     s.obstacles = cover.filter((c) => !rest.destroyed.includes(c.id))
   for (const key of ['tick', 'alive', 'score', 'flags', 'winner', 'impact', 'dust', 'screens', 'destroyed'])
     s[key] = rest[key]
+  rest.routes.forEach(([flag, left], i) => {
+    const u = s.units[i]
+    u.order = 'ABC'[flag]
+    if (u.waypoints.length > left) u.waypoints.splice(0, u.waypoints.length - left)
+  })
   units.forEach((v, i) => fields.forEach((key, j) => (s.units[i][key] = v[j])))
 }

@@ -142,13 +142,32 @@ export function create(orders = plan(), seed = Math.floor(Math.random() * 2 ** 3
     throw new RangeError('Use 5 to 50 troops in steps of five')
   const rng = random(seed)
   const units = []
-  const enemy = opposing()
-  // Vary enemy fire teams between the visible approach lanes.
-  if (rng() < 0.5) [enemy[0], enemy[1]] = [enemy[1], enemy[0]]
-  // Pressure either outer approach instead of repeating a single opening.
-  if (rng() < 0.6) enemy[1].tactic = 'Flank'
-  // Vary which approach gets overwatch. The red spawn marks remain accurate.
-  if (rng() < 0.5) [enemy[2], enemy[3]] = [enemy[3], enemy[2]]
+  // Red plans independently of blue orders. Its five starting positions
+  // are always visible in recon, but roles and the reserve's orders vary.
+  const posts = opposing()
+  const assignments = [
+    [3, 0, 4, 2, 1], // both flanks, central reserve
+    [1, 3, 4, 2, 0], // fast quarry attack
+    [3, 1, 2, 4, 0], // rush the relay
+    [0, 4, 2, 3, 1], // two approaches to the quarry
+    [1, 0, 2, 3, 4], // mill assault
+  ]
+  const doctrine = Math.floor(rng() * assignments.length)
+  const enemy = assignments[doctrine].map((i) => posts[i])
+  if (rng() < 0.42) enemy[1].tactic = 'Flank'
+  if (doctrine === 0) enemy[3].flag = 'B'
+  // Cover the south road from inside the mill, or screen its timber wall.
+  if (doctrine === 2 || doctrine === 4) {
+    Object.assign(enemy[2], { tactic: 'Hold', via: [{ x: 48, z: -4 }] })
+  }
+  if (doctrine === 1) enemy[0].flag = 'C'
+
+  if (doctrine === 3)
+    enemy[0].via = [
+      { x: 60, z: -11 },
+      { x: 57, z: 1 },
+    ]
+  if (rng() < 0.35 && !enemy[2].via) enemy[2].tactic = 'Flank'
   for (const [side, army] of [orders, enemy].entries()) {
     army.forEach((p, r) => {
       for (let i = 0; i < size / 5; i++) {
@@ -373,7 +392,6 @@ function bot(s, u) {
   if (target || u.suppression > 0.1) u.alertUntil = s.tick + 120
   let x = u.gx,
     z = u.gz
-  // Once a lane is secured, leave guards and send other troops to reinforce.
   const holding = u.tactic === 'Hold'
   // Leave guards on captured ground. Only mobile elements of unpinned
   // squads can rotate and never until their own site is secured.
@@ -396,7 +414,6 @@ function bot(s, u) {
       u.order = f.name
     }
   }
-  if (u.waypoints.length && distance(u, u.waypoints[0]) < 1.6) u.waypoints.shift()
   const staging = u.waypoints[0]
   if (staging) {
     x = staging.x
@@ -574,6 +591,8 @@ export function advance(s, inputs = {}) {
     const oldX = u.x,
       oldZ = u.z
     u.walking = false
+    // Taking control should still count toward this soldier's route.
+    if (u.waypoints.length && distance(u, u.waypoints[0]) < (inputs[u.id] ? 3 : 1.6)) u.waypoints.shift()
     if (inputs[u.id]) player(s, u, inputs[u.id])
     else bot(s, u)
     if (u.walking) {

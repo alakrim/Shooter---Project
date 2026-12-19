@@ -63,10 +63,17 @@ async function copy(button, report) {
     box.readOnly = true
     button.parentNode.after(box)
     box.select()
-    if (document.execCommand('copy')) {
+    let copied = false
+    try {
+      copied = document.execCommand('copy')
+    } catch {}
+    if (copied) {
       box.remove()
       button.textContent = 'COPIED'
-    } else button.textContent = 'SELECT CSV'
+    } else {
+      button.textContent = 'SELECT CSV'
+      button.onclick = () => box.select()
+    }
   }
 }
 

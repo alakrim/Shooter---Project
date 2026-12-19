@@ -11,6 +11,7 @@ import {
   distance,
   fuze,
   roles,
+  objectives,
   step,
   visible,
   identified,
@@ -393,6 +394,46 @@ function dot(x, y, r, c) {
 function text(node, value) {
   if (node.textContent !== value) node.textContent = value
 }
+function guidance(scale, r, k) {
+  const turn = p.waypoints[0]
+  const holding = p.tactic === 'Hold'
+  const covering = !holding && (p.role === 2 || p.role === 3)
+  const flag = objectives.find((f) => f.name === p.order)
+  const next = turn ?? (holding || covering ? { x: p.gx, z: p.gz } : flag)
+  const meters = distance(p, next)
+  const label = turn
+    ? 'WAYPOINT'
+    : holding
+      ? 'HOLD'
+      : covering
+        ? 'COVER ' + p.order
+        : p.order + ' · ' + flag.site.toUpperCase()
+  const guide = $('#guide')
+  text(guide, label + '   ' + Math.round(meters) + ' M')
+  guide.classList.toggle('directed', !!turn || holding || covering)
+  const color = turn || holding || covering ? '#ffbd61' : '#9ddfff'
+  if (meters < 2) return
+  const factor = Math.min((r - 5 * k) / meters, scale)
+  const x = (next.x - p.x) * factor,
+    y = (next.z - p.z) * factor
+  ctx.save()
+  ctx.beginPath()
+  ctx.moveTo(0, 0)
+  ctx.lineTo(x, y)
+  ctx.strokeStyle = color
+  ctx.lineWidth = 1.4 * k
+  ctx.setLineDash([3 * k, 3 * k])
+  ctx.stroke()
+  ctx.translate(x, y)
+  ctx.rotate(Math.atan2(y, x))
+  ctx.beginPath()
+  ctx.moveTo(4 * k, 0)
+  ctx.lineTo(-3 * k, 3.8 * k)
+  ctx.lineTo(-3 * k, -3.8 * k)
+  ctx.fillStyle = color
+  ctx.fill()
+  ctx.restore()
+}
 function radar(w, h, k) {
   const r = h * 0.088,
     scale = r / 33
@@ -431,6 +472,7 @@ function radar(w, h, k) {
     ctx.strokeStyle = [cyan, coral][f.owner] || '#faf3da8c'
     ctx.strokeRect((f.x - p.x) * scale - k * 3, (f.z - p.z) * scale - k * 3, k * 6, k * 6)
   }
+  guidance(scale, r, k)
   for (const cloud of s.screens)
     dot((cloud.x - p.x) * scale, (cloud.z - p.z) * scale, smokeRadius(s, cloud) * scale, '#f1f1e999')
   if (s.impact) {

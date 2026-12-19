@@ -16,7 +16,13 @@ export const plan = () =>
     [52, 34],
     [36, 29],
   ].map(([x, z]) => ({ x, z }))
-export const opposing = () => plan().map((p) => ({ x: -p.x, z: -p.z }))
+export const opposing = () => [
+  { x: 53, z: -22 },
+  { x: 1, z: -27 },
+  { x: 40, z: -24 },
+  { x: -58, z: -25 },
+  { x: -42, z: -31 },
+]
 export const route = (p) =>
   objectives.find((f) => f.name === p.flag) ??
   objectives.reduce((a, b) => (distance(a, p) <= distance(b, p) ? a : b))
@@ -139,13 +145,7 @@ function corners(obstacles) {
   for (const c of obstacles) {
     for (const a of [-1, 1])
       for (const b of [-1, 1]) {
-        const p = { x: c.x + a * (c.w / 2 + 0.52), z: c.z + b * (c.d / 2 + 0.52), edges: [] }
-        for (const q of nodes) {
-          if (!walkable(p, q, obstacles)) continue
-          const cost = distance(p, q)
-          p.edges.push({ node: q, cost })
-          q.edges.push({ node: p, cost })
-        }
+        const p = { x: c.x + a * (c.w / 2 + 0.52), z: c.z + b * (c.d / 2 + 0.52), edges: null }
         nodes.push(p)
       }
   }
@@ -182,6 +182,15 @@ export function pathTo(from, goal, obstacles = cover) {
       break
     }
     next.closed = true
+    // Only expand corners that A* visits. A breach used to construct
+    // every possible edge in one tick, including the opposite flank.
+    if (!next.edges) {
+      next.edges = []
+      for (const node of nodes) {
+        if (node !== next && walkable(next, node, obstacles))
+          next.edges.push({ node, cost: distance(next, node) })
+      }
+    }
     for (const { node, cost } of next.edges) {
       if (node.closed || node.g <= next.g + cost) continue
       node.g = next.g + cost
@@ -221,7 +230,9 @@ export function post(p, hold, side = 0, slot = 2) {
 
 export function preview(p, hold = 0) {
   if (p.tactic === 'Hold' && !p.via?.length) return [p]
-  const points = [p]
+  const start = { x: p.x, z: p.z }
+  move(start, 0, 0)
+  const points = [start]
   const goals = approach(p)
   if (p.tactic !== 'Hold') goals.push(post(p, hold))
   for (const goal of goals) points.push(...pathTo(points.at(-1), goal))

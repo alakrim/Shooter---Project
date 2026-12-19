@@ -49,6 +49,12 @@ export function validPacket(packet, first) {
         number(f.meter),
     ) &&
     s.flags.length === 3 &&
+    list(
+      s.routes,
+      25,
+      (r) => Array.isArray(r) && r.length === 2 && r.every((n) => Number.isInteger(n) && n >= 0 && n <= 2),
+    ) &&
+    s.routes.length === 25 &&
     list(s.destroyed, cover.length, coverId) &&
     list(s.screens, 25, (c) => position(c) && [c.birth, c.sx, c.sz].every(number)) &&
     (!s.impact || position(s.impact)) &&

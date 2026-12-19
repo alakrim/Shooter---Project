@@ -752,6 +752,13 @@ dialog .primary {
   font-size: 0.82em;
   color: #e0e5e6;
 }
+#identity #guide {
+  color: #9ddfff;
+  white-space: pre;
+}
+#identity #guide.directed {
+  color: #ffbd61;
+}
 #identity .count em {
   font-size: 1.13em;
 }

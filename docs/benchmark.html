@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Ashline · Performance lab</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --amber: #ffbc5d;
+      --ice: #8ed8eb;
+      --muted: #a5b8c2;
+      background: #0e151a;
+      color: #ecf0ed;
+      font:
+        16px/1.53 system-ui,
+        sans-serif;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0 auto;
+      padding: clamp(16px, 5vw, 58px) 18px 60px;
+      max-width: 1080px;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      border-bottom: 1px solid #48545a;
+      padding-bottom: 18px;
+    }
+    header b {
+      font:
+        900 24px/1 Impact,
+        system-ui;
+      letter-spacing: -0.6px;
+    }
+    header b::before {
+      content: '///';
+      margin-right: 8px;
+      color: var(--amber);
+      font-style: italic;
+      letter-spacing: -2px;
+    }
+    .tag,
+    button,
+    label,
+    summary {
+      font:
+        700 12px/1.35 ui-monospace,
+        monospace;
+      text-transform: uppercase;
+      letter-spacing: 1.2px;
+      color: var(--amber);
+    }
+    h1 {
+      font-size: clamp(30px, 5.6vw, 57px);
+      font-weight: 760;
+      letter-spacing: -0.045em;
+      line-height: 1.05;
+      margin: 0.68em 0 0.4em;
+    }
+    h2 {
+      font-size: 21px;
+      letter-spacing: -0.02em;
+      margin: 8px 0;
+    }
+    p {
+      color: #c0cfd6;
+      max-width: 78ch;
+      margin: 0.4em 0 1.3em;
+    }
+    strong {
+      color: #eff5fa;
+    }
+    .box {
+      padding: clamp(15px, 3vw, 26px);
+      background: #172229;
+      border: 1px solid #34434c;
+      border-radius: 6px;
+      margin: 20px 0;
+    }
+    .controls,
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      justify-content: space-between;
+    }
+    button,
+    select {
+      cursor: pointer;
+      background: #0f191f;
+      border: 1px solid #50636d;
+      color: #eef6fa;
+      border-radius: 3px;
+      padding: 11px 15px;
+    }
+    button.primary {
+      background: var(--amber);
+      color: #182024;
+      border-color: transparent;
+    }
+    select {
+      font: 600 14px system-ui;
+      max-width: 100%;
+    }
+    button:focus-visible,
+    select:focus-visible,
+    summary:focus-visible {
+      outline: 2px solid var(--ice);
+      outline-offset: 3px;
+    }
+    summary {
+      cursor: pointer;
+    }
+    details[open] summary {
+      margin-bottom: 16px;
+    }
+    textarea {
+      background: #0b141a;
+      border: 1px solid #50636d;
+      width: 100%;
+      font-size: 16px;
+      margin: 0 0 10px;
+      padding: 12px;
+    }
+    .scroll {
+      overflow: auto;
+    }
+    svg {
+      display: block;
+      width: 100%;
+      min-width: 520px;
+    }
+    .legend {
+      justify-content: flex-start;
+      font:
+        500 13px ui-monospace,
+        monospace;
+      color: #d9e7ee;
+      gap: 10px 24px;
+    }
+    .legend i {
+      display: inline-block;
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      margin-right: 7px;
+    }
+    .legend button {
+      font-size: 10px;
+      padding: 6px;
+      margin-left: 8px;
+    }
+    table {
+      width: 100%;
+      font:
+        14px ui-monospace,
+        monospace;
+      border-collapse: collapse;
+      white-space: nowrap;
+      margin-top: 12px;
+    }
+    th,
+    td {
+      text-align: right;
+      border-bottom: 1px solid #33434d;
+      padding: 11px 12px;
+    }
+    th {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    td:first-child,
+    th:first-child {
+      text-align: left;
+    }
+    tr:nth-child(5n) {
+      background: #28414f66;
+    }
+    td:nth-child(2) {
+      color: var(--amber);
+      font-weight: 700;
+    }
+    small {
+      display: block;
+      color: var(--muted);
+      margin: 14px 0 0;
+    }
+    #notice {
+      color: var(--amber);
+    }
+    #raw {
+      white-space: pre;
+    }
+  </style>
+  <header><b>ASHLINE</b><span class="tag">Black Ridge / 0.7.0</span></header>
+  <h1>How many soldiers fit?</h1>
+  <p>
+    Compare a full-strength firefight from 5 to 50 soldiers per side. The three included runs use
+    <strong>one cloud CPU with software rendering</strong>. They measure this test environment only. Phone
+    results come from running the APK on each handset.
+  </p>
+  <details class="box" id="import">
+    <summary>+ Compare a phone</summary>
+    <p>
+      In Ashline, open <strong>Benchmark → Full sweep → Run test</strong>. Keep the device in landscape, then
+      tap <strong>Copy CSV</strong>. Paste one run below. Repeat with a second phone. Data stays in this tab
+      until you close or reload it.
+    </p>
+    <textarea
+      rows="4"
+      id="data"
+      aria-label="CSV from Ashline"
+      placeholder="Paste an Ashline 0.7.0 run here"
+    ></textarea>
+    <div class="controls">
+      <button id="add" class="primary">Add run</button><span id="notice" role="status"></span>
+    </div>
+  </details>
+  <section class="box">
+    <div class="controls">
+      <div>
+        <div class="tag" id="source"></div>
+        <h2 id="heading">Frames per second</h2>
+      </div>
+      <select id="metric" aria-label="Metric">
+        <option value="5">Average FPS</option>
+        <option value="6">P95 frame time (ms)</option>
+        <option value="7">Frames over 33.3 ms (%)</option>
+        <option value="10">Draw calls per frame</option>
+        <option value="11">Triangles per frame</option>
+      </select>
+    </div>
+    <div class="scroll">
+      <svg id="chart" role="img" aria-label="Measurements by soldiers per side" viewBox="0 0 900 304"></svg>
+    </div>
+    <div class="legend" id="legend"></div>
+    <small id="hint"></small>
+  </section>
+  <section class="box">
+    <div class="controls">
+      <h2>Run details</h2>
+      <select id="device" aria-label="Select run"></select>
+    </div>
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Per side</th>
+            <th>FPS</th>
+            <th>P95 ms</th>
+            <th>&gt;33.3 ms</th>
+            <th>Frames</th>
+            <th>Time (s)</th>
+            <th>Draws</th>
+            <th>Triangles</th>
+            <th>Ticks</th>
+          </tr>
+        </thead>
+        <tbody id="stats"></tbody>
+      </table>
+    </div>
+    <small id="stamp"></small>
+  </section>
+  <h2>Reading the results</h2>
+  <p>
+    At 30 FPS a frame has 33.3 ms. At 60 FPS it has 16.7 ms. P95 shows the time that 95% of observed frames
+    met. A few very long frames can make an otherwise fast game feel unresponsive.
+  </p>
+  <p>
+    The game measures wall time between animation callbacks after a 1.5 second warm-up. Each sample lasts at
+    least six seconds. The drill uses a fixed camera soldier, live AI, cover, shadows, rain and effects. All
+    soldiers stay alive. Combat audio, controls and adaptive resolution are off. The simulator advances at
+    most six ticks per frame, so very slow runs can cover less in-game time.
+  </p>
+  <p>
+    Cloud runs use Chromium 156 and SwiftShader on Linux. Slow software rendering produces few samples and
+    noisy percentiles. The phone and cloud charts stay separate. For phone comparisons, check render
+    resolution and refresh rate, repeat on a warm device and test a sustained match before setting a player
+    cap.
+  </p>
+  <script type="text/plain" id="raw">
+    "version","device","date","resolution","per_side","fps","p95_ms","over_33ms_percent","frames","duration_ms","draw_calls","triangles","simulation_ticks"
+    "0.7.0","Cloud CPU · Chromium 156 · SwiftShader","2026-12-19T22:30:12.762Z","640×360","5","2.2","1368.2","85","13","6046","34","94716","64"
+    "0.7.0","Cloud CPU · Chromium 156 · SwiftShader","2026-12-19T22:30:12.762Z","640×360","10","1.9","1159.5","75","12","6482","35","102210","55"
+    "0.7.0","Cloud CPU · Chromium 156 · SwiftShader","2026-12-19T22:30:12.762Z","640×360","15","1.9","1102.3","83","12","6369","35","109376","61"
+    "0.7.0","Cloud CPU · Chromium 156 · SwiftShader","2026-12-19T22:30:12.762Z","640×360","20","1.5","1172.3","90","10","6566","35","116505","54"
+    "0.7.0","Cloud CPU · Chromium 156 · SwiftShader","2026-12-19T22:30:12.762Z","640×360","25","1.7","1269.7","73","11","6404","35","123376","49"
+    "0.7.0","Cloud CPU · Chromium 156 · SwiftShader","2026-12-19T22:30:12.762Z","640×360","30","1.8","663.7","100","11","6140","35","130434","66"
+    "0.7.0","Cloud CPU · Chromium 156 · SwiftShader","2026-12-19T22:30:12.762Z","640×360","35","2.7","711.2","94","17","6393","36","143561","96"
+    "0.7.0","Cloud CPU · Chromium 156 · SwiftShader","2026-12-19T22:30:12.762Z","640×360","40","2.9","584.9","100","18","6128","37","153930","108"
+    "0.7.0","Cloud CPU · Chromium 156 · SwiftShader","2026-12-19T22:30:12.762Z","640×360","45","2.3","1408.1","79","14","6071","37","174589","67"
+    "0.7.0","Cloud CPU · Chromium 156 · SwiftShader","2026-12-19T22:30:12.762Z","640×360","50","2.5","785.4","94","16","6345","37","190360","91"
+    "0.7.0","Cloud CPU · Chromium 156 · SwiftShader","2026-12-19T22:31:45.267Z","960×540","5","2.7","1000.4","88","17","6239","34","94655","87"
+    "0.7.0","Cloud CPU · Chromium 156 · SwiftShader","2026-12-19T22:31:45.267Z","960×540","10","2.5","637.8","100","16","6493","35","102306","96"
+    "0.7.0","Cloud CPU · Chromium 156 · SwiftShader","2026-12-19T22:31:45.267Z","960×540","15","2.5","785.8","94","16","6363","35","109657","90"
+    "0.7.0","Cloud CPU · Chromium 156 · SwiftShader","2026-12-19T22:31:45.267Z","960×540","20","2.3","830.4","87","15","6490","35","116072","79"
+    "0.7.0","Cloud CPU · Chromium 156 · SwiftShader","2026-12-19T22:31:45.267Z","960×540","25","2.2","819","93","15","6770","35","123506","84"
+    "0.7.0","Cloud CPU · Chromium 156 · SwiftShader","2026-12-19T22:31:45.267Z","960×540","30","2.3","863.7","100","14","6209","35","130712","79"
+    "0.7.0","Cloud CPU · Chromium 156 · SwiftShader","2026-12-19T22:31:45.267Z","960×540","35","2.1","958.2","92","13","6291","36","144292","67"
+    "0.7.0","Cloud CPU · Chromium 156 · SwiftShader","2026-12-19T22:31:45.267Z","960×540","40","2","988.3","92","12","6046","37","156723","67"
+    "0.7.0","Cloud CPU · Chromium 156 · SwiftShader","2026-12-19T22:31:45.267Z","960×540","45","1.9","1283.7","75","12","6212","37","176628","55"
+    "0.7.0","Cloud CPU · Chromium 156 · SwiftShader","2026-12-19T22:31:45.267Z","960×540","50","1.9","666.8","92","12","6339","37","194411","67"
+    "0.7.0","Cloud CPU · Chromium 156 · SwiftShader","2026-12-19T22:33:19.657Z","1344×756","5","2","1587.2","83","12","6140","35","94745","58"
+    "0.7.0","Cloud CPU · Chromium 156 · SwiftShader","2026-12-19T22:33:19.657Z","1344×756","10","1.6","1137.1","90","10","6331","35","102098","54"
+    "0.7.0","Cloud CPU · Chromium 156 · SwiftShader","2026-12-19T22:33:19.657Z","1344×756","15","1.4","1316.4","100","9","6407","35","109658","51"
+    "0.7.0","Cloud CPU · Chromium 156 · SwiftShader","2026-12-19T22:33:19.657Z","1344×756","20","1.5","1413.6","90","10","6831","35","116378","54"
+    "0.7.0","Cloud CPU · Chromium 156 · SwiftShader","2026-12-19T22:33:19.657Z","1344×756","25","1","1244.2","100","6","6262","35","123189","36"
+    "0.7.0","Cloud CPU · Chromium 156 · SwiftShader","2026-12-19T22:33:19.657Z","1344×756","30","1","2160","71","7","6886","34","129885","31"
+    "0.7.0","Cloud CPU · Chromium 156 · SwiftShader","2026-12-19T22:33:19.657Z","1344×756","35","1.4","1501.6","89","9","6551","36","144874","48"
+    "0.7.0","Cloud CPU · Chromium 156 · SwiftShader","2026-12-19T22:33:19.657Z","1344×756","40","1.1","2100","89","9","7917","37","156924","49"
+    "0.7.0","Cloud CPU · Chromium 156 · SwiftShader","2026-12-19T22:33:19.657Z","1344×756","45","1.3","933.8","88","8","6212","37","177607","42"
+    "0.7.0","Cloud CPU · Chromium 156 · SwiftShader","2026-12-19T22:33:19.657Z","1344×756","50","1","1117.4","100","7","6820","37","197251","42"
+  </script>
+  <script>
+    const $ = (q) => document.querySelector(q)
+    const colors = ['#ffbc5d', '#79d8f6', '#b6dd8d', '#d5a5ff', '#ff8a85', '#e8f4ff']
+    function parse(data) {
+      const rows = data
+        .trim()
+        .split(/\r?\n/)
+        .map((line) => {
+          line = line.trim()
+          if (!line.startsWith('"') || !line.endsWith('"')) throw Error()
+          return line
+            .slice(1, -1)
+            .split('","')
+            .map((s) => s.replaceAll('""', '"'))
+        })
+      if (
+        rows.shift().join(',') !==
+        'version,device,date,resolution,per_side,fps,p95_ms,over_33ms_percent,frames,duration_ms,draw_calls,triangles,simulation_ticks'
+      )
+        throw Error()
+      if (!rows.length) throw Error()
+      for (const r of rows) {
+        if (
+          r.length !== 13 ||
+          r[0] !== '0.7.0' ||
+          !r[1] ||
+          !Number.isFinite(Date.parse(r[2])) ||
+          !/^\d+×\d+$/.test(r[3])
+        )
+          throw Error()
+        for (let i = 4; i < 13; i++) {
+          if (!/^\d+(\.\d+)?$/.test(r[i]) || Number(r[i]) > 1e8) throw Error()
+          r[i] = Number(r[i])
+        }
+        if (!r[4] || r[4] > 50 || r[4] % 5 || !r[8] || r[9] < 6000 || r[7] > 100) throw Error()
+      }
+      return rows
+    }
+    const base = parse($('#raw').textContent)
+    const cloud = [...new Set(base.map((r) => r[3]))].map((res) => base.filter((r) => r[3] === res))
+    const phones = []
+    const pick = $('#device')
+    function active() {
+      return phones.length ? phones : cloud
+    }
+    function refresh() {
+      pick.replaceChildren()
+      active().forEach((rows, i) => pick.add(new Option(nameFor(rows, i), i)))
+      pick.selectedIndex = phones.length ? phones.length - 1 : 0
+      draw()
+      table()
+    }
+    function nameFor(rows, i) {
+      const r = rows[0]
+      return (phones.length ? '#' + (i + 1) + ' · ' + r[1] + ' · ' : '') + r[3]
+    }
+    function draw() {
+      const metric = $('#metric'),
+        col = Number(metric.value)
+      const series = active()
+      const max = Math.max(1, ...series.flatMap((rows) => rows.map((r) => r[col])))
+      const ymax = col === 7 ? 100 : Math.ceil(max / 4) * 4
+      const X = (n) => 68 + 89 * (n / 5 - 1),
+        Y = (y) => 248 - (225 * y) / ymax
+      const svg = $('#chart')
+      svg.replaceChildren()
+      function item(tag, attribs, txt) {
+        const node = document.createElementNS(svg.namespaceURI, tag)
+        for (const [k, v] of Object.entries(attribs)) node.setAttribute(k, v)
+        if (txt !== undefined) node.textContent = txt
+        svg.append(node)
+        return node
+      }
+      const label = (x, y, text, anchor = 'middle') =>
+        item(
+          'text',
+          { x, y, fill: '#a5b8c2', 'font-size': 14, 'font-family': 'monospace', 'text-anchor': anchor },
+          text,
+        )
+      for (let i = 0; i <= 4; i++) {
+        const value = (ymax * i) / 4,
+          y = Y(value)
+        item('path', { d: 'M68 ' + y + 'H869', stroke: '#3d4d55' })
+        label(56, y + 5, value >= 10000 ? Math.round(value / 1000) + 'k' : value, 'end')
+      }
+      for (let n = 5; n <= 50; n += 5) label(X(n), 270, n)
+      label(468, 297, 'SOLDIERS PER SIDE')
+      $('#legend').replaceChildren()
+      series.forEach((rows, i) => {
+        const color = colors[i],
+          name = nameFor(rows, i)
+        item('polyline', {
+          points: rows.map((r) => X(r[4]) + ',' + Y(r[col])).join(' '),
+          fill: 'none',
+          stroke: color,
+          'stroke-width': 3,
+        })
+        for (const r of rows) {
+          const dot = item('circle', {
+            cx: X(r[4]),
+            cy: Y(r[col]),
+            r: 5,
+            fill: color,
+            stroke: '#172229',
+            'stroke-width': 2,
+          })
+          const t = document.createElementNS(svg.namespaceURI, 'title')
+          t.textContent = name + ' · ' + r[4] + ' vs ' + r[4] + ' · ' + r[col]
+          dot.append(t)
+        }
+        const key = document.createElement('span'),
+          chip = document.createElement('i')
+        chip.style.background = color
+        key.append(chip, name)
+        if (phones.length) {
+          const remove = document.createElement('button')
+          remove.textContent = 'Remove'
+          remove.onclick = () => {
+            phones.splice(i, 1)
+            refresh()
+          }
+          key.append(remove)
+        }
+        $('#legend').append(key)
+      })
+      $('#source').textContent = phones.length ? 'Imported device runs' : 'Cloud / SwiftShader'
+      $('#heading').textContent = metric.selectedOptions[0].text
+      $('#hint').textContent = phones.length
+        ? 'Remove all imported runs to return to the cloud data.'
+        : 'One software-rendered run per resolution. Lower frame times are better.'
+    }
+    function table() {
+      const rows = active()[pick.selectedIndex]
+      $('#stats').replaceChildren()
+      for (const r of rows) {
+        const row = $('#stats').insertRow()
+        for (const n of [
+          r[4],
+          r[5].toFixed(1),
+          r[6],
+          r[7] + '%',
+          r[8],
+          (r[9] / 1000).toFixed(2),
+          r[10],
+          r[11].toLocaleString(),
+          r[12],
+        ])
+          row.insertCell().textContent = n
+      }
+      $('#stamp').textContent =
+        rows[0][1] + ' · ' + rows[0][3] + ' · ' + new Date(rows[0][2]).toLocaleString()
+    }
+    $('#add').onclick = () => {
+      if (phones.length >= colors.length) {
+        $('#notice').textContent = 'Remove a run to add another.'
+        return
+      }
+      try {
+        const rows = parse($('#data').value)
+        if (
+          rows.some((r) => r[1] !== rows[0][1] || r[2] !== rows[0][2] || r[3] !== rows[0][3]) ||
+          new Set(rows.map((r) => r[4])).size !== rows.length
+        )
+          throw Error()
+        phones.push(rows.sort((a, b) => a[4] - b[4]))
+        $('#notice').textContent = 'Run added'
+        $('#data').value = ''
+        refresh()
+      } catch {
+        $('#notice').textContent = 'Paste one complete CSV from Ashline 0.7.0.'
+      }
+    }
+    pick.onchange = table
+    $('#metric').onchange = draw
+    refresh()
+  </script>
+</html>

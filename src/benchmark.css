@@ -118,12 +118,29 @@ dialog.running {
   #results :is(th, td) {
     padding: 0.23em 0.35em;
   }
-  .bench > .benchActions {
+  .bench.has-results > .benchActions {
     flex-direction: column;
     align-self: start;
     align-items: stretch;
   }
-  .bench > .benchActions > * {
+  .bench.has-results > .benchActions > * {
     width: 100%;
+  }
+}
+dialog.bench:not(.running):not(.has-results) {
+  width: min(93vw, 36em);
+}
+@media (max-width: 540px) {
+  .bench > .benchActions {
+    flex-wrap: wrap;
+  }
+  .bench > .benchActions select {
+    flex-basis: 100%;
+  }
+  .bench > .benchActions button {
+    flex: 1;
+  }
+  #results :is(th, td) {
+    padding: 0.37em 0.18em;
   }
 }

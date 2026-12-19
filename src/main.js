@@ -1,5 +1,5 @@
-import { benchmark } from './benchmark.js'
 import './style.css'
+import { benchmark } from './benchmark.js'
 import { surveys } from './recon.js'
 import { phoneRoom } from './lan.js'
 import { formations } from './formations.js'
@@ -30,7 +30,7 @@ $('#sound').onclick = () => {
 }
 $('#help').onclick = () => {
   modal.innerHTML =
-    '<label>FIELD MANUAL / 01</label><h2>TAKE BLACK RIDGE</h2><p><strong>Deploy.</strong> Drag a squad in the blue zone, or select a role and tap the map. Tap a flag to pin it. Tap it again to restore automatic targeting. Advance moves in, Flank goes around. Tap Route and place up to two stops. Hold defends your last stop or your starting position. Pinned and routed squads stay on mission. Plans replaces all orders. Medics heal within 5 m.</p><p><strong>Binoculars.</strong> Amber shows firing lanes. The blue ring estimates where a moving soldier becomes visible in the opening fog. The dashed ring marks weapon range.</p><p><strong>Control.</strong> Stand within 7 m of a flag with more soldiers than the enemy. Each captured flag earns 1 point per second. Reach 100, eliminate the enemy, or lead after 3 minutes.</p><p><strong>Fight.</strong> Move on the left, drag right to look and hold fire to shoot. Crouch to stay hidden. Flares expose both sides. Smoke covers a crossing. An amber reticle warns of a blocked shot. Duck behind cover when shells whistle. On death you switch soldiers.</p><button class="primary">RETURN TO MAP</button><button id="credits">SOUND CREDITS</button>'
+    '<label>FIELD MANUAL / 01</label><h2>TAKE BLACK RIDGE</h2><p><strong>Deploy.</strong> Drag a squad in the blue zone, or select a role and tap the map. Tap a flag to pin it. Tap it again to restore automatic targeting. Advance moves in, Flank goes around. Tap Route and place up to two stops. Hold defends your last stop or your starting position. Pinned and routed squads stay on mission. Plans replaces all orders. Your radar points to the next stop, covering position or flag. Medics heal within 5 m.</p><p><strong>Binoculars.</strong> Amber shows firing lanes. The blue ring estimates where a moving soldier becomes visible in the opening fog. The dashed ring marks weapon range.</p><p><strong>Control.</strong> Stand within 7 m of a flag with more soldiers than the enemy. Each captured flag earns 1 point per second. Reach 100, eliminate the enemy, or lead after 3 minutes.</p><p><strong>Fight.</strong> Move on the left, drag right to look and hold fire to shoot. Crouch to stay hidden. Flares expose both sides. Smoke covers a crossing. An amber reticle warns of a blocked shot. Duck behind cover when shells whistle. On death you switch soldiers.</p><button class="primary">RETURN TO MAP</button><button id="credits">SOUND CREDITS</button>'
   modal.querySelector('button').onclick = () => modal.close()
   $('#credits').onclick = () => {
     modal.innerHTML =
@@ -155,7 +155,8 @@ function draw() {
   const active = orders[selected],
     show = !!active || overview
   const lines = []
-  survey(inspecting, active, selected, !!drag?.moved)
+  const vantage = active?.tactic === 'Hold' && active.via?.length ? active.via.at(-1) : active
+  survey(inspecting, vantage, selected, !!drag?.moved)
   $('#sector').textContent =
     inspecting && active
       ? 'FOG  ·  ' + Math.round(recognition(selected, 0, { walking: true })) + ' M'
@@ -265,6 +266,7 @@ function mapPoint(e, low) {
 }
 function relocate(e) {
   const p = mapPoint(e, field.front)
+  move(p, 0, 0)
   // Snap occupied drops to the nearest free space, including on narrow screens.
   const free = (v) => orders.every((q, i) => selected === i || distance(q, v) >= 11)
   let target = p
