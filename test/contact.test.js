@@ -124,7 +124,7 @@ test('the default approach has a quiet interval, and forward deployments make ea
   }
   const start = firstShot(plan())
   assert.ok(start > 9 && start < 18)
-  assert.ok(firstShot(plan().map((p) => ({ ...p, z: 16 }))) < start)
+  assert.ok(firstShot(plan().map((p) => ({ ...p, z: 19 }))) < start)
 })
 
 test('a fresh encounter triggers a single pulse and injury takes priority', () => {

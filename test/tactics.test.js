@@ -13,7 +13,7 @@ test('pinned flags override proximity and flank draws a traversable side route',
   const s = create(orders, 33)
   const squad = s.units.slice(5, 10)
   const line = preview(p)
-  assert.equal(line.at(-1).x, -33)
+  assert.equal(line.at(-1).x, -48)
   assert.ok(line.some((pt) => pt.z < 0))
   assert.ok(squad.every((u) => u.order === 'A' && u.waypoints.length === 2))
   for (let i = 1; i < line.length; i++) assert.ok(walkable(line[i - 1], line[i]))

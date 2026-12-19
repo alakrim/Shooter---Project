@@ -1,7 +1,9 @@
+import { benchmark } from './benchmark.js'
 import './style.css'
 import { surveys } from './recon.js'
 import { phoneRoom } from './lan.js'
-import { preview } from './navigation.js'
+import { formations } from './formations.js'
+import { field, preview, move } from './navigation.js'
 import { recognition } from './conditions.js'
 import { roles, objectives, plan, opposing, route, clamp, distance } from './battle.js'
 import { icon, symbols } from './icons.js'
@@ -9,12 +11,14 @@ import { prepareWorld, start } from './play.js'
 import { audio } from './sound.js'
 
 audio.prepare()
+document.querySelector('#benchmark').onclick = benchmark
 
 const $ = (q) => document.querySelector(q)
 const map = $('#map'),
   markers = $('#markers'),
   modal = $('#modal')
 let orders = plan(),
+  plotting = false,
   selected = -1,
   drag = null
 document.querySelectorAll('[data-icon]').forEach((i) => (i.innerHTML = icon(i.dataset.icon)))
@@ -26,7 +30,7 @@ $('#sound').onclick = () => {
 }
 $('#help').onclick = () => {
   modal.innerHTML =
-    '<label>FIELD MANUAL / 01</label><h2>TAKE BLACK RIDGE</h2><p><strong>Deploy.</strong> Drag a squad in the blue zone, or select a role and tap the map. Tap a flag to pin it. Tap it again to restore automatic targeting. Advance goes straight in, Flank takes a side route, Hold defends the deployment spot. Medics heal within 5 m.</p><p><strong>Binoculars.</strong> Amber shows firing lanes. The blue ring estimates where a moving soldier becomes visible in the opening fog. The dashed ring marks weapon range.</p><p><strong>Control.</strong> Stand within 7 m of a flag with more soldiers than the enemy. Each captured flag earns 1 point per second. Reach 100, eliminate the enemy, or lead after 3 minutes.</p><p><strong>Fight.</strong> Move on the left, drag right to look and hold fire to shoot. Crouch to stay hidden. Flares expose both sides. Smoke covers a crossing. An amber reticle warns of a blocked shot. Duck behind cover when shells whistle. On death you switch soldiers.</p><button class="primary">RETURN TO MAP</button><button id="credits">SOUND CREDITS</button>'
+    '<label>FIELD MANUAL / 01</label><h2>TAKE BLACK RIDGE</h2><p><strong>Deploy.</strong> Drag a squad in the blue zone, or select a role and tap the map. Tap a flag to pin it. Tap it again to restore automatic targeting. Advance moves in, Flank goes around. Tap Route and place up to two stops. Hold defends your last stop or your starting position. Pinned and routed squads stay on mission. Plans replaces all orders. Medics heal within 5 m.</p><p><strong>Binoculars.</strong> Amber shows firing lanes. The blue ring estimates where a moving soldier becomes visible in the opening fog. The dashed ring marks weapon range.</p><p><strong>Control.</strong> Stand within 7 m of a flag with more soldiers than the enemy. Each captured flag earns 1 point per second. Reach 100, eliminate the enemy, or lead after 3 minutes.</p><p><strong>Fight.</strong> Move on the left, drag right to look and hold fire to shoot. Crouch to stay hidden. Flares expose both sides. Smoke covers a crossing. An amber reticle warns of a blocked shot. Duck behind cover when shells whistle. On death you switch soldiers.</p><button class="primary">RETURN TO MAP</button><button id="credits">SOUND CREDITS</button>'
   modal.querySelector('button').onclick = () => modal.close()
   $('#credits').onclick = () => {
     modal.innerHTML =
@@ -39,14 +43,17 @@ $('#help').onclick = () => {
   }
   modal.showModal()
 }
+const mx = (x) => 50 + (100 * x) / field.width,
+  mz = (z) => 50 + (100 * z) / field.depth
+$('.home').style.top = $('.hostile').style.bottom = mz(field.front) + '%'
 function place(el, p) {
-  el.style.left = 50 + p.x / 1.2 + '%'
-  el.style.top = 50 + p.z / 0.8 + '%'
+  el.style.left = mx(p.x) + '%'
+  el.style.top = mz(p.z) + '%'
 }
 for (const p of [...opposing(), ...objectives]) {
   const el = document.createElement(p.name ? 'button' : 'div')
   el.className = p.name ? 'point' : 'foe'
-  el.innerHTML = p.name ? '<b>' + p.name + '</b>' : icon('enemy')
+  el.innerHTML = p.name ? '<b>' + p.name + '</b><small>' + p.site + '</small>' : icon('enemy')
   if (p.name) {
     el.dataset.flag = p.name
     el.setAttribute('aria-label', 'Objective ' + p.name)
@@ -104,6 +111,7 @@ roles.forEach((role, i) => {
   units.push(unit)
 })
 function select(i) {
+  plotting = false
   selected = i
   draw()
 }
@@ -114,7 +122,17 @@ $('#sight').onclick = () => {
   $('#sight').setAttribute('aria-pressed', String(inspecting))
   draw()
 }
-let overview = false
+let overview = true
+$('#routes').setAttribute('aria-pressed', 'true')
+$('#plot').onclick = () => {
+  const order = orders[selected]
+  if (!plotting && order.via?.length) delete order.via
+  else {
+    plotting = !plotting
+    if (plotting && order.tactic === 'Flank') order.tactic = 'Advance'
+  }
+  draw()
+}
 $('#routes').onclick = () => {
   overview = !overview
   $('#routes').setAttribute('aria-pressed', String(overview))
@@ -127,6 +145,8 @@ $('#task').onclick = () => {
 }
 for (const btn of document.querySelectorAll('[data-tactic]')) {
   btn.onclick = () => {
+    plotting = false
+    if (btn.dataset.tactic === 'Flank') delete orders[selected].via
     orders[selected].tactic = btn.dataset.tactic
     draw()
   }
@@ -146,6 +166,13 @@ function draw() {
       : 'TERRAIN'
     : 'BLACK RIDGE'
   map.classList.toggle('editing', !!active)
+  map.classList.toggle('plotting', plotting)
+  if (plotting) {
+    $('#sector').textContent = 'TAP MAP  ·  ' + (active.via?.length ? '2 / 2' : '1 / 2')
+    $('.location h2').textContent = 'SET WAYPOINT'
+  }
+  $('#plot').setAttribute('aria-pressed', String(plotting))
+  $('#plot').textContent = plotting ? 'Finish' : active?.via?.length ? 'Clear path' : 'Route'
   $('#commands').hidden = !active
   $('#tip').hidden = !!active
   $('#tip').innerHTML =
@@ -153,10 +180,10 @@ function draw() {
     (inspecting
       ? 'Select a squad to see firing lanes'
       : overview
-        ? 'Select a squad to change orders'
+        ? 'Tap a squad to give orders'
         : 'Drag squads or tap to give orders')
   for (const el of document.querySelectorAll('[data-flag]')) {
-    el.disabled = !active
+    el.disabled = !active || plotting
     el.classList.toggle(
       'assigned',
       !!active && active.tactic !== 'Hold' && route(active).name === el.dataset.flag,
@@ -176,25 +203,38 @@ function draw() {
     place(unit, p)
     for (const el of [unit, cards[i]]) el.classList.toggle('active', focus)
     cards[i].querySelector('small').textContent =
-      p.flag || (p.tactic && p.tactic !== 'Advance')
+      p.flag || p.via?.length || (p.tactic && p.tactic !== 'Advance')
         ? hold
-          ? 'Defend position'
+          ? p.via?.length
+            ? 'Move & defend'
+            : 'Defend position'
           : (p.tactic || 'Advance') + ' → ' + route(p).name
         : roles[i].task
     if (!show || (!overview && !focus)) return
     const hue = focus ? '#ffba52' : '#79d7ff'
-    if (hold) {
-      lines.push(
-        '<circle cx="' + (50 + p.x / 1.2) + '" cy="' + (50 + p.z / 0.8) + '" r="6" stroke="' + hue + '" />',
-      )
-      return
-    }
     const points = preview(p, roles[i].hold)
-    const coords = points.map((v) => 50 + v.x / 1.2 + ',' + (50 + v.z / 0.8)).join(' ')
-    const end = points[points.length - 1]
-    const tx = 50 + end.x / 1.2,
-      ty = 50 + end.z / 0.8
-    lines.push(
+    const coords = points.map((v) => mx(v.x) + ',' + mz(v.z)).join(' ')
+    const end = points.at(-1)
+    const tx = mx(end.x),
+      ty = mz(end.z)
+    if (hold) lines.push('<circle cx="' + tx + '" cy="' + ty + '" r="4" stroke="' + hue + '" />')
+    if (focus)
+      p.via?.forEach((v, j) => {
+        lines.push(
+          '<g transform="translate(' +
+            mx(v.x) +
+            ' ' +
+            mz(v.z) +
+            ') scale(.67 1)"><circle r="2.15" fill="#141b1f" stroke="' +
+            hue +
+            '"/><text y=".95" font-size="2.8" font-weight="bold" text-anchor="middle" fill="' +
+            hue +
+            '">' +
+            (j + 1) +
+            '</text></g>',
+        )
+      })
+    lines.unshift(
       '<g opacity="' +
         (focus || !active ? 1 : 0.48) +
         '"><polyline points="' +
@@ -216,19 +256,22 @@ function draw() {
 }
 $('#paths').setAttribute('viewBox', '0 0 100 100')
 $('#paths').setAttribute('preserveAspectRatio', 'none')
-function relocate(e) {
+function mapPoint(e, low) {
   const r = map.getBoundingClientRect()
-  const p = {
-    x: clamp(((e.clientX - r.left) / r.width - 0.5) * 120, -51, 51),
-    z: clamp(((e.clientY - r.top) / r.height - 0.5) * 80, 16, 27),
+  return {
+    x: clamp(((e.clientX - r.left) / r.width - 0.5) * field.width, -field.deployX, field.deployX),
+    z: clamp(((e.clientY - r.top) / r.height - 0.5) * field.depth, low, field.rear),
   }
+}
+function relocate(e) {
+  const p = mapPoint(e, field.front)
   // Snap occupied drops to the nearest free space, including on narrow screens.
-  const free = (v) => orders.every((q, i) => selected === i || distance(q, v) >= 8)
+  const free = (v) => orders.every((q, i) => selected === i || distance(q, v) >= 11)
   let target = p
   if (!free(p)) {
     let best = Infinity
-    for (let x = -51; x <= 51; x++)
-      for (let z = 16; z <= 27; z++) {
+    for (let x = -field.deployX; x <= field.deployX; x++)
+      for (let z = field.front; z <= field.rear; z++) {
         const v = { x, z },
           d = distance(p, v)
         if (d < best && free(v)) {
@@ -243,12 +286,35 @@ function relocate(e) {
 map.onpointerdown = (e) => {
   if (e.target.closest('button') || selected < 0 || drag) return
   const r = map.getBoundingClientRect()
-  if (e.clientY > r.top + r.height * 0.66) relocate(e)
+  if (plotting) {
+    const point = mapPoint(e, -field.rear)
+    move(point, 0, 0)
+    const via = (orders[selected].via ??= [])
+    via.push(point)
+    plotting = via.length < 2
+    draw()
+  } else if (e.clientY > r.top + r.height * (mz(field.front) / 100 - 0.015)) relocate(e)
   else select(-1)
 }
-$('#reset').onclick = () => {
-  orders = plan()
-  select(-1)
+$('#plans').onclick = () => {
+  modal.innerHTML =
+    '<label>BLACK RIDGE / 144 × 96 M</label><h2>BATTLE PLANS</h2><p>Choose a starting plan to replace your orders.</p>'
+  for (const f of formations) {
+    const b = document.createElement('button')
+    b.className = 'formation'
+    b.innerHTML = '<strong>' + f.name + '</strong><span>' + f.detail + '</span>'
+    b.onclick = () => {
+      orders = f.orders()
+      overview = true
+      $('#routes').setAttribute('aria-pressed', 'true')
+      select(-1)
+      modal.close()
+    }
+    modal.append(b)
+  }
+  modal.insertAdjacentHTML('beforeend', '<button id="cancel">KEEP ORDERS</button>')
+  $('#cancel').onclick = () => modal.close()
+  modal.showModal()
 }
 draw()
 $('#start').onclick = () => {

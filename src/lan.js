@@ -39,7 +39,14 @@ export function validPacket(packet, first) {
     list(
       s.flags,
       3,
-      (f, i) => position(f) && f.name === 'ABC'[i] && [-1, 0, 1].includes(f.owner) && number(f.meter),
+      (f, i) =>
+        position(f) &&
+        Array.isArray(f.held) &&
+        f.held.length === 2 &&
+        f.held.every(number) &&
+        f.name === 'ABC'[i] &&
+        [-1, 0, 1].includes(f.owner) &&
+        number(f.meter),
     ) &&
     s.flags.length === 3 &&
     list(s.destroyed, cover.length, coverId) &&

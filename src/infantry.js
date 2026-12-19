@@ -7,7 +7,7 @@ const leather = 0x463124,
   canvas = 0x867758,
   bronze = 0xb59864
 // Hip-local meshes. The distant uniform intentionally omits the kit and all small hardware.
-export function body(side, role = -1) {
+export function body(side, role = -1, maxPerSide = 25) {
   const close = role >= 0,
     m = new Model()
   const coat = side ? 0x786146 : 0x415766,
@@ -156,7 +156,7 @@ export function body(side, role = -1) {
     weights[2 * i + 1] = Math.max(0, -vertices.getY(i) * 3.1)
   }
   geometry.setAttribute('uv', new T.BufferAttribute(weights, 2))
-  const capacity = close ? 5 : 25
+  const capacity = close ? maxPerSide / 5 : maxPerSide
   const pose = new T.InstancedBufferAttribute(new Float32Array(capacity * 4), 4)
   geometry.setAttribute('pose', pose.setUsage(T.DynamicDrawUsage))
   return geometry

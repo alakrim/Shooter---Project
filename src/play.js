@@ -429,7 +429,7 @@ function radar(w, h, k) {
   }
   for (const f of s.flags) {
     ctx.strokeStyle = [cyan, coral][f.owner] || '#faf3da8c'
-    ctx.strokeRect((f.x - p.x) * scale - k * 3, -p.z * scale - k * 3, k * 6, k * 6)
+    ctx.strokeRect((f.x - p.x) * scale - k * 3, (f.z - p.z) * scale - k * 3, k * 6, k * 6)
   }
   for (const cloud of s.screens)
     dot((cloud.x - p.x) * scale, (cloud.z - p.z) * scale, smokeRadius(s, cloud) * scale, '#f1f1e999')
@@ -574,7 +574,7 @@ function paint(dt) {
   ctx.textAlign = 'center'
   ctx.font = '700 ' + Math.round(k * 17) + 'px Barlow Condensed'
   for (const f of s.flags) {
-    const loc = world.project(f.x, 5.75, 0)
+    const loc = world.project(f.x, height(f.x, f.z) + 5.75, f.z)
     if (!loc || scoped || loc.y < h * 0.115) continue
     const tint = [cyan, coral][f.owner] || '#fff3dc'
     ctx.save()
@@ -778,4 +778,8 @@ export function start(plan, updateSound, connection = null) {
   world.reset()
   resize()
   resume()
+}
+
+export function benchmarkWorld() {
+  return prepareWorld() ? world : null
 }

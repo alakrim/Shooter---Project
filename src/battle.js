@@ -84,12 +84,15 @@ import {
   wall,
   move,
   approach,
+  field,
+  post,
   pathTo,
   walkable,
 } from './navigation.js'
 export { clamp, distance, objectives, plan, opposing, route, cover, wall, move } from './navigation.js'
 function soldier(id, p, role, side, slot, rng) {
   const target = route(p)
+  const goal = post(p, roles[role].hold, side, slot)
   const unit = {
     id,
     role,
@@ -110,14 +113,14 @@ function soldier(id, p, role, side, slot, rng) {
     cycle: 0,
     burst: 0,
     order: target.name,
-    gx: target.x + (slot - 2) * 2 + rng() * 2 - 1,
-    gz: (roles[role].hold + rng() * 4 - 2) * (side ? -1 : 1),
+    gx: goal.x + (rng() - 0.5) * 0.52,
+    gz: goal.z + (rng() - 0.5) * 0.72,
     target: -1,
     readyAt: 0,
     alertUntil: 0,
     death: 0,
     tactic: p.tactic || 'Advance',
-    locked: !!p.flag,
+    locked: !!p.flag || !!p.via?.length,
     waypoints: approach(p, side, slot),
     path: [],
     breachCount: 0,
@@ -127,13 +130,16 @@ function soldier(id, p, role, side, slot, rng) {
   }
   move(unit, 0, 0)
   if (unit.tactic === 'Hold') {
-    unit.gx = unit.x
-    unit.gz = unit.z
+    unit.gx = goal.x
+    unit.gz = goal.z
+    unit.waypoints.pop()
   }
   for (const wp of unit.waypoints) move(wp, 0, 0)
   return unit
 }
-export function create(orders = plan(), seed = Math.floor(Math.random() * 2 ** 32)) {
+export function create(orders = plan(), seed = Math.floor(Math.random() * 2 ** 32), size = 25) {
+  if (!Number.isInteger(size) || size < 5 || size > 50 || size % 5)
+    throw new RangeError('Use 5 to 50 troops in steps of five')
   const rng = random(seed)
   const units = []
   const enemy = opposing()
@@ -141,18 +147,24 @@ export function create(orders = plan(), seed = Math.floor(Math.random() * 2 ** 3
   if (rng() < 0.5) [enemy[0], enemy[1]] = [enemy[1], enemy[0]]
   // Pressure either outer approach instead of repeating a single opening.
   if (rng() < 0.6) enemy[1].tactic = 'Flank'
+  // Vary which approach gets overwatch. The red spawn marks remain accurate.
+  if (rng() < 0.5) [enemy[2], enemy[3]] = [enemy[3], enemy[2]]
   for (const [side, army] of [orders, enemy].entries()) {
     army.forEach((p, r) => {
-      for (let i = 0; i < 5; i++) units.push(soldier(units.length, p, r, side, i, rng))
+      for (let i = 0; i < size / 5; i++) {
+        const slot = size === 25 ? i : [2, 1, 3, 0, 4][i % 5]
+        const spawn = i < 5 ? p : { ...p, z: p.z + (side ? -1 : 1) * 3.2 }
+        units.push(soldier(units.length, spawn, r, side, slot, rng))
+      }
     })
   }
   return {
     rng,
     units,
-    flags: objectives.map((o) => ({ ...o, meter: 0, owner: -1 })),
+    flags: objectives.map((o) => ({ ...o, meter: 0, owner: -1, held: [0, 0] })),
     tick: 0,
     score: [0, 0],
-    alive: [25, 25],
+    alive: [size, size],
     events: [],
     winner: -1,
     impact: null,
@@ -178,7 +190,7 @@ export function assign(s, excluded = []) {
   return p.id
 }
 function damage(s, u, hp, killer) {
-  u.hp = Math.max(0, u.hp - hp)
+  u.hp = s.drill ? 100 : Math.max(0, u.hp - hp)
   s.events.push({
     kind: 'hit',
     x: u.x,
@@ -363,12 +375,25 @@ function bot(s, u) {
     z = u.gz
   // Once a lane is secured, leave guards and send other troops to reinforce.
   const holding = u.tactic === 'Hold'
-  if (!holding && !u.locked && !u.waypoints.length && s.tick > 1350 && (s.tick + u.id) % 90 === 0) {
+  // Leave guards on captured ground. Only mobile elements of unpinned
+  // squads can rotate and never until their own site is secured.
+  if (
+    !holding &&
+    !u.locked &&
+    !u.waypoints.length &&
+    s.tick > 1350 &&
+    (s.tick + u.id) % 90 === 0 &&
+    u.role !== 2 &&
+    u.role !== 3 &&
+    u.id % 5 >= 2 &&
+    s.flags.find((f) => f.name === u.order)?.owner === u.side
+  ) {
     const choices = s.flags.filter((f) => f.owner !== u.side)
-    if (choices.length && (u.id % 5 !== 0 || s.alive[u.side] < 8)) {
+    if (choices.length) {
       const f = choices.reduce((a, b) => (distance(a, u) < distance(b, u) ? a : b))
       u.gx = f.x + s.rng() * 9 - 4.5
-      u.gz = s.rng() * 7 - 3.5
+      u.gz = f.z + s.rng() * 7 - 3.5
+      u.order = f.name
     }
   }
   if (u.waypoints.length && distance(u, u.waypoints[0]) < 1.6) u.waypoints.shift()
@@ -467,8 +492,8 @@ function player(s, u, input) {
     const range = clamp(13 + input.pitch * 11, 5, 19)
     const length = wall(u.x, eye(u) + 0.8, u.z, a, 0, -b, range, s.obstacles)
     const cloud = {
-      x: clamp(u.x + a * length, -54, 54),
-      z: clamp(u.z - b * length, -37, 37),
+      x: clamp(u.x + a * length, -field.x, field.x),
+      z: clamp(u.z - b * length, -field.z, field.z),
       birth: s.tick + 21,
       id: u.id,
       sx: u.x,
@@ -515,7 +540,10 @@ function control(s) {
     if (f.meter === 1) f.owner = 0
     if (f.meter === -1) f.owner = 1
     if ((f.owner === 0 && f.meter <= 0) || (f.owner === 1 && f.meter >= 0)) f.owner = -1
-    if (f.owner >= 0) s.score[f.owner] += step
+    if (f.owner >= 0) {
+      s.score[f.owner] += step
+      f.held[f.owner]++
+    }
   }
   if (!s.alive[0] || !s.alive[1] || Math.max(...s.score) >= 100 || s.tick >= 30 * 180) {
     const diff = s.score[0] - s.score[1] || s.alive[0] - s.alive[1]
@@ -570,8 +598,8 @@ export function advance(s, inputs = {}) {
   if (s.screens.length && s.tick - s.screens[0].birth >= 270) s.screens.shift()
   if (s.dust && s.tick - s.dust.birth >= 108) s.dust = null
   if (s.tick >= firstShell - 50 && (s.tick - firstShell + 50) % shellInterval === 0) {
-    const x = s.rng() * 86 - 43,
-      z = s.rng() * 32 - 16
+    const x = s.rng() * 124 - 62,
+      z = s.rng() * 38 - 19
     s.impact = { x, z }
   }
   if (s.impact && fuze(s.tick) === 0) {

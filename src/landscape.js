@@ -9,11 +9,14 @@ const rock = [0x63574e, 0x514b44, 0x413b36, 0x6a6153]
 const gravel = new T.OctahedronGeometry(1)
 const trench = (x) => 19 + Math.sin(x * 0.5)
 const paths = [
+  [-59.4, 0.08],
+  [-48, -0.14],
   [-40.2, -0.12],
   [-14, -0.33],
   [2.25, 0.126],
   [22, -0.37],
   [37.4, 0.28],
+  [51, -0.21],
 ]
 const track = (x, slope, z) => x + slope * (z - 21) + Math.sin(z * 0.62) * 0.33
 
@@ -21,14 +24,14 @@ const track = (x, slope, z) => x + slope * (z - 21) + Math.sin(z * 0.62) * 0.33
 // One byte per 12.5 cm cell. Negative values are timber height, positive
 // values are water depth in cm. Footsteps reuse this map without ray casts.
 function surfaces() {
-  const width = 896,
-    rows = 640
+  const width = 1216,
+    rows = 832
   const cells = new Int8Array(width * rows)
   function add(a, b, c, plank = false) {
-    const minX = Math.max(-448, Math.floor(Math.min(a[0], b[0], c[0]) * 8))
-    const maxX = Math.min(447, Math.floor(Math.max(a[0], b[0], c[0]) * 8))
-    const minZ = Math.max(-320, Math.floor(Math.min(a[2], b[2], c[2]) * 8))
-    const maxZ = Math.min(319, Math.floor(Math.max(a[2], b[2], c[2]) * 8))
+    const minX = Math.max(-608, Math.floor(Math.min(a[0], b[0], c[0]) * 8))
+    const maxX = Math.min(607, Math.floor(Math.max(a[0], b[0], c[0]) * 8))
+    const minZ = Math.max(-416, Math.floor(Math.min(a[2], b[2], c[2]) * 8))
+    const maxZ = Math.min(415, Math.floor(Math.max(a[2], b[2], c[2]) * 8))
     const dx = b[0] - a[0],
       dz = b[2] - a[2],
       ex = c[0] - a[0],
@@ -43,11 +46,11 @@ function surfaces() {
         if (u < 0 || v < 0 || u + v > 1) continue
         const y = a[1] + u * (b[1] - a[1]) + v * (c[1] - a[1])
         const cm = Math.min(127, Math.round((y - height(x, z)) * 100))
-        const index = i + 448 + (j + 320) * width
+        const index = i + 608 + (j + 416) * width
         if (cm > Math.abs(cells[index])) cells[index] = plank ? -cm : cm
       }
   }
-  return { add, at: (x, z) => cells[Math.floor(x * 8) + 448 + (Math.floor(z * 8) + 320) * width] || 0 }
+  return { add, at: (x, z) => cells[Math.floor(x * 8) + 608 + (Math.floor(z * 8) + 416) * width] || 0 }
 }
 
 function soil(tiles, tile, r, surface) {
@@ -174,7 +177,7 @@ function timber(tile, r, pick, surface) {
     }
   }
   for (const s of [-1, 1]) {
-    for (let i = -130; i < 131; i++) {
+    for (let i = -169; i < 170; i++) {
       const x = i * 0.397,
         z = s * trench(x)
       if (i % 21 !== 0) plank(x, z, 1.63 + r() * 0.16, 0.345, Math.PI * 0.5 + r() * 0.044 - 0.022)
@@ -202,8 +205,8 @@ function timber(tile, r, pick, surface) {
       }
     }
     for (const [x0, slope] of paths) {
-      for (let i = 0; i < 61; i++) {
-        const d = 30 - i * 0.394,
+      for (let i = 0; i < 80; i++) {
+        const d = 37.5 - i * 0.394,
           x = track(x0, slope, d)
         if (Math.abs(d - trench(x * s)) < 1.07 || r() < 0.077 || (d < 9 && r() < 0.62)) continue
         const a = Math.atan(slope + 0.202 * Math.cos(d * 0.62))
@@ -428,7 +431,16 @@ function barriers(scene, material, r, pick) {
           z = c.z + (r() - 0.5) * 0.109
         const mid = c.top + (j + 0.5 - rows) * dy
         if (mid + dy * 0.5 < floor - 0.23) continue
-        if (bag) {
+        if (c.kind === 'timber') {
+          // Stacks of sawn beams with pale end grain, bound by dark straps.
+          m.box(u, mid, c.z, w - 0.012, dy - 0.016, c.d, pick(wood))
+          const long = c.d > c.w
+          for (const sign of [-1, 1]) {
+            if (long) m.box(u, mid, c.z + sign * c.d * 0.5, w * 0.9, dy * 0.83, 0.018, 0xa27b56)
+            else if (sign < 0 ? i === 0 : i === n - 1)
+              m.box(u + sign * w * 0.5, mid, c.z, 0.018, dy * 0.83, c.d * 0.87, 0x99805b)
+          }
+        } else if (bag) {
           const col = pick([0x74664a, 0x6c614a, 0x958263, 0x817455])
           // Soft chamfered shoulders and a pinched seam between courses.
           m.loft(
@@ -519,7 +531,8 @@ export function landscape(scene, material) {
   const surface = surfaces()
   soil(tiles, tile, r, surface)
   woods(tile, r, pick)
-  for (const f of objectives) tile(f.x, 0).bar(f.x, height(f.x, 0) - 0.5, 0, f.x, 5, 0, 0.052, iron)
+  for (const f of objectives)
+    tile(f.x, f.z).bar(f.x, height(f.x, f.z) - 0.5, f.z, f.x, height(f.x, f.z) + 5, f.z, 0.052, iron)
   for (const m of tiles.values()) m.timber = m.p.length / 3
   timber(tile, r, pick, surface)
   for (const m of tiles.values()) m.timberEnd = m.p.length / 3

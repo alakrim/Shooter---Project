@@ -120,12 +120,12 @@ export class World {
       if (m.material === solid) m.receiveShadow = m.castShadow = true
     })
     this.units = [0, 1].map((s) => [
-      pool(scene, body(s), infantry, 25),
-      pool(scene, thigh(s), solid, 50),
-      ...roles.map((_, role) => pool(scene, body(s, role), infantry, 5)),
+      pool(scene, body(s, -1, 50), infantry, 50),
+      pool(scene, thigh(s), solid, 100),
+      ...roles.map((_, role) => pool(scene, body(s, role, 50), infantry, 10)),
     ])
-    this.boots = pool(scene, boot(), solid, 100)
-    this.shoes = pool(scene, shoe(), solid, 100)
+    this.boots = pool(scene, boot(), solid, 200)
+    this.shoes = pool(scene, shoe(), solid, 200)
     this.shoes.receiveShadow = true
     this.boots.receiveShadow = true
     this.units.flat().forEach((m) => (m.receiveShadow = true))
@@ -143,7 +143,7 @@ export class World {
         ]),
         depthWrite: false,
       }),
-      50,
+      100,
     )
     this.screenClouds = pool(
       scene,
@@ -235,7 +235,7 @@ export class World {
         opacity: 0.91,
         depthWrite: false,
       }),
-      100,
+      200,
     )
     this.blood.renderOrder = 1
     this.pools = [
@@ -988,7 +988,8 @@ export class World {
     }
     fabric.needsUpdate = true
     this.flags.geometry.computeVertexNormals()
-    for (const f of s.flags) put(this.flags, f.x, 4.42, 0, 0, 0, 0, 1, 1, 1, flagColor(f.owner))
+    for (const f of s.flags)
+      put(this.flags, f.x, height(f.x, f.z) + 4.42, f.z, 0, 0, 0, 1, 1, 1, flagColor(f.owner))
     this.effects(s, dt, yaw)
     for (const mesh of this.pools) {
       mesh.visible = mesh.count > 0

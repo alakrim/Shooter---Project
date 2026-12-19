@@ -1,14 +1,20 @@
 import { height } from './ground.js'
 export const clamp = (n, a, b) => Math.max(a, Math.min(n, b))
 export const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
-export const objectives = [-33, 0, 33].map((x, i) => ({ x, z: 0, name: 'ABC'[i] }))
+// The planning canvas includes an unplayable margin for labels and controls.
+export const field = { width: 168, depth: 112, x: 72, z: 48, deployX: 67, front: 19, rear: 38 }
+export const objectives = [
+  { name: 'A', site: 'Quarry', x: -48, z: 7 },
+  { name: 'B', site: 'Relay', x: 0, z: 0 },
+  { name: 'C', site: 'Mill', x: 48, z: -7 },
+]
 export const plan = () =>
   [
-    [-39, 25],
-    [-13, 24],
-    [2, 26],
-    [38, 25],
-    [21, 26],
+    [-49, 31],
+    [-11, 28],
+    [6, 37],
+    [52, 34],
+    [36, 29],
   ].map(([x, z]) => ({ x, z }))
 export const opposing = () => plan().map((p) => ({ x: -p.x, z: -p.z }))
 export const route = (p) =>
@@ -33,6 +39,25 @@ for (const side of [-1, 1]) {
     cover.push({ x: x * side, z: z * side, w, d, h, kind: 'stone' })
   }
 }
+// Broken approaches around the three sites. Keep the centre of each flag
+// walkable. Banks between sectors limit fire along the entire front.
+for (const side of [-1, 1]) {
+  const edgeKind = side === 1 ? 'timber' : 'stone'
+  for (const [x, z, w, d, h, kind] of [
+    [60, 16, 8, 1, 1.16, 'bags'],
+    [51, 24, 6, 1, 1.12, 'bags'],
+    [33, 25, 6, 1, 1.08, 'bags'],
+    [9, 23, 5, 1, 1.18, 'bags'],
+    [56, -6, 1.4, 8, 2.45, edgeKind],
+    [51, -14, 7, 1.4, 1.5, edgeKind],
+    [43, -4, 5, 1.2, 1.25, edgeKind],
+    [63, 2, 6, 1.5, 1.55, edgeKind],
+    [39, -10, 1.2, 6, 2.3, edgeKind],
+    [5.8, 2.8, 1, 6, 2.15, 'stone'],
+    [3.8, 7.6, 4, 1.1, 1.14, 'bags'],
+  ])
+    cover.push({ x: x * side, z: z * side, w, d, h, kind })
+}
 cover.forEach((c, id) => {
   c.id = id
   c.top = height(c.x, c.z) + c.h
@@ -56,8 +81,8 @@ export function wall(x, y, z, dx, dy, dz, max, obstacles = cover) {
   return max
 }
 export function move(p, dx, dz, obstacles = cover) {
-  p.x = clamp(p.x + dx, -54, 54)
-  p.z = clamp(p.z + dz, -37, 37)
+  p.x = clamp(p.x + dx, -field.x, field.x)
+  p.z = clamp(p.z + dz, -field.z, field.z)
   for (const c of obstacles) {
     const x = p.x - c.x,
       z = p.z - c.z,
@@ -74,14 +99,21 @@ export function move(p, dx, dz, obstacles = cover) {
 // An order can pin a flag independently of the deployment point.
 export const tactics = ['Advance', 'Flank', 'Hold']
 export function approach(p, side = 0, slot = 2) {
+  if (p.via?.length) {
+    return p.via.map((point) => {
+      const wp = { x: point.x + (slot - 2) * 1.03, z: point.z }
+      move(wp, 0, 0)
+      return wp
+    })
+  }
   if (p.tactic !== 'Flank') return []
   const f = route(p)
   const sign = side ? -1 : 1,
     flank = p.x >= f.x ? 1 : -1
   const spread = (slot - 2) * 0.86
   return [
-    { x: f.x + flank * (11 + spread), z: sign * 8 },
-    { x: f.x + flank * (9 + spread), z: sign * (-3 + spread * 0.65) },
+    { x: f.x + flank * (11 + spread), z: f.z + sign * 10 },
+    { x: f.x + flank * (9 + spread), z: f.z + sign * (-8 + spread * 0.65) },
   ]
 }
 
@@ -163,11 +195,35 @@ export function pathTo(from, goal, obstacles = cover) {
   }
   return path.reverse()
 }
-export function preview(p, hold = 0) {
-  if (p.tactic === 'Hold') return [p]
-  const points = [p]
-  for (const goal of [...approach(p), { x: route(p).x, z: hold }]) {
-    points.push(...pathTo(points[points.length - 1], goal))
+// Fire support stays on the side of the site chosen during deployment.
+// Infantry spread inside the capture radius. A plotted hold ends at the
+// last rally point, even when the automatic objective would be elsewhere.
+export function post(p, hold, side = 0, slot = 2) {
+  const f = route(p)
+  const sign = side ? -1 : 1
+  const spread = slot - 2
+  if (p.tactic === 'Hold') {
+    const end = p.via?.at(-1) ?? p
+    const goal = { x: end.x + spread * 1.45, z: end.z + (slot % 2) * 1.5 * sign }
+    move(goal, 0, 0)
+    return goal
   }
+  const flank = p.tactic === 'Flank' ? -1 : 1
+  const bias = clamp(((p.via?.at(-1) ?? p).x - f.x) * 0.44, -9, 9)
+  const anchor = hold >= 8
+  const goal = {
+    x: f.x + (anchor ? bias : 0) + spread * (anchor ? 2.6 : 1.67),
+    z: f.z + sign * flank * (hold + (slot % 2) * 1.16),
+  }
+  move(goal, 0, 0)
+  return goal
+}
+
+export function preview(p, hold = 0) {
+  if (p.tactic === 'Hold' && !p.via?.length) return [p]
+  const points = [p]
+  const goals = approach(p)
+  if (p.tactic !== 'Hold') goals.push(post(p, hold))
+  for (const goal of goals) points.push(...pathTo(points.at(-1), goal))
   return points
 }

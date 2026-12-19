@@ -1,4 +1,4 @@
-import { roles, step } from './battle.js'
+import { roles, step, objectives } from './battle.js'
 import { icon, symbols } from './icons.js'
 
 // Attribute all squad kills, including any turns the player took as that squad.
@@ -50,7 +50,22 @@ export function report(s, frags, online) {
     frags +
     ' PERSONAL KILLS</div><table><thead><tr><th>SQUAD</th><th>ORDER</th><th>KILLS</th><th>ALIVE</th></tr></thead><tbody>' +
     rows +
-    '</tbody></table><div class="actions"><button id="leave">' +
+    '</tbody></table><div class="sectors">' +
+    s.flags
+      .map(
+        (f, i) =>
+          '<span>' +
+          f.name +
+          ' · ' +
+          objectives[i].site +
+          ' <b>' +
+          Math.floor(f.held[0] * step) +
+          's</b> / <em>' +
+          Math.floor(f.held[1] * step) +
+          's</em></span>',
+      )
+      .join('') +
+    '</div><div class="actions"><button id="leave">' +
     (online ? 'RETURN TO MAP' : 'CHANGE ORDERS') +
     '</button><button class="primary" ' +
     (online ? 'hidden' : '') +

@@ -10,7 +10,7 @@ function run(approach) {
     wounds = []
   for (let i = 0; i < trials; i++) {
     const orders = plan()
-    if (approach === 'Front line') for (const p of orders) p.z = 16
+    if (approach === 'Front line') for (const p of orders) p.z = 19
     const s = create(orders, Math.imul(i + 1, 2654435761) >>> 0)
     const sprint = approach === 'Push forward'
     const p = sprint || approach === 'Stay crouched' ? s.units[assign(s)] : null

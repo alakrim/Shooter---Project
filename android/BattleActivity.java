@@ -2,6 +2,7 @@ package game.ashline.ridge;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.os.Build;
 import android.net.*;
 import java.net.Inet4Address;
 import android.view.View;
@@ -77,11 +78,16 @@ public final class BattleActivity extends Activity {
         game.setKeepScreenOn(true);
         game.setBackgroundColor(0xff101416);
         game.getSettings().setJavaScriptEnabled(true);
+        game.getSettings().setDomStorageEnabled(true);
         game.getSettings().setAllowFileAccess(false);
         game.getSettings().setAllowContentAccess(false);
         game.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView view, String url) {
-                if ((ORIGIN + "index.html").equals(url)) bindChannel();
+                if ((ORIGIN + "index.html").equals(url)) {
+                    String device = Build.MANUFACTURER + " " + Build.MODEL + " · Android " + Build.VERSION.RELEASE;
+                    view.evaluateJavascript("window.ashlineDevice=" + org.json.JSONObject.quote(device), null);
+                    bindChannel();
+                }
             }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest req) {
                 return true;

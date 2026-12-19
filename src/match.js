@@ -1,5 +1,5 @@
 import { create, assign, advance, clamp } from './battle.js'
-import { tactics } from './navigation.js'
+import { tactics, field } from './navigation.js'
 import { snapshot } from './protocol.js'
 
 export const valid = (orders) =>
@@ -8,10 +8,20 @@ export const valid = (orders) =>
   orders.every(
     (p) =>
       Number.isFinite(p?.x) &&
-      Math.abs(p.x) <= 51 &&
+      Math.abs(p.x) <= field.deployX &&
       Number.isFinite(p.z) &&
-      p.z >= 16 &&
-      p.z <= 27 &&
+      p.z >= field.front &&
+      p.z <= field.rear &&
+      (p.via === undefined ||
+        (Array.isArray(p.via) &&
+          p.via.length <= 2 &&
+          p.via.every(
+            (v) =>
+              Number.isFinite(v?.x) &&
+              Number.isFinite(v.z) &&
+              Math.abs(v.x) <= field.deployX &&
+              Math.abs(v.z) <= field.rear,
+          ))) &&
       (p.flag === undefined || ['A', 'B', 'C'].includes(p.flag)) &&
       (p.tactic === undefined || tactics.includes(p.tactic)),
   )

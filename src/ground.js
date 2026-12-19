@@ -17,7 +17,7 @@ for (const [x, z, r] of [
   craters.push({ x, z, r }, { x: -x, z: -z, r })
 }
 function raw(x, z) {
-  const edge = Math.max(Math.abs(x) - 52, Math.abs(z) - 35, 0)
+  const edge = Math.max(Math.abs(x) - 71, Math.abs(z) - 47, 0)
   let y =
     0.14 * Math.sin(x * 0.48 + z * 0.24) +
     0.1 * Math.sin(z * 0.77 - x * 0.19) +
@@ -26,6 +26,17 @@ function raw(x, z) {
     Math.min(7.7, edge * 0.31) *
     (0.86 + 0.27 * Math.cos(x * 0.26 + z * 0.14) + 0.35 * Math.sin(x * 0.13 - z * 0.29))
   y -= Math.max(0, 1 - Math.abs(Math.abs(z) - 19 - Math.sin(x * 0.5)) * 0.44) * 0.81
+  // Two reverse slopes screen lateral movement. The gap on each ridge is
+  // a crossing, not a blanket sight penalty. Rays use this exact mesh.
+  const side = x < 0 ? -1 : 1
+  const bank = Math.abs(Math.abs(x) - 24 - 1.7 * Math.sin(z * 0.21))
+  const pass = Math.min(1, Math.max(0, (Math.abs(z * side - 9) - 2.4) / 4))
+  const length = Math.min(1, Math.max(0, (30 - Math.abs(z)) / 9))
+  if (bank < 6) y += (1 + Math.cos((bank * Math.PI) / 6)) * 1.24 * pass * length
+  // A cut in the quarry floor and a sunken approach beside the mill.
+  const cut = Math.hypot((Math.abs(x) - 48) / 13, (side * z + 7) / 11)
+  if (cut < 1) y -= (1 + Math.cos(cut * Math.PI)) * (side < 0 ? 0.77 : 0.33)
+  y -= Math.max(0, 1 - Math.abs(Math.abs(x) - 61 + Math.sin(z * 0.36)) * 0.38) * 0.86
   for (const c of craters) {
     if (Math.abs(x - c.x) > c.r || Math.abs(z - c.z) > c.r) continue
     const l = Math.hypot(x - c.x, z - c.z) / c.r
