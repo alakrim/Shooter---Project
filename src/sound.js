@@ -1,7 +1,34 @@
-import { clamp, distance, fuze, sight } from './battle.js'
+import { clamp, distance, fuze, sight, wall } from './battle.js'
 import { height } from './ground.js'
 import { foley } from './foley.js'
 import { rainfall } from './weather.js'
+import cues from './sounds.json' with { type: 'json' }
+
+// Keep the near microphone for the listener's own weapon. Walls and distance
+// roll off high frequencies, while smoke only affects sight.
+export function reportMix(e, p, obstacles) {
+  const d = distance(e, p)
+  const close = e.id === p.id
+  const behind =
+    !close &&
+    d > 1 &&
+    wall(
+      e.x,
+      e.y,
+      e.z,
+      (p.x - e.x) / d,
+      (height(p.x, p.z) + sight.eyeHeight(p.crouch) - e.y) / d,
+      (p.z - e.z) / d,
+      d,
+      obstacles,
+    ) < d
+  return {
+    mid: !close && (behind || d > 10),
+    hz: behind ? 980 : d > 6 ? 15000 / (1 + d * 0.074) : 0,
+    gain: close ? 1.31 : ((behind ? 0.53 : 1) * 0.86) / (1 + d * 0.078),
+    delay: close ? 0 : d / 343,
+  }
+}
 
 function bearing(e, p, yaw, d) {
   return ((e.x - p.x) * Math.cos(yaw) + (e.z - p.z) * Math.sin(yaw)) / (d + 0.1)
@@ -31,6 +58,21 @@ export const audio = {
   enabled: true,
   active: false,
   voices: 0,
+  internal: new Set(),
+  async prepare() {
+    // Load while the orders map is open. One compressed stream, one decode.
+    // Keep procedural sound available while loading and on unsupported devices.
+    try {
+      const file = await fetch(new URL('./field.ogg', import.meta.url))
+      if (!file.ok) throw new Error('Audio request failed')
+      const decoder = new OfflineAudioContext(1, 1, 32000)
+      const bank = await decoder.decodeAudioData(await file.arrayBuffer())
+      if (bank.duration < cues.downpour[0] + cues.downpour[1]) throw new Error('Incomplete audio')
+      this.bank = bank
+    } catch (error) {
+      console.warn('Using procedural battlefield audio', error)
+    }
+  },
   toggle() {
     this.enabled = !this.enabled
     this.mix(this.active)
@@ -52,13 +94,18 @@ export const audio = {
       this.noise = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate)
       const a = this.noise.getChannelData(0)
       for (let i = 0; i < a.length; i++) a[i] = Math.random() * 2 - 1
-      const loop = (hz, volume, pan, offset) => {
+      const loop = (hz, volume, pan, offset, rain = false) => {
         const wind = ctx.createBufferSource(),
           filter = ctx.createBiquadFilter(),
           gain = ctx.createGain(),
           lr = ctx.createStereoPanner()
-        wind.buffer = this.noise
+        wind.buffer = rain && this.bank ? this.bank : this.noise
         wind.loop = true
+        if (rain && this.bank) {
+          wind.loopStart = cues.downpour[0]
+          wind.loopEnd = wind.loopStart + cues.downpour[1]
+          offset += wind.loopStart
+        }
         filter.frequency.value = hz
         gain.gain.value = volume
         lr.pan.value = pan
@@ -66,8 +113,9 @@ export const audio = {
         wind.start(0, offset)
         return gain.gain
       }
-      loop(262, 0.39, 0, 0)
-      this.rain = [loop(5500, 0, -0.8, 0.72), loop(4900, 0, 0.8, 1.58)]
+      loop(262, 0.28, 0, 0)
+      this.rainLevel = this.bank ? 0.48 : 0.052
+      this.rain = [loop(7500, 0, -0.8, 0.72, true), loop(6950, 0, 0.8, 2.37, true)]
       this.whine = ctx.createOscillator()
       this.approach = ctx.createStereoPanner()
       this.warning = ctx.createGain()
@@ -79,7 +127,9 @@ export const audio = {
     this.mix(true)
   },
   reset() {
+    this.quiet()
     this.next = this.cryAt = this.crackAt = this.footAt = this.debrisAt = this.beat = this.breath = 0
+    this.gaspAt = this.casingAt = this.panic = this.steps = this.shots = this.breathIndex = 0
     this.shock = 0
     this.loading = false
     this.lastTick = -1
@@ -87,6 +137,11 @@ export const audio = {
       this.outside.frequency.setTargetAtTime(18000, this.ctx.currentTime, 0.015)
       this.warning.gain.setTargetAtTime(0, this.ctx.currentTime, 0.01)
     }
+  },
+  quiet() {
+    // A soldier's pulse and breathing must not follow a transfer.
+    for (const source of this.internal) source.stop()
+    this.internal.clear()
   },
   mix(active) {
     this.active = active
@@ -96,7 +151,11 @@ export const audio = {
   // Limit transients, reserving room for the listener, close cracks and shells.
   output(src, node, gain, pan, close, at, duration, offset = 0) {
     this.voices++
-    src.onended = () => this.voices--
+    if (close) this.internal.add(src)
+    src.onended = () => {
+      this.internal.delete(src)
+      this.voices--
+    }
     const lr = this.ctx.createStereoPanner()
     lr.pan.value = clamp(pan, -1, 1)
     node
@@ -106,15 +165,31 @@ export const audio = {
     src.start(at, offset)
     src.stop(at + duration)
   },
-  sample(name, volume, pan = 0, rate = 1, close = false) {
+  sample(name, volume, pan = 0, rate = 1, close = false, delay = 0, hz = 0) {
     const c = this.ctx
     if (!c || !this.enabled || !this.active || this.voices >= 48) return
     const src = c.createBufferSource(),
       gain = c.createGain()
-    src.buffer = this.samples[name]
+    const cue = this.bank && cues[name]
+    src.buffer = cue ? this.bank : this.samples[name]
+    let node = src
+    if (hz) {
+      node = c.createBiquadFilter()
+      node.frequency.value = hz
+      src.connect(node)
+    }
     src.playbackRate.value = rate
     gain.gain.value = volume
-    this.output(src, src, gain, pan, close, c.currentTime, src.buffer.duration / rate)
+    this.output(
+      src,
+      node,
+      gain,
+      pan,
+      close,
+      c.currentTime + delay,
+      (cue ? cue[1] : src.buffer.duration) / rate,
+      cue ? cue[0] : 0,
+    )
   },
   voice(freq, end, duration, volume, pan = 0, mode = 'noise', delay = 0, close = false) {
     const c = this.ctx
@@ -144,7 +219,11 @@ export const audio = {
     const pan = me ? 0 : bearing(u, p, yaw, d)
     if (!me) this.footAt = t + 0.104
     const volume = (u.crouch ? 0.34 : 1) * (me ? 0.63 : 0.45 / (1 + d * 0.55))
-    this.sample(surface < 0 ? 'wood' : surface > 0 ? 'water' : 'mud', volume, pan, 0.9 + Math.random() * 0.2)
+    const type = surface < 0 ? 'wood' : surface > 0 ? 'water' : 'mud'
+    const variant = 1 + Math.floor(Math.random() * (surface > 0 ? 2 : 3))
+    this.sample(this.bank ? type + variant : type, volume, pan, 0.9 + Math.random() * 0.17)
+    if (me && this.bank && ++this.steps % 2 === 0)
+      this.sample(this.steps % 4 ? 'gear1' : 'gear2', volume * 0.29, 0.09, 0.96)
   },
   update(s, p, yaw) {
     if (!this.ctx || !this.enabled || !this.active || this.lastTick === s.tick) return
@@ -152,10 +231,11 @@ export const audio = {
     this.lastTick = s.tick
     const t = this.ctx.currentTime
     this.shock = Math.max(0, this.shock - dt * 0.56)
+    this.panic = Math.max(0, this.panic - dt / 7.5)
     const pressure = Math.max(this.shock, p.suppression * 0.63, clamp((43 - p.hp) / 52, 0, 0.72))
     this.outside.frequency.setTargetAtTime(18000 * Math.exp(-3.34 * pressure), t, 0.055)
     const wet = rainfall(s.tick)
-    for (const channel of this.rain) channel.setTargetAtTime(0.016 + 0.049 * wet, t, 0.18)
+    for (const channel of this.rain) channel.setTargetAtTime(this.rainLevel * (0.3 + 0.7 * wet), t, 0.18)
     let whistle = 0
     if (s.impact) {
       const d = distance(s.impact, p),
@@ -169,19 +249,23 @@ export const audio = {
     const loading = p.load > 0
     if (loading !== this.loading) {
       this.loading = loading
-      this.sample('bolt', 0.37, 0.18, this.loading ? 0.74 : 1.04)
+      this.sample(this.bank ? (loading ? 'bolt1' : 'bolt2') : 'bolt', 0.42, 0.18, loading ? 0.9 : 1.04)
     }
-    if (pressure > 0.22 && t >= this.beat) {
-      this.beat = t + 0.9 - 0.43 * pressure
-      this.voice(126, 56, 0.25, 0.36 * pressure, 0, 'sine', 0, true)
-      this.voice(101, 52, 0.28, 0.29 * pressure, 0, 'sine', 0.146, true)
+    const nerves = Math.max(pressure, this.panic)
+    if (nerves > 0.22 && t >= this.beat) {
+      this.beat = t + 0.9 - 0.43 * nerves
+      this.voice(126, 56, 0.25, 0.36 * nerves, 0, 'sine', 0, true)
+      this.voice(101, 52, 0.28, 0.29 * nerves, 0, 'sine', 0.146, true)
     }
-    if ((pressure > 0.2 || p.walking) && t >= this.breath) {
-      this.breath = t + 1.79 - 0.6 * pressure
-      this.sample('breath', 0.14 + 0.66 * pressure, 0, 0.76 + 0.29 * pressure, true)
+    if ((nerves > 0.12 || p.walking) && t >= this.breath) {
+      const effort = Math.max(this.panic, pressure * 0.72)
+      const variant = (effort > 0.55 ? 0 : 2) + (this.breathIndex++ % 2)
+      const rate = 0.83 + 0.27 * effort + Math.random() * 0.08
+      this.breath = t + 1.12 / rate + (1 - effort) * (0.53 + Math.random() * 0.29)
+      this.sample(this.bank ? 'pant' + variant : 'breath', 0.16 + 0.94 * effort, 0, rate, true)
     }
   },
-  event(e, p, yaw = p.yaw) {
+  event(e, p, yaw = p.yaw, obstacles) {
     if (!this.ctx || !this.enabled || !this.active) return
     const d = distance(e, p),
       me = p.id === e.id,
@@ -190,9 +274,22 @@ export const audio = {
     if (e.kind === 'shell') {
       const v = 1.42 / (1 + d * 0.062)
       const delay = d / 343
-      this.voice(2800, 56, 1.96, v, pan, 'noise', delay)
-      this.voice(116, 28, 1.35, v, 0, 'sine', delay)
-      this.voice(560, 98, 1.8, v * 0.69, -pan, 'noise', delay + 0.19)
+      if (this.bank) {
+        this.sample(
+          Math.random() < 0.5 ? 'shell1' : 'shell2',
+          v * 1.22,
+          pan,
+          0.87 + Math.random() * 0.15,
+          false,
+          delay,
+          d > 18 ? 2600 : 0,
+        )
+        this.voice(1800, 70, 0.36, v * 0.48, pan, 'noise', delay)
+      } else {
+        this.voice(2800, 56, 1.96, v, pan, 'noise', delay)
+        this.voice(560, 98, 1.8, v * 0.69, -pan, 'noise', delay + 0.19)
+      }
+      this.voice(116, 28, 1.35, this.bank ? v * 0.62 : v, 0, 'sine', delay)
       this.shock = Math.max(this.shock, clamp((16 - d) / 11, 0, 1))
       if (d < 9) this.voice(3040, 2260, 1.7, 0.023, 0, 'sine', 0.04, true)
     } else if (e.kind === 'shot') {
@@ -214,6 +311,17 @@ export const audio = {
       }
       if (!me && (t < this.next || this.voices >= 34)) return
       this.next = t + 0.05
+      if (this.bank) {
+        const { mid, gain, delay, hz } = reportMix(e, p, obstacles)
+        const variant = mid ? 2 : me ? this.shots++ % 2 : Math.floor(Math.random() * 2)
+        const rate = [0.98, 1.02, 0.92, 0.89, 1.09][e.role] + (Math.random() - 0.5) * 0.064
+        this.sample('fire' + e.role + variant, gain, pan, rate, false, delay, hz)
+        if (me && t >= this.casingAt) {
+          this.casingAt = t + 0.32
+          this.sample(Math.random() < 0.5 ? 'case1' : 'case2', 0.15, 0.42, 0.95, false, 0.24)
+        }
+        return
+      }
       const v = me ? 0.97 : 0.56 / (1 + d * 0.147),
         delay = d / 343
       this.voice(me ? 9700 : 5500 / (1 + d * 0.043), 320, 0.255, v, pan, 'noise', delay)
@@ -229,9 +337,26 @@ export const audio = {
         this.sample('bolt', 0.29, -0.25, 1.4)
         this.voice(2500, 780, 1.7, 0.3, 0, 'noise', 0.68)
       }
-    } else if (e.dead && t >= this.cryAt && d < 29) {
-      this.cryAt = t + 0.73
-      this.sample('cry', 0.76 / (1 + d * 0.16), pan, 0.75 + Math.random() * 0.42)
+    } else if (e.kind === 'hit' && me && !e.dead && p.hp > 0) {
+      // A wound is startling even at high health. A burst prolongs the
+      // response without layering gasps or interrupting every breath.
+      this.panic = 1
+      if (t >= this.gaspAt) {
+        this.gaspAt = t + 1.4
+        this.quiet()
+        this.beat = t
+        this.breath = t + 0.215
+        this.voice(740, 81, 0.24, 0.89, 0, 'noise', 0, true)
+        if (this.bank)
+          this.sample(Math.random() < 0.5 ? 'hurt1' : 'hurt2', 0.69, 0, 0.91 + Math.random() * 0.09, true)
+      }
+    } else if (e.dead) {
+      if (me) this.quiet()
+      if (t >= this.cryAt && d < 29) {
+        this.cryAt = t + 0.86
+        const name = (Math.random() < 0.33 ? 'cry' : 'fall') + (Math.random() < 0.5 ? '1' : '2')
+        this.sample(this.bank ? name : 'cry', 0.76 / (1 + d * 0.16), pan, 0.84 + Math.random() * 0.22)
+      }
     } else if (me || e.by === p.id) this.voice(930, 134, 0.23, 0.68)
   },
 }

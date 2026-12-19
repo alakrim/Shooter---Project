@@ -7,6 +7,8 @@ import { icon, symbols } from './icons.js'
 import { prepareWorld, start } from './play.js'
 import { audio } from './sound.js'
 
+audio.prepare()
+
 const $ = (q) => document.querySelector(q)
 const map = $('#map'),
   markers = $('#markers'),
@@ -23,8 +25,17 @@ $('#sound').onclick = () => {
 }
 $('#help').onclick = () => {
   modal.innerHTML =
-    '<label>FIELD MANUAL / 01</label><h2>TAKE BLACK RIDGE</h2><p><strong>Deploy.</strong> Drag a squad in the blue zone, or select a role and tap the map. Tap a flag to pin it. Tap it again to restore automatic targeting. Advance goes straight in, Flank takes a side route, Hold defends the deployment spot. Medics heal within 5 m.</p><p><strong>Binoculars.</strong> Amber shows where the center soldier can spot standing enemies from deployment. The dashed circle marks spotting range. Light bars mark cover.</p><p><strong>Control.</strong> Stand within 7 m of a flag with more soldiers than the enemy. Each captured flag earns 1 point per second. Reach 100, eliminate the enemy, or lead after 3 minutes.</p><p><strong>Fight.</strong> Move on the left, drag right to look and hold fire to shoot. Throw smoke to hide a crossing. Watch for artillery breaches. Swap soldiers or take over automatically on death.</p><button class="primary">RETURN TO MAP</button>'
+    '<label>FIELD MANUAL / 01</label><h2>TAKE BLACK RIDGE</h2><p><strong>Deploy.</strong> Drag a squad in the blue zone, or select a role and tap the map. Tap a flag to pin it. Tap it again to restore automatic targeting. Advance goes straight in, Flank takes a side route, Hold defends the deployment spot. Medics heal within 5 m.</p><p><strong>Binoculars.</strong> Amber shows where the center soldier can spot standing enemies from deployment. The dashed circle marks spotting range. Light bars mark cover.</p><p><strong>Control.</strong> Stand within 7 m of a flag with more soldiers than the enemy. Each captured flag earns 1 point per second. Reach 100, eliminate the enemy, or lead after 3 minutes.</p><p><strong>Fight.</strong> Move on the left, drag right to look and hold fire to shoot. Throw smoke to hide a crossing. Crouch behind cover when you hear incoming shells. Nearby impacts splash mud across your view. Swap soldiers or take over automatically on death.</p><button class="primary">RETURN TO MAP</button><button id="credits">SOUND CREDITS</button>'
   modal.querySelector('button').onclick = () => modal.close()
+  $('#credits').onclick = () => {
+    modal.innerHTML =
+      '<label>BLACK RIDGE / AUDIO</label><h2>SOUND CREDITS</h2>' +
+      '<p><strong>Oculus Audio Pack 01</strong> by Oculus VR, LLC. Voice, gear, footsteps and rain. Edited, filtered, mixed and converted to mono. CC BY 4.0.</p>' +
+      '<p>developers.meta.com/vr/downloads/package/oculus-audio-pack-1/<br>creativecommons.org/licenses/by/4.0/</p>' +
+      '<p><strong>The Free Firearm Sound Library</strong> by Ben Jaszczak, Brian Nelson, Kevin Heras and Matthew Nanney. Water and blast effects by rubberduck. CC0 1.0.</p>' +
+      '<button class="primary">RETURN TO MAP</button>'
+    modal.querySelector('button').onclick = () => modal.close()
+  }
   modal.showModal()
 }
 function place(el, p) {

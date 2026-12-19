@@ -307,7 +307,7 @@ function tick() {
 function events(list) {
   for (const e of list) {
     world.event(e, p)
-    audio.event(e, p, input.yaw)
+    audio.event(e, p, input.yaw, s.obstacles)
     if (e.kind === 'hit') {
       if (e.by === p.id) {
         hit = e.dead ? 0.36 : 0.17

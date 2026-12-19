@@ -307,3 +307,32 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
+
+Ashline field audio (field.ogg)
+
+"Oculus Audio Pack 01" by Oculus VR, LLC
+https://developers.meta.com/vr/downloads/package/oculus-audio-pack-1/
+Licensed under CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+Files renamed to the UCS naming convention; OGG previews transcoded from the original WAVs.
+Source and license: https://github.com/facebookincubator/Meta-open-sound/tree/514c926efecdb3c7812bf00eedf8e5c8d61dd681/corpora/oculus-audio-pack
+Includes MaleBreathing 01, Male01/02 Hurt 03, Death 01 and DeathScream 01,
+ShellCasingConcrete and ShellCasingGrass 01, MovementWithGear and LeverPull
+01-02, ShoeWoodRun and ShoeDirtRun 01-03, and ForestRain loop 01.
+
+The Free Firearm Sound Library by Ben Jaszczak, Brian Nelson, Kevin Heras
+and Matthew Nanney, CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/
+https://opengameart.org/content/the-free-firearm-sound-library
+Single takes from Sidekick Sounds, https://github.com/blkpanfa/sidekick-sounds/tree/a3feb1228cb2613effffb58afd052ba2a63cc147
+Springfield 1917, SKS, Mosin-Nagant, Model 1894 and PPSh. Near takes 1-2
+and mid take 1 for each except PPSh which uses mid take 2.
+
+Additional effects by rubberduck, CC0 1.0
+https://opengameart.org/content/25-cc0-bang-firework-sfx
+https://opengameart.org/content/100-cc0-sfx-2
+https://opengameart.org/content/40-cc0-water-splash-slime-sfx
+Cannon 02 and 04, thunder 01 via https://github.com/Robj1925/free-sfx-library/tree/813cc8a0956de622a273504a2d173e1462894e3b/sounds/lavender-cc0-sounds
+Splash 03-04 via https://github.com/seyedpouramir/alvana-audio/tree/2f72421901cab835406ea29e87a9d11702030551/sfx/water
+
+Ashline edits include mono conversion, trimming, level changes, filtering,
+fades, splitting breaths, layering the blasts and looping rain. Cues are
+packed into one 32 kHz Ogg Vorbis stream. In-game pitch, mixing and timing vary.

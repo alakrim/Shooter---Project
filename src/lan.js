@@ -13,7 +13,13 @@ function event(e) {
   if (!Number.isInteger(e.id) || e.id < 0 || e.id >= 50) return false
   if (e.kind === 'throw') return true
   if (e.kind === 'hit') return number(e.y)
-  return e.kind === 'shot' && [e.y, e.ex, e.ey, e.ez, e.dx, e.dz, e.role].every(number)
+  return (
+    e.kind === 'shot' &&
+    Number.isInteger(e.role) &&
+    e.role >= 0 &&
+    e.role < 5 &&
+    [e.y, e.ex, e.ey, e.ez, e.dx, e.dz].every(number)
+  )
 }
 
 export function validPacket(packet, first) {
