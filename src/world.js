@@ -1,6 +1,8 @@
 import * as T from 'three'
+import { lighting } from './light.js'
 import { height, random } from './ground.js'
-import { body, thigh, boot, landscape } from './models.js'
+import { landscape } from './models.js'
+import { body, thigh, boot } from './infantry.js'
 import { clamp, distance, wall, roles, smokeRadius, cover } from './battle.js'
 
 const rnd = Math.random,
@@ -73,46 +75,9 @@ export class World {
     this.resize()
     this.cam = new T.PerspectiveCamera(54, innerWidth / innerHeight, 0.055, 76)
     const scene = (this.scene = new T.Scene())
-    scene.background = new T.Color(0x9caeb3)
-    scene.fog = new T.FogExp2(0x9caeb3, 0.031)
-    const ambient = new T.HemisphereLight(0xdbeafb, 0xbcb0a0, 2.25)
-    const sun = new T.DirectionalLight(0xffddb4, 2.75)
-    sun.position.set(-56, 72, -55)
-    // Static geometry is baked once. Moving troops use inexpensive contact shadows.
-    renderer.shadowMap.enabled = true
-    renderer.shadowMap.type = T.PCFShadowMap
-    renderer.shadowMap.autoUpdate = false
-    renderer.shadowMap.needsUpdate = true
-    sun.castShadow = true
-    sun.shadow.mapSize.set(2048, 2048)
-    Object.assign(sun.shadow.camera, { left: -70, right: 70, bottom: -62, top: 62, near: 1, far: 210 })
-    sun.shadow.normalBias = 0.055
-    sun.shadow.bias = -0.0002
-    scene.add(sun, ambient)
-    const sky = new T.Mesh(
-      new T.SphereGeometry(66, 32, 20),
-      new T.ShaderMaterial({
-        side: T.BackSide,
-        depthWrite: false,
-        vertexShader:
-          'varying vec3 v; void main(){v=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-        fragmentShader: `varying vec3 v;
-      float rnd(vec2 p){return fract(sin(dot(p,vec2(21.3,36.75)))*4381.5);}
-      float noise(vec2 p){vec2 a=floor(p),b=fract(p);b=b*b*(3.-2.*b);
-      return mix(mix(rnd(a),rnd(a+vec2(1.,0.)),b.x),mix(rnd(a+vec2(0.,1.)),rnd(a+1.),b.x),b.y);}
-      void main(){
-        vec3 n=normalize(v);
-        vec2 p=n.xz/max(.015,n.y+.12)*2.;
-        float c=noise(p)*.5+noise(p*2.)*.3+noise(p*4.)*.2;
-        vec3 sky=mix(vec3(.61,.68,.70),vec3(.18,.26,.34)+.32*c,smoothstep(.03,.61,n.y));
-        sky+=vec3(.44,.33,.2)*pow(max(0.,dot(n,normalize(vec3(-.6,.33,-1.)))),12.)*(.22+c);
-        gl_FragColor=vec4(sky,1.);
-      }`,
-      }),
-    )
+    const { sky, solid, time } = lighting(scene, renderer)
     this.sky = sky
-    scene.add(sky)
-    const solid = new T.MeshLambertMaterial({ vertexColors: true })
+    this.time = time
     this.updateCover = landscape(scene, solid)
     scene.children.forEach((m) => {
       if (m.material === solid) m.receiveShadow = m.castShadow = true
@@ -204,6 +169,7 @@ export class World {
     this.kick = 0
     this.follow = -1
     this.aim = 0
+    this.rest = 1
   }
   resize() {
     this.renderer.setPixelRatio(
@@ -429,11 +395,12 @@ export class World {
       this.renderer.shadowMap.needsUpdate = true
     }
     this.aim += ((zoom ? 1 : 0) - this.aim) * (1 - Math.exp(-dt * 17))
-    const back = wall(p.x, height(p.x, p.z) + 1.85, p.z, -a, 0, b, 3.58 - 2 * this.aim, s.obstacles)
-    const offset = 1.04 - 0.47 * this.aim
+    this.rest += ((input.fire || p.recoil > 0.02 ? 0 : 1) - this.rest) * (1 - Math.exp(-dt * 24))
+    const back = wall(p.x, height(p.x, p.z) + 1.85, p.z, -a, 0, b, 2.73 - 1.15 * this.aim, s.obstacles)
+    const offset = 0.78 - 0.21 * this.aim
     cam.position.set(
       playerPose.x + b * offset - a * back,
-      height(p.x, p.z) + (p.crouch ? 1.49 : 2.18) - Math.sin(input.pitch) * back + 0.033 * walk,
+      height(p.x, p.z) + (p.crouch ? 1.38 : 1.94) - Math.sin(input.pitch) * back + 0.033 * walk,
       playerPose.z + a * offset + b * back,
     )
     cam.position.y = Math.max(cam.position.y, height(cam.position.x, cam.position.z) + 0.45)
@@ -446,6 +413,7 @@ export class World {
     this.shake *= Math.exp(-dt * 11)
     this.kick *= Math.exp(-dt * 14)
     this.sky.position.copy(cam.position)
+    this.time.value += dt
     cam.aspect = innerWidth / innerHeight
     const fov = zoom ? (p.role === 3 ? 24 : 37) : 57
     cam.fov += (fov - cam.fov) * Math.min(1, dt * 15)
@@ -482,16 +450,18 @@ export class World {
       if (u === p && back < 0.9) continue
       const lean = (u.walking ? 0.14 : 0.03) + (u.crouch ? 0.17 : 0)
       const loading = u.load > 0 ? 0.36 * Math.sin(u.load * 1.57) : 0
+      const rest = u === p ? (1 - this.aim) * this.rest : u.walking && u.recoil === 0 ? 0.51 : 0
       put(
         torso,
         x,
         y,
         z,
         fall * 1.51 +
-          (u === p ? input.pitch + this.kick : 0) -
+          (u === p ? input.pitch * (1 - 0.7 * rest) + this.kick : 0) +
+          rest * 0.119 -
           (1 - fall) * (lean + loading) +
           u.recoil * 0.11,
-        -facing + run * 0.12,
+        -facing + run * 0.12 - rest * 0.475,
         fall * 0.13 + loading * 0.7,
       )
       for (const sign of [-1, 1]) {
