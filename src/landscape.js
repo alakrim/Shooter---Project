@@ -519,11 +519,11 @@ export function landscape(scene, material) {
   const surface = surfaces()
   soil(tiles, tile, r, surface)
   woods(tile, r, pick)
+  for (const f of objectives) tile(f.x, 0).bar(f.x, height(f.x, 0) - 0.5, 0, f.x, 5, 0, 0.052, iron)
   for (const m of tiles.values()) m.timber = m.p.length / 3
   timber(tile, r, pick, surface)
   for (const m of tiles.values()) m.timberEnd = m.p.length / 3
   obstacles(tile, r, pick)
-  for (const f of objectives) tile(f.x, 0).bar(f.x, height(f.x, 0) - 0.5, 0, f.x, 5, 0, 0.052, iron)
   for (const m of tiles.values()) m.base = m.p.length / 3
   scatter(tile, r, pick)
   const chunks = []
@@ -532,7 +532,7 @@ export function landscape(scene, material) {
     geo.computeBoundingBox()
     const mesh = new T.Mesh(geo, material)
     scene.add(mesh)
-    chunks.push({ mesh, geo, base: m.base })
+    chunks.push({ mesh, geo, base: m.base, horizon: m.timber, clean: null })
   }
   // The light's frustum differs from the camera's. Keep the whole field for a
   // shadow refresh, and restrict subsequent frames to visible chunks.
@@ -542,11 +542,50 @@ export function landscape(scene, material) {
   function cull(cam, refresh, destroyed) {
     frustum.setFromProjectionMatrix(matrix.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse))
     drawBarriers(destroyed, frustum, refresh)
-    for (const { mesh, geo, base } of chunks) {
+    for (const { mesh, geo, base, horizon } of chunks) {
       const d = geo.boundingBox.distanceToPoint(cam.position)
-      mesh.visible = refresh || (d < 60 && frustum.intersectsBox(geo.boundingBox))
-      geo.setDrawRange(0, refresh || d < 17 ? Infinity : base)
+      mesh.visible = refresh || (d < 54 && frustum.intersectsBox(geo.boundingBox))
+      geo.setDrawRange(0, refresh || d < 17 ? Infinity : d < 39 ? base : horizon)
     }
   }
-  return { cull, surface: surface.at }
+  // Scorch the ground itself so the burn follows every slope. Keep a clean
+  // copy only for tiles which take a hit, and restore them on redeploy.
+  function scorch(x, z) {
+    for (const chunk of chunks) {
+      const {
+        boundingBox: box,
+        attributes: { position, uv, color },
+      } = chunk.geo
+      if (x < box.min.x - 4 || x > box.max.x + 4 || z < box.min.z - 4 || z > box.max.z + 4) continue
+      let first = position.count,
+        last = -1
+      for (let i = 0; i < position.count; i++) {
+        if (uv.getY(i) > 0.9) continue
+        const dx = position.getX(i) - x,
+          dz = position.getZ(i) - z
+        const d2 = dx * dx + dz * dz
+        if (d2 > 16) continue
+        const fade = clamp(0.17 + 0.054 * d2 + 0.073 * Math.sin(12 * dx + 8 * dz), 0.13, 1)
+        if (fade === 1) continue
+        chunk.clean ??= color.array.slice()
+        first = Math.min(i, first)
+        last = i
+        for (let j = 3 * i; j < 3 * i + 3; j++) color.array[j] = Math.round(color.array[j] * fade)
+      }
+      if (last < 0) continue
+      color.addUpdateRange(first * 3, (last - first + 1) * 3)
+      color.needsUpdate = true
+    }
+  }
+  function reset() {
+    for (const chunk of chunks)
+      if (chunk.clean) {
+        const color = chunk.geo.attributes.color
+        color.array.set(chunk.clean)
+        color.clearUpdateRanges()
+        color.needsUpdate = true
+        chunk.clean = null
+      }
+  }
+  return { cull, surface: surface.at, scorch, reset }
 }

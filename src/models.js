@@ -5,9 +5,9 @@ export const cube = new T.BoxGeometry().toNonIndexed(),
   stone = new T.DodecahedronGeometry(1),
   shard = new T.IcosahedronGeometry(1)
 const shapes = new Map()
-export function tube(n, taper) {
-  const key = n + ':' + taper
-  if (!shapes.has(key)) shapes.set(key, new T.CylinderGeometry(taper, 1, 1, n).toNonIndexed())
+export function tube(n, taper, open = false) {
+  const key = n + ':' + taper + ':' + open
+  if (!shapes.has(key)) shapes.set(key, new T.CylinderGeometry(taper, 1, 1, n, 1, open).toNonIndexed())
   return shapes.get(key)
 }
 // Bake repeated primitives into one flat-shaded buffer per model or terrain tile.
@@ -37,7 +37,9 @@ export class Model {
     const dir = new T.Vector3(x2 - x, y2 - y, z2 - z),
       len = dir.length()
     this.add(
-      tube(n, taper),
+      // Hairline wire, branch tips and cable segments join end to end.
+      // Omit both discs on these, keeping the visible cylindrical silhouette.
+      tube(n, taper, n <= 4 && w <= 0.1),
       (x + x2) / 2,
       (y + y2) / 2,
       (z + z2) / 2,

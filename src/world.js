@@ -226,6 +226,8 @@ export class World {
     this.reset()
   }
   reset() {
+    this.field.reset()
+    this.time.value = 0
     this.shake = 0
     this.fx = []
     this.light.intensity = 0
@@ -447,6 +449,7 @@ export class World {
   event(e, p) {
     if (e.kind === 'throw') return
     if (e.kind === 'shell') {
+      this.field.scorch(e.x, e.z)
       for (const id of e.breached) {
         const c = cover[id]
         for (let i = 0; i < 16; i++)

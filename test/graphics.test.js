@@ -39,6 +39,13 @@ test('camera culling preserves breaches and a full shadow refresh restores offsc
   assert.ok(field.surface(4.4, 24.2) > 25) // flooded shell hole
   assert.ok(field.surface(0.4, 19.2) < 0) // raised trench board
   assert.equal(field.surface(0, 0), 0) // exposed mud
+  const original = scene.children.map((m) => m.geometry.attributes.color.array.slice())
+  const changed = () =>
+    scene.children.filter((m, i) => !m.geometry.attributes.color.array.every((v, j) => v === original[i][j]))
+  field.scorch(0, 0)
+  assert.ok(changed().length > 0 && changed().length < scene.children.length)
+  field.reset()
+  assert.equal(changed().length, 0)
   const cam = new T.PerspectiveCamera(57, 16 / 9, 0.055, 76)
   cam.position.set(2, 2.4, 28)
   cam.rotation.set(-0.152, 0.18, 0, 'YXZ')

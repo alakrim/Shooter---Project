@@ -47,7 +47,8 @@
       [12, 0, true],
     ]
     let draws = 0,
-      triangles = 0
+      triangles = 0,
+      lines = 0
     for (const [id, steps, zoom = false] of samples) {
       const state = create(plan(), 17),
         soldier = state.units[id]
@@ -62,6 +63,7 @@
       const frame = world.renderer.info.render
       draws += frame.calls
       triangles += frame.triangles
+      lines += frame.lines
       const figure = document.createElement('figure')
       const image = document.createElement('img')
       image.src = world.renderer.domElement.toDataURL('image/webp', 0.86)
@@ -73,7 +75,9 @@
         frame.calls +
         ' draws · ' +
         frame.triangles +
-        ' triangles'
+        ' triangles · ' +
+        frame.lines +
+        ' lines'
       figure.append(image, label)
       document.querySelector('main').append(figure)
       await new Promise((resolve) => requestAnimationFrame(resolve))
@@ -86,7 +90,9 @@
       ' · Mean draws ' +
       (draws / samples.length).toFixed(1) +
       ' · Mean triangles ' +
-      Math.round(triangles / samples.length)
+      Math.round(triangles / samples.length) +
+      ' · Mean lines ' +
+      Math.round(lines / samples.length)
     world.renderer.dispose()
   </script>
 </html>
