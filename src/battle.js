@@ -1,7 +1,12 @@
+import { strideLength } from './stride.js'
 import { height, random } from './ground.js'
 export { random } from './ground.js'
 // Fixed 30 Hz world, metres, +z south. No rendering, DOM or timer dependencies.
 export const step = 1 / 30
+// Derive the fuze from the shared simulation tick, including late co-op frames.
+const shellInterval = 130,
+  impactTick = 65
+export const fuze = (tick) => (impactTick - (tick % shellInterval)) * step
 export const roles = [
   {
     name: 'Riflemen',
@@ -194,6 +199,25 @@ function trace(x, y, z, dx, dy, dz, max, obstacles) {
   for (let i = 1; i < d; i += 1.2) if (y + dy * i < height(x + dx * i, z + dz * i)) return i
   return d
 }
+// Trace fragments from just above the burst to the torso. Test only barriers
+// which survived this shell. A fold in the ground can shelter you too.
+export function blastShielded(origin, u, obstacles) {
+  const d = distance(origin, u)
+  if (d < 0.5) return false
+  const y = height(origin.x, origin.z) + 0.43
+  return (
+    trace(
+      origin.x,
+      y,
+      origin.z,
+      (u.x - origin.x) / d,
+      (eye(u) - 0.36 - y) / d,
+      (u.z - origin.z) / d,
+      d,
+      obstacles,
+    ) < d
+  )
+}
 export function smokeRadius(s, cloud) {
   const age = s.tick - cloud.birth
   return 4.65 * clamp(Math.min(age / 22, (270 - age) / 52), 0, 1)
@@ -334,7 +358,8 @@ function bot(s, u) {
   const d = distance(goal, u)
   const stop =
     target && ((!staging && !holding && (u.role === 3 || (u.role === 2 && d < 8))) || distance(target, u) < 5)
-  u.crouch = !!target && (u.suppression > 0.54 || ((stop || holding) && u.cd > 0.4))
+  const brace = s.impact && fuze(s.tick) < 0.58 && distance(s.impact, u) < 9
+  u.crouch = !!brace || (!!target && (u.suppression > 0.54 || ((stop || holding) && u.cd > 0.4)))
   if (d > 0.8 && !stop) {
     // Reuse a route until its destination changes, the unit is displaced or cover falls.
     const path = u.path
@@ -369,7 +394,7 @@ function player(s, u, input) {
   u.yaw = input.yaw
   u.pitch = input.pitch
   u.zoom = input.zoom
-  u.crouch = input.crouch
+  u.crouch = !!input.crouch
   const a = Math.sin(u.yaw),
     b = Math.cos(u.yaw)
   const v =
@@ -459,10 +484,17 @@ export function advance(s, inputs = {}) {
         }
       }
     }
+    const oldX = u.x,
+      oldZ = u.z
     u.walking = false
     if (inputs[u.id]) player(s, u, inputs[u.id])
     else bot(s, u)
-    if (u.walking) u.cycle += step * 10
+    if (u.walking) {
+      // One half-cycle per footfall, measured after collision resolution.
+      const travelled = Math.hypot(u.x - oldX, u.z - oldZ)
+      u.walking = travelled > 0.002
+      if (u.walking) u.cycle += (Math.PI * travelled) / strideLength(u.crouch)
+    }
     for (let i = 0; i < u.id; i++) {
       const t = s.units[i]
       if (!t.hp || Math.abs(t.x - u.x) > 0.85 || Math.abs(t.z - u.z) > 0.85) continue
@@ -477,12 +509,12 @@ export function advance(s, inputs = {}) {
     }
   }
   if (s.screens.length && s.tick - s.screens[0].birth >= 270) s.screens.shift()
-  if (s.tick % 130 === 15) {
+  if (s.tick % shellInterval === impactTick - 50) {
     const x = s.rng() * 86 - 43,
       z = s.rng() * 32 - 16
     s.impact = { x, z }
   }
-  if (s.tick % 130 === 65) {
+  if (s.tick % shellInterval === impactTick) {
     const p = s.impact
     const breached = []
     for (const c of s.obstacles) {
@@ -498,8 +530,9 @@ export function advance(s, inputs = {}) {
     for (const u of s.units) {
       const d = distance(p, u)
       if (u.hp && d < 9) {
-        u.suppression = 1
-        damage(s, u, (9 - d) * (u.crouch ? 6 : 14))
+        const sheltered = blastShielded(p, u, s.obstacles)
+        u.suppression = Math.max(u.suppression, sheltered ? 0.38 : 1)
+        damage(s, u, (9 - d) * (u.crouch ? 6 : 14) * (sheltered ? 0.24 : 1))
       }
     }
     s.impact = null

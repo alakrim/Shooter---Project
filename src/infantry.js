@@ -249,7 +249,11 @@ export function boot() {
   const m = new Model()
   m.bar(0, 0.018, 0, 0, -0.34, 0.015, 0.1, leather, 0.71, 6)
   m.bar(0, -0.036, 0, 0, -0.084, 0.005, 0.104, 0x322924, 0.96, 6)
-  m.add(stone, 0, -0.345, -0.042, 0.1, 0.092, 0.159, 0x312823)
-  m.box(0, -0.416, -0.047, 0.155, 0.037, 0.265, 0x211c1a)
+  return m.finish()
+}
+export function shoe() {
+  const m = new Model()
+  m.add(shard, 0, -0.005, -0.042, 0.1, 0.092, 0.159, 0x312823)
+  m.box(0, -0.076, -0.047, 0.155, 0.037, 0.265, 0x211c1a)
   return m.finish()
 }

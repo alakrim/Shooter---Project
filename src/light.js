@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { random } from './ground.js'
+import { rain } from './weather.js'
 
 // One seamless 256 KiB tile feeds the skydome, puddles, cloth and churned soil.
 // Store broad turbulence, fine grit and sparse chips on separate channels.
@@ -60,19 +61,22 @@ export function lighting(scene, renderer) {
   sun.shadow.normalBias = 0.044
   sun.shadow.bias = -0.00015
   scene.add(sun, new T.HemisphereLight(0xd3e7ff, 0x82818b, 1.73))
-  const time = { value: 0 }
+  const time = { value: 0 },
+    wet = { value: 0 }
+  const weather = rain(scene, time, wet)
   const sky = new T.Mesh(
     new T.SphereGeometry(66, 24, 16),
     new T.ShaderMaterial({
       side: T.BackSide,
       depthWrite: false,
-      uniforms: { tile: { value: tile }, time },
+      uniforms: { tile: { value: tile }, time, wet },
       vertexShader: `varying vec3 v;
     void main(){v=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
       fragmentShader: `
     varying vec3 v;
     uniform sampler2D tile;
     uniform float time;
+    uniform float wet;
     void main(){
       vec3 n=normalize(v);
       vec2 uv=n.xz/(max(.0,n.y)+.42)*.51;
@@ -81,6 +85,7 @@ export function lighting(scene, renderer) {
       float sun=pow(max(0.,dot(n,normalize(vec3(-.59,.377,-1.)))),12.);
       vec3 sky=mix(vec3(.25,.34,.411),vec3(.724,.799,.84),cloud);
       sky+=vec3(.52,.38,.225)*sun*(cloud+.15);
+      sky*=1.-wet*(.21+.34*(1.-cloud));
       sky=mix(haze,sky,smoothstep(-.055,.33,n.y));
       gl_FragColor=vec4(sky,1.);
     }`,
@@ -93,6 +98,7 @@ export function lighting(scene, renderer) {
   solid.onBeforeCompile = (shader) => {
     shader.uniforms.tile = { value: tile }
     shader.uniforms.time = time
+    shader.uniforms.wet = wet
     shader.vertexShader =
       `varying vec4 vField;
       #ifdef INFANTRY
@@ -126,7 +132,7 @@ export function lighting(scene, renderer) {
     `,
         )
     shader.fragmentShader =
-      'varying vec4 vField; uniform sampler2D tile;uniform float time;\n' +
+      'varying vec4 vField; uniform sampler2D tile;uniform float time,wet;\n' +
       shader.fragmentShader.replace(
         '#include <opaque_fragment>',
         `
@@ -142,7 +148,9 @@ export function lighting(scene, renderer) {
           float glint=max(0.,dot(normal,normalize(viewDir+mat3(viewMatrix)*vec3(-.742,.49,-.455))));
           outgoingLight+=pow(glint,32.)*vec3(.11,.099,.085)*(.62+grain.g);
           outgoingLight+=rim*(vec3(.042,.065,.09)*(.28+skyN)+vec3(.39,.258,.141)*sunward);
-          outgoingLight+=.04*pow(skyN,8.)*vec3(.73,.85,1.);
+          outgoingLight+=.063*pow(skyN,8.)*vec3(.73,.85,1.);
+          outgoingLight*=vec3(.91,.94,.98);
+          outgoingLight+=smoothstep(.72,.93,grain.b)*skyN*.12*wet;
         #else
           vec3 grain=texture2D(tile,vField.xy*.305).rgb;
           float mud=vField.z;
@@ -150,16 +158,39 @@ export function lighting(scene, renderer) {
           outgoingLight*=.28+.67*grain.r+.55*grain.g+.46*grain.b;
           // Low sun picks up the wet patches and leaves a cooler tone in shadow.
           float gloss=smoothstep(.53,.74,grain.r*.74+grain.g*.26);
-          outgoingLight*=vec3(.87,.914,1.);
-          outgoingLight+=gloss*rim*mud*skyN*vec3(.066,.09,.13);
+          outgoingLight*=vec3(.75,.806,.88);
+          float slick = gloss*skyN*mud;
+          outgoingLight+=slick*(.15+rim)*vec3(.11,.155,.20);
           outgoingLight+=rim*vec3(.023,.037,.058)*skyN*(.17+mud*grain.g);
-          if(water>.5){
+          if(water>.2 && water<.6){
+            // Streaks across timber end grain, damp knots and split ends.
+            vec3 wood=texture2D(tile,vField.xy*vec2(.19,2.38)).rgb;
+            outgoingLight*=.45+.85*wood.g+.33*wood.r;
+            outgoingLight+=vec3(.092,.13,.16)*rim*wood.r*skyN;
+            slick=wood.r*skyN*.7;
+          }
+          if(water>.9){
             vec2 ripple=vec2(.15,.83)*vField.xy+vec2(.0,time*.029);
             float wave=texture2D(tile,ripple).r;
             vec3 reflection=mix(vec3(.049,.084,.103),vec3(.36,.49,.59),rim*.93+wave*.18);
             outgoingLight=mix(outgoingLight*.3,reflection,clamp(1.3*wave+.34*grain.r,.13,.95));
+            // Each patch has a different drop time and a fading ring pair.
+            vec2 cell = vField.xy*1.94;
+            vec2 seed=texture2D(tile,(floor(cell)+.5)/256.).gb;
+            float age=fract(time*1.73+seed.x*7.);
+            float radius=length(fract(cell)-.5-(seed-.5)*.33);
+            float ring=abs(abs(radius-.32*age)-.027);
+            outgoingLight+=wet*(1.-age)*(1.-smoothstep(.0,.022,ring))*.46;
             outgoingLight+=smoothstep(.72,.86,wave)*.21;
+            slick=.74+wave*.51;
           }
+          #if NUM_POINT_LIGHTS > 0
+            // Approximate the fire reflected in wet ground using the existing
+            // blast light. No reflection texture or second render required.
+            vec3 toFire=pointLights[0].position+vViewPosition;
+            float facing=max(0.,dot(reflect(-viewDir,normal),normalize(toFire)));
+            outgoingLight+=pointLights[0].color*slick*pow(facing,10.)*.24/(5.+dot(toFire,toFire));
+          #endif
         #endif
         #include <opaque_fragment>`,
       )
@@ -167,5 +198,5 @@ export function lighting(scene, renderer) {
   const infantry = solid.clone()
   infantry.defines = { ...solid.defines, INFANTRY: 1 }
   infantry.onBeforeCompile = solid.onBeforeCompile
-  return { sky, solid, infantry, time }
+  return { sky, solid, infantry, time, weather }
 }

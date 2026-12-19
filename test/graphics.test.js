@@ -36,6 +36,9 @@ test('both infantry detail levels carry the right pose capacity and valid arm an
 test('camera culling preserves breaches and a full shadow refresh restores offscreen tiles', () => {
   const scene = new T.Scene()
   const field = landscape(scene, new T.MeshLambertMaterial())
+  assert.ok(field.surface(4.4, 24.2) > 25) // flooded shell hole
+  assert.ok(field.surface(0.4, 19.2) < 0) // raised trench board
+  assert.equal(field.surface(0, 0), 0) // exposed mud
   const cam = new T.PerspectiveCamera(57, 16 / 9, 0.055, 76)
   cam.position.set(2, 2.4, 28)
   cam.rotation.set(-0.152, 0.18, 0, 'YXZ')

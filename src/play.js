@@ -2,7 +2,19 @@ import { icon, symbols } from './icons.js'
 import { report } from './report.js'
 import { receive } from './protocol.js'
 import { World } from './world.js'
-import { advance, assign, clamp, create, distance, roles, step, visible, smokeRadius } from './battle.js'
+import {
+  advance,
+  assign,
+  clamp,
+  create,
+  distance,
+  fuze,
+  roles,
+  step,
+  visible,
+  smokeRadius,
+} from './battle.js'
+import { footfall } from './stride.js'
 import { height } from './ground.js'
 import { audio } from './sound.js'
 
@@ -36,9 +48,8 @@ let threat = 0,
   hitBearing = 0,
   insideSmoke = 0
 let net,
-  ally = -1,
-  footstep = 0,
-  breath = 0
+  ally = -1
+const footsteps = new Int32Array(50)
 let left,
   right,
   stickX = 0,
@@ -77,6 +88,8 @@ function take(id) {
   input.pitch = -0.152
   input.zoom = input.crouch = false
   hurt = respawn = aimReturn = threat = flash = 0
+  audio.reset()
+  for (const u of s.units) footsteps[u.id] = footfall(u)
   $('#insignia').innerHTML = icon(symbols[p.role])
   $('#identity b').textContent = roles[p.role].name + '  #' + String(p.id + 1).padStart(2, '0')
   $('#aim').classList.remove('on')
@@ -294,7 +307,7 @@ function tick() {
 function events(list) {
   for (const e of list) {
     world.event(e, p)
-    audio.event(e, p)
+    audio.event(e, p, input.yaw)
     if (e.kind === 'hit') {
       if (e.by === p.id) {
         hit = e.dead ? 0.36 : 0.17
@@ -400,6 +413,17 @@ function radar(w, h, k) {
   }
   for (const cloud of s.screens)
     dot((cloud.x - p.x) * scale, (cloud.z - p.z) * scale, smokeRadius(s, cloud) * scale, '#f1f1e999')
+  if (s.impact) {
+    const x = (s.impact.x - p.x) * scale,
+      z = (s.impact.z - p.z) * scale
+    dot(x, z, 9 * scale, '#ff630042')
+    dot(x, z, 2.4 * k, '#ffb34e')
+    ctx.beginPath()
+    ctx.arc(x, z, 9 * scale, -Math.PI / 2, Math.PI * (1.5 - 1.2 * fuze(s.tick)))
+    ctx.strokeStyle = '#ffae55'
+    ctx.lineWidth = 1.6 * k
+    ctx.stroke()
+  }
   for (const u of s.units) {
     if (!u.hp || u.id === p.id || (u.side && (!u.cd || distance(u, p) >= 22))) continue
     dot((u.x - p.x) * scale, (u.z - p.z) * scale, 2.4 * k, u.side ? coral : u.id === ally ? '#ffbb40' : cyan)
@@ -583,7 +607,9 @@ function paint() {
   const status = !p.hp
     ? 'KILLED IN ACTION  /  SWITCHING SOLDIER'
     : s.impact && distance(s.impact, p) < 9
-      ? 'INCOMING ARTILLERY'
+      ? p.crouch
+        ? 'INCOMING  /  STAY LOW'
+        : 'INCOMING  /  CROUCH'
       : p.aid > 0 && s.tick - p.aid < 22
         ? '+  FIELD DRESSING'
         : insideSmoke > 0.4
@@ -628,18 +654,15 @@ function frame(now) {
     tick()
     bank -= step
   }
-  if (p.hp) {
-    if (p.walking && s.tick >= footstep) {
-      footstep = s.tick + 10
-      audio.voice(870, 54, 0.24, p.crouch ? 0.09 : 0.21)
-      audio.voice(145, 58, 0.15, 0.082, 0, 'triangle')
-    }
-    if (s.tick >= breath && (p.hp < 40 || p.suppression > 0.42)) {
-      breath = s.tick + 26
-      audio.voice(155, 68, 0.22, 0.33, 0, 'sine')
-      audio.voice(118, 57, 0.29, 0.26, 0, 'sine', 0.17)
-      audio.voice(590, 182, 0.76, 0.16, 0, 'noise', 0.1)
-    }
+  audio.update(s, p, input.yaw)
+  for (const u of s.units) {
+    if (!u.hp || !u.walking) continue
+    const contact = footfall(u)
+    if (footsteps[u.id] === contact) continue
+    footsteps[u.id] = contact
+    if (distance(u, p) > 10) continue
+    const surface = world.footstep(u, contact)
+    audio.step(u, p, input.yaw, surface)
   }
   frames++
   if (now - sample > 2200) {
@@ -696,12 +719,13 @@ export function start(plan, updateSound, connection = null) {
   $('#live').hidden = $('#portrait').hidden = false
   s = create(orders)
   active = true
-  bank = hit = swapAt = frags = footstep = breath = 0
+  bank = hit = swapAt = frags = 0
   ally = -1
   if (connection) online(connection)
   else take(assign(s))
   world.reset()
-  world.opening(p, input.yaw)
+  const burst = world.opening(p, input.yaw)
   resize()
   resume()
+  audio.event({ kind: 'shell', x: burst.x, z: burst.z }, p, input.yaw)
 }

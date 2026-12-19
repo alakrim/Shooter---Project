@@ -2,9 +2,11 @@ import * as T from 'three'
 import { lighting } from './light.js'
 import { height, random } from './ground.js'
 import { landscape } from './landscape.js'
-import { body, thigh, boot } from './infantry.js'
+import { body, thigh, boot, shoe } from './infantry.js'
+import { strideLength, stepPose, solveLeg } from './stride.js'
 import { clamp, distance, wall, roles, sight, smokeRadius, cover } from './battle.js'
 
+const leg = {}
 const rnd = Math.random,
   vec = new T.Vector3(),
   obj = new T.Object3D(),
@@ -108,7 +110,8 @@ export class World {
     this.resize()
     this.cam = new T.PerspectiveCamera(54, innerWidth / innerHeight, 0.055, 76)
     const scene = (this.scene = new T.Scene())
-    const { sky, solid, infantry, time } = lighting(scene, renderer)
+    const { sky, solid, infantry, time, weather } = lighting(scene, renderer)
+    this.weather = weather
     this.sky = sky
     this.time = time
     this.field = landscape(scene, solid)
@@ -121,6 +124,8 @@ export class World {
       ...roles.map((_, role) => pool(scene, body(s, role), infantry, 5)),
     ])
     this.boots = pool(scene, boot(), solid, 100)
+    this.shoes = pool(scene, shoe(), solid, 100)
+    this.shoes.receiveShadow = true
     this.boots.receiveShadow = true
     this.units.flat().forEach((m) => (m.receiveShadow = true))
     this.shadow = pool(
@@ -204,6 +209,7 @@ export class World {
     this.pools = [
       ...this.units.flat(),
       this.boots,
+      this.shoes,
       this.screenClouds,
       this.cans,
       this.shadow,
@@ -261,6 +267,35 @@ export class World {
       p.z - 14 * Math.cos(yaw) - 2.22 * Math.sin(yaw),
       0.27,
     )
+    return this.blasts.at(-1)
+  }
+  footstep(u, contact) {
+    const side = contact % 2 ? -0.13 : 0.13,
+      reach = strideLength(u.crouch) * 0.34
+    const a = Math.sin(u.moveYaw),
+      b = Math.cos(u.moveYaw)
+    const x = u.x + a * reach + b * side,
+      z = u.z - b * reach + a * side
+    const surface = this.field.surface(x, z)
+    if (surface >= 0 && this.fx.length < 308) {
+      const water = surface > 0
+      const y = height(x, z) + surface * 0.01 + 0.024
+      for (let j = 0; j < (water ? 8 : 3); j++) {
+        const drop = this.particle(
+          x,
+          y,
+          z,
+          water ? 0.027 : 0.019,
+          'debris',
+          water ? 0.38 : 0.23,
+          water ? 2.45 : 1.32,
+          water ? 0xb7c9cd : 0x493733,
+        )
+        drop.vx -= a * 0.72
+        drop.vz += b * 0.72
+      }
+    }
+    return surface
   }
   burst(x, z, age = 0) {
     const y = height(x, z)
@@ -463,7 +498,7 @@ export class World {
           0.09,
           this.kick + [0.037, 0.018, 0.027, 0.063, 0.029][e.role] * (p.crouch ? 0.65 : 1),
         )
-        this.shake = 0.019
+        this.shake = Math.max(this.shake, 0.019)
         if (this.light.intensity < 8) {
           this.light.position.set(x, y, z)
           this.light.intensity = 7
@@ -643,7 +678,15 @@ export class World {
     // Smooth only visual poses between simulation ticks. Bullet tests stay authoritative.
     if (this.follow !== p.id) {
       this.follow = p.id
-      this.poses = s.units.map((u) => ({ x: u.x, z: u.z, yaw: u.yaw, cycle: u.cycle }))
+      this.poses = s.units.map((u) => ({
+        x: u.x,
+        z: u.z,
+        yaw: u.yaw,
+        cycle: u.cycle,
+        weight: +u.walking,
+        crouch: +u.crouch,
+        legs: u.yaw,
+      }))
       this.kick = 0
     }
     const blend = 1 - Math.exp(-dt * 30)
@@ -655,13 +698,19 @@ export class World {
       const diff = u.yaw - pose.yaw
       pose.yaw += Math.atan2(Math.sin(diff), Math.cos(diff)) * amount
       pose.cycle += (u.cycle - pose.cycle) * amount
+      pose.weight += ((u.walking && u.hp ? 1 : 0) - pose.weight) * (1 - Math.exp(-dt * 13))
+      pose.crouch += (Number(u.crouch) - pose.crouch) * (1 - Math.exp(-dt * 16))
+      const direction = u.walking && u.hp ? u.moveYaw : u.yaw
+      // Backpedal instead of turning the hips through the chest.
+      const delta = direction - pose.legs + (Math.cos(direction - u.yaw) < -0.1 ? Math.PI : 0)
+      pose.legs += Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-dt * 17))
     }
     const playerPose = this.poses[p.id]
     const { cam } = this,
       yaw = input.yaw
     const a = Math.sin(yaw),
       b = Math.cos(yaw),
-      walk = p.walking ? Math.sin(p.cycle + p.id * 2.39) : 0
+      walk = Math.sin(playerPose.cycle + p.id * 2.39) * playerPose.weight * (1 - this.aim * 0.88)
     const zoom = input.zoom,
       sh = this.shake
     if (this.breachCount !== s.destroyed.length) {
@@ -670,7 +719,12 @@ export class World {
     }
     this.aim += ((zoom ? 1 : 0) - this.aim) * (1 - Math.exp(-dt * 17))
     this.rest += ((input.fire || p.recoil > 0.02 ? 0 : 1) - this.rest) * (1 - Math.exp(-dt * 24))
-    const eye = height(playerPose.x, playerPose.z) + sight.eyeHeight(p.crouch) + sight.rise(p.crouch)
+    const eye =
+      height(playerPose.x, playerPose.z) +
+      sight.eyeHeight(false) +
+      sight.rise(false) +
+      (sight.eyeHeight(true) + sight.rise(true) - sight.eyeHeight(false) - sight.rise(false)) *
+        playerPose.crouch
     const offset = sight.offset(this.aim)
     const slope = Math.tan(input.pitch)
     const back = wall(
@@ -685,7 +739,7 @@ export class World {
     )
     cam.position.set(
       playerPose.x + b * offset - a * back,
-      eye - slope * back + 0.025 * walk,
+      eye - slope * back + 0.025 * walk * walk,
       playerPose.z + a * offset + b * back,
     )
     cam.position.y = Math.max(cam.position.y, height(cam.position.x, cam.position.z) + 0.45)
@@ -699,6 +753,7 @@ export class World {
     this.kick *= Math.exp(-dt * 14)
     this.sky.position.copy(cam.position)
     this.time.value += dt
+    this.weather(s.tick, this.scale)
     cam.aspect = innerWidth / innerHeight
     const fov = zoom ? (p.role === 3 ? 24 : 37) : 57
     cam.fov += (fov - cam.fov) * Math.min(1, dt * 15)
@@ -707,7 +762,7 @@ export class World {
     for (const mesh of this.pools) mesh.count = 0
     this.screens(s)
     for (const u of s.units) {
-      const { x, z, yaw: poseYaw } = this.poses[u.id]
+      const { x, z, yaw: poseYaw, weight, crouch, legs: angle } = this.poses[u.id]
       const cycle = this.poses[u.id].cycle + u.id * 2.39
       const forward = (x - cam.position.x) * a - (z - cam.position.z) * b
       const lateral = (x - cam.position.x) * b + (z - cam.position.z) * a
@@ -721,16 +776,24 @@ export class World {
       if (u !== p && forward < back && Math.abs(lateral) < 1.35) continue
       const floor = height(x, z)
       const fall = u.hp ? 0 : clamp((s.tick - u.death) / 14, 0, 1)
-      const run = u.walking ? Math.sin(cycle) * (u.crouch ? 0.24 : 0.56) : 0
-      const breath = Math.sin(this.time.value * 3.1 + u.id * 7) * 0.006
+      const run = Math.cos(cycle + 0.5) * weight * (0.56 - 0.32 * crouch) * (1 - fall)
+      const breath =
+        Math.sin(this.time.value * (3.1 + u.suppression * 1.4) + u.id * 7) *
+        (0.006 + u.suppression * 0.009) *
+        (1 - fall)
+      const duck = u.suppression * (1 - fall)
       const y =
-        floor + 0.877 - 0.68 * fall - (u.crouch ? 0.34 : 0) * (1 - fall) - 0.117 * Math.abs(run) + breath
+        floor +
+        0.852 -
+        0.66 * fall -
+        (crouch * 0.34 + duck * 0.07) * (1 - fall) -
+        0.082 * weight * (1 - fall) * Math.sin(cycle + 0.57) ** 2 +
+        breath
       const group = this.units[u.side]
       const torso = u === p || forward < (zoom ? 16 : 10) ? group[u.role + 2] : group[0],
         legs = group[1]
       const facing = u === p ? yaw : poseYaw
-      const angle = u.walking && u.hp ? u.moveYaw : facing,
-        cs = Math.cos(angle),
+      const cs = Math.cos(angle),
         sn = Math.sin(angle)
       // Project the contact patch onto the local slope under the feet.
       const tiltX = Math.atan(height(x, z - 0.5) - height(x, z + 0.5))
@@ -755,7 +818,7 @@ export class World {
         this.slopePatch(this.blood, tiltX, tiltZ)
       }
       if (u === p && back < 0.9) continue
-      const lean = (u.walking ? 0.154 : 0.027) + (u.crouch ? 0.147 : 0)
+      const lean = 0.027 + weight * 0.13 + crouch * 0.18 + duck * 0.18
       const loading = u.load > 0 ? 0.36 * Math.sin(u.load * 1.57) : 0
       const rest = u === p ? (1 - this.aim) * this.rest : u.walking && u.recoil === 0 ? 0.37 : 0
       const pitch = u === p ? input.pitch + this.kick : 0
@@ -764,7 +827,7 @@ export class World {
       const aimAngle =
         (1 - fall) * (pitch * (1 - 0.8 * rest) + 0.151 * rest - loading + 0.106 * u.recoil + run * 0.082) -
         torsoAngle * (1 - fall)
-      const lift = (1 - fall) * (1 - rest) * (u.crouch ? 0.034 : 0.092)
+      const lift = (1 - fall) * (1 - rest) * (0.092 - crouch * 0.058)
       const pose = torso.geometry.attributes.pose
       pose.setXYZW(torso.count, Math.cos(aimAngle), Math.sin(aimAngle), run, lift)
       put(
@@ -776,22 +839,26 @@ export class World {
         -facing + run * 0.12 - rest * 0.43,
         fall * 0.13 + loading * 0.7 + run * 0.089 + breath,
       )
-      for (const sign of [-1, 1]) {
-        const bend = u.crouch ? 1.67 : u.walking ? 0.24 + 0.97 * Math.max(0, sign * Math.cos(cycle)) : 0.14
-        const knee = (run * sign + bend * 0.5) * (1 - fall) + fall * 1.56
+      const step = strideLength(u.crouch) * (Math.cos(angle - u.moveYaw) < 0 ? -1 : 1)
+      for (let sign = -1; sign <= 1; sign += 2) {
         const hx = x + sign * 0.129 * cs,
           hz = z + sign * 0.129 * sn
-        put(legs, hx, y, hz, knee, -angle, sign * 0.074)
-        const stride = 0.425 * Math.sin(knee)
-        put(
-          this.boots,
-          hx + sn * stride + sign * 0.025 * cs,
-          y - 0.425 * Math.cos(knee),
-          hz - cs * stride + sign * 0.025 * sn,
-          knee - bend * (1 - fall),
-          -angle,
-          0,
-        )
+        stepPose(cycle, sign, step, weight, leg)
+        const fx = hx + sn * leg.forward,
+          fz = hz - cs * leg.forward
+        const ground = height(fx, fz) + Math.max(0, -this.field.surface(fx, fz)) * 0.01
+        solveLeg(y - ground - 0.095 - leg.lift, leg.forward, leg)
+        const upper = leg.upper * (1 - fall) + fall * (1.51 + sign * 0.09)
+        const lower = leg.lower * (1 - fall) + fall * (1.41 + sign * 0.11)
+        put(legs, hx, y, hz, upper, -angle, 0)
+        const thigh = 0.425 * Math.sin(upper)
+        const kx = hx + sn * thigh,
+          ky = y - 0.425 * Math.cos(upper),
+          kz = hz - cs * thigh
+        put(this.boots, kx, ky, kz, lower, -angle, 0)
+        const shin = 0.34 * Math.sin(lower)
+        const toe = (leg.toe + cs * tiltX + sn * tiltZ) * (1 - fall) + fall * 1.46
+        put(this.shoes, kx + sn * shin, ky - 0.34 * Math.cos(lower), kz - cs * shin, toe, -angle, 0)
       }
     }
     const fabric = this.flags.geometry.attributes.position

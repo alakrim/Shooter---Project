@@ -17,7 +17,40 @@ const paths = [
 ]
 const track = (x, slope, z) => x + slope * (z - 21) + Math.sin(z * 0.62) * 0.33
 
-function soil(tiles, tile, r) {
+// Rasterize only the exposed tops of boards and water as the world is built.
+// One byte per 12.5 cm cell. Negative values are timber height, positive
+// values are water depth in cm. Footsteps reuse this map without ray casts.
+function surfaces() {
+  const width = 896,
+    rows = 640
+  const cells = new Int8Array(width * rows)
+  function add(a, b, c, plank = false) {
+    const minX = Math.max(-448, Math.floor(Math.min(a[0], b[0], c[0]) * 8))
+    const maxX = Math.min(447, Math.floor(Math.max(a[0], b[0], c[0]) * 8))
+    const minZ = Math.max(-320, Math.floor(Math.min(a[2], b[2], c[2]) * 8))
+    const maxZ = Math.min(319, Math.floor(Math.max(a[2], b[2], c[2]) * 8))
+    const dx = b[0] - a[0],
+      dz = b[2] - a[2],
+      ex = c[0] - a[0],
+      ez = c[2] - a[2]
+    const inv = 1 / (dx * ez - dz * ex)
+    for (let j = minZ; j <= maxZ; j++)
+      for (let i = minX; i <= maxX; i++) {
+        const x = (i + 0.5) / 8,
+          z = (j + 0.5) / 8
+        const u = ((x - a[0]) * ez - (z - a[2]) * ex) * inv
+        const v = ((z - a[2]) * dx - (x - a[0]) * dz) * inv
+        if (u < 0 || v < 0 || u + v > 1) continue
+        const y = a[1] + u * (b[1] - a[1]) + v * (c[1] - a[1])
+        const cm = Math.min(127, Math.round((y - height(x, z)) * 100))
+        const index = i + 448 + (j + 320) * width
+        if (cm > Math.abs(cells[index])) cells[index] = plank ? -cm : cm
+      }
+  }
+  return { add, at: (x, z) => cells[Math.floor(x * 8) + 448 + (Math.floor(z * 8) + 320) * width] || 0 }
+}
+
+function soil(tiles, tile, r, surface) {
   const tone = new T.Color()
   // Bake dark creases at the trench floor, under barricades and along the timber roads.
   function vertex(x, z) {
@@ -100,13 +133,14 @@ function soil(tiles, tile, r) {
     for (let j = 1; j <= 14; j++) {
       const next = j === 14 ? first : edge(j)
       m.triangle([cx, level, cz], last, next, 0x39464b)
+      surface.add([cx, level, cz], last, next)
       last = next
     }
   }
   for (const m of tiles.values()) m.water = m.p.length / 3
 }
 
-function timber(tile, r, pick) {
+function timber(tile, r, pick, surface) {
   // Sample the four corners separately. This keeps the planks bedded in the
   // same triangulation used for footsteps and ray casts, even at trench lips.
   function plank(x, z, width, depth, angle) {
@@ -131,6 +165,8 @@ function timber(tile, r, pick) {
     }
     m.triangle(p[0], p[1], p[2], col)
     m.triangle(p[0], p[2], p[3], col)
+    surface.add(p[0], p[1], p[2], true)
+    surface.add(p[0], p[2], p[3], true)
     for (let i = 0; i < 4; i++) {
       const j = (i + 1) % 4
       m.triangle(bottom[i], bottom[j], p[i], col, 0.59)
@@ -480,9 +516,12 @@ export function landscape(scene, material) {
     if (!tiles.has(key)) tiles.set(key, new Model())
     return tiles.get(key)
   }
-  soil(tiles, tile, r)
+  const surface = surfaces()
+  soil(tiles, tile, r, surface)
   woods(tile, r, pick)
-  timber(tile, r, pick)
+  for (const m of tiles.values()) m.timber = m.p.length / 3
+  timber(tile, r, pick, surface)
+  for (const m of tiles.values()) m.timberEnd = m.p.length / 3
   obstacles(tile, r, pick)
   for (const f of objectives) tile(f.x, 0).bar(f.x, height(f.x, 0) - 0.5, 0, f.x, 5, 0, 0.052, iron)
   for (const m of tiles.values()) m.base = m.p.length / 3
@@ -509,5 +548,5 @@ export function landscape(scene, material) {
       geo.setDrawRange(0, refresh || d < 17 ? Infinity : base)
     }
   }
-  return { cull }
+  return { cull, surface: surface.at }
 }

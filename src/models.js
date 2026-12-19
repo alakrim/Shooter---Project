@@ -105,6 +105,7 @@ export class Model {
     if (this.ground) {
       const mask = new Uint8Array((this.p.length / 3) * 2)
       for (let i = 0; i < this.water; i++) mask[i * 2 + (i < this.ground ? 0 : 1)] = 255
+      for (let i = this.timber; i < this.timberEnd; i++) mask[i * 2 + 1] = 100
       g.setAttribute('uv', new T.Uint8BufferAttribute(mask, 2, true))
     }
     this.c.length = this.p.length = 0
