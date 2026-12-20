@@ -9,13 +9,17 @@ export { weapons } from './arsenal.js'
 // Fixed 30 Hz world, metres, +z south. No rendering, DOM or timer dependencies.
 export const step = 1 / 30
 export const sizes = Array.from({ length: 10 }, (_, i) => (i + 1) * 5)
-// Derive the fuze from the shared simulation tick, including late co-op frames.
-export const firstShell = 705,
-  shellInterval = 233
-export const fuze = (tick) => {
-  const phase = tick - firstShell
-  return (phase < 0 ? -phase : (shellInterval - (phase % shellInterval)) % shellInterval) * step
+// Fit 23 gaps into the old 20-gap window. Round each absolute deadline
+// independently to avoid drift between the host and a late co-op frame.
+export const firstShell = 705
+const windowTicks = 20 * 233
+const gaps = 23
+export const shellTick = (i) => firstShell + Math.round((i * windowTicks) / gaps)
+function remaining(tick) {
+  const index = Math.max(0, Math.ceil(((tick - firstShell - 0.5) * gaps) / windowTicks))
+  return shellTick(index) - tick
 }
+export const fuze = (tick) => remaining(tick) * step
 // Squad roles set behaviour. The weapon each soldier carries sets the gun.
 // Gun fields here describe the standard issue on the planning board.
 const duties = [
@@ -1071,12 +1075,13 @@ export function advance(s, inputs = {}) {
   if (s.grenades.length) grenades(s)
   if (s.screens.length && s.tick - s.screens[0].birth >= 270) s.screens.shift()
   if (s.dust && s.tick - s.dust.birth >= 108) s.dust = null
-  if (s.tick >= firstShell - 50 && (s.tick - firstShell + 50) % shellInterval === 0) {
+  const toImpact = remaining(s.tick)
+  if (toImpact === 50) {
     const x = s.rng() * 124 - 62,
       z = s.rng() * 38 - 19
     s.impact = { x, z }
   }
-  if (s.impact && fuze(s.tick) === 0) {
+  if (s.impact && toImpact === 0) {
     const p = s.impact
     const breached = []
     for (const c of s.obstacles) {

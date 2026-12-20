@@ -13,10 +13,19 @@ test('both infantry detail levels carry the right pose capacity and valid arm an
   for (const side of [0, 1]) {
     const distant = body(side)
     assert.equal(distant.attributes.pose.count, 25)
+    assert.equal(distant.attributes.motion.count, 25)
+    assert.equal(distant.attributes.panel.count, distant.attributes.position.count)
     for (const role of roles.keys()) {
       const near = body(side, role)
-      const { position, normal, color, uv, pose } = near.attributes
+      const { position, normal, color, uv, pose, motion, panel } = near.attributes
       assert.equal(pose.count, 5)
+      assert.equal(motion.count, pose.count)
+      assert.equal(panel.count, position.count)
+      assert.ok(panel.normalized)
+      for (let channel = 0; channel < 3; channel++)
+        assert.ok(panel.array.some((v, i) => i % 3 === channel && v === 255))
+      // The pack can bounce independently without dragging any of the head along.
+      for (let i = 0; i < panel.count; i++) assert.ok(panel.getX(i) + panel.getY(i) <= 1)
       assert.ok(position.array.every(Number.isFinite))
       assert.ok(uv.array.every((v) => v >= 0 && v <= 1.01))
       assert.ok(uv.array.some((v, i) => i % 2 === 0 && v === 1))
@@ -31,7 +40,9 @@ test('both infantry detail levels carry the right pose capacity and valid arm an
     }
   }
   for (const w of weapons) {
-    const { position, uv, pose } = gun(w, 8).attributes
+    const { position, uv, pose, panel, motion } = gun(w, 8).attributes
+    assert.equal(motion.count, pose.count)
+    assert.equal(panel.count, position.count)
     assert.ok(position.count > 50, w.id)
     assert.ok(position.array.every(Number.isFinite), w.id)
     assert.ok(

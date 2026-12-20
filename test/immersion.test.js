@@ -6,7 +6,7 @@ import {
   cover,
   create,
   firstShell,
-  shellInterval,
+  shellTick,
   fuze,
   plan,
   sight,
@@ -45,7 +45,7 @@ test('warnings repeat on the shared match clock and nearby bots brace', () => {
   advance(s)
   assert.ok(s.impact)
   assert.equal(fuze(s.tick), 50 / 30)
-  assert.equal(fuze(firstShell + shellInterval - 50), 50 / 30)
+  assert.equal(fuze(shellTick(1) - 50), 50 / 30)
   s.tick = firstShell - 5
   const p = s.units[12]
   s.impact = { x: p.x, z: p.z }
@@ -55,6 +55,27 @@ test('warnings repeat on the shared match clock and nearby bots brace', () => {
   assert.ok(p.hp > 0 && p.hp < 100)
   assert.equal(s.impact, null)
   assert.equal(fuze(s.tick), 0)
+})
+test('artillery runs 15% faster after the quiet opening and every impact has one warning', () => {
+  assert.equal(firstShell, 705)
+  assert.equal(shellTick(23), firstShell + 20 * 233)
+  const s = create(plan(), 24, 5)
+  s.drill = true
+  let count = 0
+  for (let tick = firstShell - 51; tick <= 180 * 30; tick++) {
+    const left = shellTick(count) - tick
+    assert.ok(Math.abs(fuze(tick) - left / 30) < 1e-10)
+    if (left > 50) continue
+    // Sample the host clock even after an ordinary match would end.
+    s.tick = tick - 1
+    s.winner = -1
+    advance(s)
+    const strikes = s.events.filter((e) => e.kind === 'shell' && !e.frag)
+    assert.equal(strikes.length, left ? 0 : 1)
+    assert.equal(!!s.impact, left > 0)
+    if (!left) count++
+  }
+  assert.equal(count, 24)
 })
 test('locked movement cannot march in place, planted foot offsets cancel motion', () => {
   const s = create(plan(), 7)

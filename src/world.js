@@ -1214,6 +1214,20 @@ export class World {
           0.17 * sprint * (1 - steady) -
           0.088 * side -
           0.14 * bank
+      // Look through turns before the torso catches up. Settle the
+      // cheek on the stock when aiming, and let the pack lag a footfall.
+      const relaxed = (1 - steady) * (1 - fall)
+      const glance =
+        relaxed *
+        (0.16 * Math.sin(this.time.value * 1.52 + u.id * 5.7) +
+          0.09 * Math.sin(this.time.value * 2.39 + u.id)) *
+        (1 - 0.64 * weight)
+      const headYaw = (bank * 0.66 + side * 0.11) * (1 - fall) + glance
+      const nod =
+        clamp(-torsoAngle * 0.64 + pitch * 0.45 - duck * 0.28 - 0.1 * steady + run * 0.036, -0.48, 0.46) *
+        (1 - fall)
+      const loadBounce = weight * Math.cos(2 * cycle - 0.47) * (0.011 + 0.012 * sprint) * (1 - fall)
+      torso.geometry.attributes.motion.setXYZW(torso.count, headYaw, nod, loadBounce, (u.id * 0.618034) % 1)
       poseMesh(torso, x, y, z, torsoAngle, turn, roll, aimAngle, run, lift)
       if (arm && arm.count < arm.instanceMatrix.count)
         poseMesh(arm, x, y, z, torsoAngle, turn, roll, aimAngle, run, lift)
@@ -1275,6 +1289,8 @@ export class World {
       if (!mesh.visible) continue
       mesh.instanceMatrix.needsUpdate = true
       if (mesh.geometry.attributes.pose) mesh.geometry.attributes.pose.needsUpdate = true
+      if (mesh.geometry.attributes.motion?.usage === T.DynamicDrawUsage)
+        mesh.geometry.attributes.motion.needsUpdate = true
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
     }
     this.field.cull(cam, this.renderer.shadowMap.needsUpdate, s.destroyed)

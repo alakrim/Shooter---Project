@@ -19,6 +19,9 @@ export function body(side, role = -1, maxPerSide = 25) {
   const close = role >= 0,
     m = new Model()
   const { coat, seam, wool, helm, flash } = cloth[side]
+  // Part boundaries are baked once so a single instanced torso can
+  // articulate its head and load independently of the weapon shoulder.
+  let neck, helmet, brim, collar, harness, belt
   if (close) {
     // Split, pleated tails. Darker at the hem where the cloth picks up mud.
     m.loft(
@@ -58,6 +61,18 @@ export function body(side, role = -1, maxPerSide = 25) {
       [0.618, 0.17, 0.168, -0.1, wool],
       [0.636, 0.16, 0.154, -0.1, seam],
     ])
+    // A wet, folded neck wrap visible between the pack and helmet.
+    m.loft(
+      10,
+      [
+        [0.565, 0.159, 0.144, -0.088, 0x373733],
+        [0.605, 0.171, 0.156, -0.087, 0x676253],
+        [0.63, 0.157, 0.149, -0.089, 0x4e4b40],
+        [0.654, 0.143, 0.138, -0.095, 0x6a6450],
+      ],
+      0.05,
+    )
+    neck = m.p.length / 3
     m.add(stone, 0, 0.7, -0.14, 0.127, 0.146, 0.148, 0x966247)
     m.add(tube(8, 0.97), 0, 0.709, -0.073, 0.121, 0.156, 0.118, 0x392c22)
     // Rubber facepiece, twin eyepieces, filter drum and cloth chin strap.
@@ -71,18 +86,70 @@ export function body(side, role = -1, maxPerSide = 25) {
       m.bar(s * 0.065, 0.731, -0.311, s * 0.067, 0.731, -0.315, 0.035, 0x151f26, 1, 8)
       m.box(s * 0.062, 0.744, -0.318, 0.032, 0.006, 0.003, 0xacb6a8, 0, 0, 0.12)
     }
-    // Rolled rim and shallow crown on a flared steel shell.
-    m.loft(12, [
-      [0.752, 0.179, 0.206, -0.12, seam],
-      [0.763, 0.184, 0.209, -0.12, steel],
-      [0.773, 0.182, 0.208, -0.12, 0x647078],
-      [0.811, 0.153, 0.177, -0.124, helm],
-      [0.887, 0.14, 0.164, -0.123, helm],
-      [0.939, 0.107, 0.125, -0.121, helm],
-      [0.96, 0.053, 0.065, -0.118, helm],
-    ])
+    // Mask straps run around the nape instead of stopping at the temples.
+    for (const sign of [-1, 1]) {
+      m.bar(0.125 * sign, 0.732, -0.133, 0.096 * sign, 0.706, 0.016, 0.014, leather, 1, 4)
+      m.bar(0.096 * sign, 0.706, 0.016, 0, 0.699, 0.049, 0.014, hide, 1, 4)
+      m.bar(0.096 * sign, 0.706, 0.016, 0.061 * sign, 0.765, 0.024, 0.013, leather, 1, 4)
+      m.box(0.086 * sign, 0.704, 0.025, 0.032, 0.031, 0.009, bronze, 0, sign * 0.61)
+    }
+    helmet = m.p.length / 3
+    // A ribbed crown with a rolled brim for Blue. Red wears a flared
+    // neck skirt and ventilation lugs, recognisable in silhouette.
+    m.loft(
+      16,
+      side
+        ? [
+            [0.715, 0.174, 0.198, -0.105, seam],
+            [0.728, 0.179, 0.204, -0.105, steel],
+            [0.777, 0.163, 0.185, -0.116, helm],
+            [0.862, 0.15, 0.17, -0.119, helm],
+            [0.923, 0.126, 0.145, -0.12, helm],
+            [0.955, 0.066, 0.079, -0.121, helm],
+          ]
+        : [
+            [0.748, 0.179, 0.211, -0.113, seam],
+            [0.756, 0.188, 0.217, -0.113, steel],
+            [0.765, 0.188, 0.217, -0.113, 0x718189],
+            [0.795, 0.153, 0.177, -0.117, helm],
+            [0.807, 0.148, 0.173, -0.117, seam],
+            [0.813, 0.15, 0.174, -0.117, 0x576a75],
+            [0.874, 0.142, 0.159, -0.118, helm],
+            [0.919, 0.111, 0.134, -0.12, helm],
+            [0.945, 0.057, 0.073, -0.121, helm],
+          ],
+    )
+    brim = m.p.length / 3
+    if (!side) {
+      m.loft(
+        8,
+        [
+          [0.878, 0.022, 0.156, -0.12, seam],
+          [0.927, 0.025, 0.13, -0.12, helm],
+          [0.966, 0.018, 0.091, -0.127, 0x526372],
+          [0.972, 0.012, 0.057, -0.129, helm],
+        ],
+        0,
+        0.67,
+      )
+      m.add(shard, 0, 0.852, -0.286, 0.035, 0.044, 0.009, 0x768184)
+    }
+    for (const sign of [-1, 1]) {
+      m.bar(
+        sign * 0.132,
+        0.848,
+        -0.116,
+        sign * (side ? 0.173 : 0.15),
+        0.848,
+        -0.116,
+        side ? 0.019 : 0.009,
+        steel,
+        0.95,
+        6,
+      )
+    }
+    collar = m.p.length / 3
     for (const s of [-1, 1]) {
-      m.add(shard, 0.148 * s, 0.839, -0.114, 0.01, 0.012, 0.012, 0x737168)
       m.box(0.238 * s, 0.49, -0.066, 0.063, 0.035, 0.23, seam, 0.07, 0, s * 0.14)
       m.bar(0.236 * s, 0.508, -0.152, 0.165 * s, 0.126, -0.166, 0.036, leather, 1, 5)
       m.box(0.195 * s, 0.36, -0.177, 0.075, 0.05, 0.024, bronze, 0.09, 0, -s * 0.13)
@@ -105,17 +172,22 @@ export function body(side, role = -1, maxPerSide = 25) {
         )
       }
     }
+    harness = m.p.length / 3
     pack(m, role)
+    belt = m.p.length / 3
   } else {
     m.add(tube(7, 0.74), 0, -0.116, 0, 0.32, 0.4, 0.235, wool)
     m.add(tube(7, 1.23), 0, 0.306, -0.051, 0.229, 0.55, 0.16, coat, -0.15)
+    neck = m.p.length / 3
     m.add(tube(6, 1), 0, 0.664, -0.114, 0.117, 0.209, 0.144, 0x43332a)
+    helmet = m.p.length / 3
     m.loft(7, [
-      [0.75, 0.189, 0.205, -0.111, seam],
+      [side ? 0.715 : 0.75, 0.189, 0.205, -0.111, seam],
       [0.783, 0.174, 0.198, -0.114, helm],
       [0.871, 0.148, 0.171, -0.116, helm],
       [0.947, 0.095, 0.117, -0.114, helm],
     ])
+    brim = collar = harness = m.p.length / 3
     m.box(0, 0.348, 0.18, 0.38, 0.433, 0.209, canvas, -0.15)
     m.box(0, 0.448, 0.231, 0.416, 0.147, 0.101, 0x958563, -0.15)
     m.bar(-0.228, 0.517, 0.078, 0.228, 0.517, 0.078, 0.077, 0x887754, 1, 6)
@@ -124,6 +196,7 @@ export function body(side, role = -1, maxPerSide = 25) {
       m.box(0.122 * sign, 0.292, 0.315, 0.054, 0.049, 0.015, bronze, -0.15)
       m.box(0.249 * sign, 0.065, 0.053, 0.107, 0.144, 0.126, hide)
     }
+    belt = m.p.length / 3
     m.add(tube(7, 1), 0, 0.081, 0, 0.26, 0.103, 0.179, leather)
   }
   const shoulder = m.p.length / 3
@@ -155,16 +228,43 @@ export function body(side, role = -1, maxPerSide = 25) {
   // follow the leading thigh, without another draw call or a skeleton per unit.
   const geometry = m.finish(),
     vertices = geometry.attributes.position
+  const panel = new Uint8Array(3 * vertices.count)
   const weights = new Float32Array(2 * vertices.count)
   for (let i = 0; i < vertices.count; i++) {
+    if (i >= neck && i < collar) panel[3 * i] = 255
+    if (i >= harness && i < belt) panel[3 * i + 1] = 255
+    if (i >= helmet && i < collar) panel[3 * i + 2] = 255
     weights[2 * i] = i >= shoulder ? 1 : 0
     weights[2 * i + 1] = Math.max(0, -vertices.getY(i) * 3.1)
   }
   geometry.setAttribute('uv', new T.BufferAttribute(weights, 2))
+  if (close) roundCrown(geometry, helmet, brim, side)
   const capacity = close ? maxPerSide / 5 : maxPerSide
+  setPanels(geometry, panel, capacity)
   const pose = new T.InstancedBufferAttribute(new Float32Array(capacity * 4), 4)
   geometry.setAttribute('pose', pose.setUsage(T.DynamicDrawUsage))
   return geometry
+}
+
+function setPanels(geo, panel, n, moving = true) {
+  geo.setAttribute('panel', new T.Uint8BufferAttribute(panel, 3, true))
+  const motion = new T.InstancedBufferAttribute(new Float32Array(n * 4), 4)
+  geo.setAttribute('motion', moving ? motion.setUsage(T.DynamicDrawUsage) : motion)
+}
+
+// Blend only the dome normals toward an ellipsoid. The rim, rib and
+// rivets keep their hard edges. No new vertices or normal texture.
+function roundCrown(geo, start, end, side) {
+  const { position, normal } = geo.attributes
+  const n = new T.Vector3(),
+    radial = new T.Vector3()
+  for (let i = start; i < end; i++) {
+    const y = position.getY(i)
+    if (y < (side ? 0.777 : 0.813) - 0.001) continue
+    radial.set(position.getX(i), y - 0.79, (position.getZ(i) + 0.12) * 0.77).normalize()
+    n.fromBufferAttribute(normal, i).lerp(radial, 0.67).normalize()
+    normal.setXYZ(i, n.x, n.y, n.z)
+  }
 }
 
 function pack(m, role) {
@@ -191,12 +291,36 @@ function pack(m, role) {
     0,
     0.4,
   )
-  m.bar(-0.242, 0.532, 0.078, 0.242, 0.532, 0.078, 0.081, 0x7d745b, 1, 9)
+  // Rope-bound groundsheet. Uneven ends and concentric folds on the roll.
+  m.bar(-0.266, 0.536, 0.154, 0.274, 0.536, 0.154, 0.087, 0x74715d, 0.95, 11)
+  for (const s of [-1, 1]) {
+    m.bar(s * 0.257, 0.536, 0.154, s * 0.28, 0.536, 0.154, 0.073, 0x433e31, 0.91, 9)
+    m.bar(s * 0.276, 0.536, 0.154, s * 0.285, 0.536, 0.154, 0.052, 0x8e8366, 0.94, 8)
+    m.bar(s * 0.284, 0.536, 0.154, s * 0.288, 0.536, 0.154, 0.029, 0x4a453a, 0.87, 6)
+    m.bar(s * 0.182, 0.487, 0.27, s * 0.19, 0.377, 0.294, 0.009, hide, 1, 4)
+    m.bar(s * 0.19, 0.377, 0.294, 0, 0.37, 0.31, 0.008, hide, 1, 4)
+    m.box(s * 0.067, 0.363, 0.307, 0.106, 0.014, 0.013, 0x51402e, -0.15, 0, s * 0.044)
+  }
+  // An enamel canteen in a leather cradle, suspended below the belt.
+  m.bar(-0.196, 0.199, 0.221, -0.252, 0.059, 0.207, 0.022, leather, 1, 5)
+  m.add(stone, -0.251, 0.037, 0.199, 0.093, 0.122, 0.069, 0x535f56, 0, 0.18, -0.21)
+  m.bar(-0.261, 0.113, 0.197, -0.278, 0.16, 0.198, 0.028, 0x302d28, 0.93, 6)
+  m.bar(-0.275, 0.153, 0.197, -0.279, 0.169, 0.198, 0.031, 0x95764c, 1, 6)
+  m.box(-0.25, 0.04, 0.255, 0.022, 0.177, 0.019, leather, 0, -0.17, 0.23)
+  m.box(-0.25, 0.03, 0.256, 0.139, 0.024, 0.026, hide, 0, -0.17, 0.23)
+  if (role === 0 || role === 1) {
+    // Entrenching tool, handle upwards in a stitched leather carrier.
+    m.bar(0.227, 0.073, 0.19, 0.265, 0.556, 0.071, 0.019, 0x83573b, 1, 6)
+    m.bar(0.263, 0.508, 0.081, 0.271, 0.594, 0.062, 0.025, 0x60432f, 0.92, 6)
+    m.box(0.222, 0.074, 0.204, 0.137, 0.187, 0.041, 0x39362f, -0.21, 0.43, -0.1)
+    m.box(0.237, 0.133, 0.219, 0.146, 0.048, 0.045, hide, -0.21, 0.43, -0.1)
+    m.box(0.24, 0.119, 0.248, 0.041, 0.041, 0.012, bronze, -0.21, 0.43, -0.1)
+  }
   for (const s of [-1, 1]) {
     const x = s * 0.127
-    m.bar(x - 0.021, 0.533, 0.077, x + 0.021, 0.533, 0.077, 0.085, leather, 1, 9)
+    m.bar(x - 0.018, 0.536, 0.154, x + 0.018, 0.536, 0.154, 0.091, leather, 1, 11)
     m.box(x, 0.346, 0.303, 0.035, 0.365, 0.019, leather, -0.17)
-    m.box(x, 0.52, 0.225, 0.036, 0.019, 0.146, hide, 0.39)
+    m.box(x, 0.525, 0.245, 0.031, 0.018, 0.134, hide, 0.45)
     m.box(x, 0.302, 0.328, 0.054, 0.062, 0.015, bronze, -0.17)
     m.box(x, 0.302, 0.335, 0.037, 0.042, 0.016, leather, -0.17)
     m.box(x, 0.313, 0.344, 0.046, 0.006, 0.009, bronze, -0.17)
@@ -464,6 +588,10 @@ export function gun(w, capacity = 40) {
   }
   const geometry = m.finish(),
     count = geometry.attributes.position.count
+  const panel = new Uint8Array(3 * count)
+  const color = geometry.attributes.color
+  for (let i = 0; i < count; i++) if (color.getZ(i) >= color.getX(i) * 0.78) panel[3 * i + 2] = 225
+  setPanels(geometry, panel, capacity, false)
   // Every vertex follows the shoulder pivot like the arms that hold it.
   const weights = new Float32Array(2 * count)
   for (let i = 0; i < count; i++) weights[2 * i] = 1

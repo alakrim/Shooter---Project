@@ -126,7 +126,13 @@ export function lighting(scene, renderer) {
     shader.vertexShader =
       `varying vec4 vField;
       #ifdef INFANTRY
-        attribute vec4 pose;
+        attribute vec4 pose, motion;
+        attribute vec3 panel;
+        varying vec4 vUniform;
+        mat2 spin(float angle){
+          float s=sin(angle),c=cos(angle);
+          return mat2(c,s,-s,c);
+        }
       #endif
       ` +
       shader.vertexShader
@@ -147,6 +153,10 @@ export function lighting(scene, renderer) {
         #ifdef INFANTRY
           mat2 shoulder=mat2(pose.x,pose.y,-pose.y,pose.x);
           objectNormal.yz=mix(objectNormal.yz,shoulder*objectNormal.yz,uv.x);
+          mat2 neck=spin(motion.x*panel.x);
+          mat2 nod=spin(motion.y*panel.x);
+          objectNormal.yz=nod*objectNormal.yz;
+          objectNormal.xz=neck*objectNormal.xz;
         #endif
       `,
         )
@@ -160,13 +170,25 @@ export function lighting(scene, renderer) {
         transformed.yz=mix(position.yz,raised+vec2(pose.w,0.),uv.x);
         transformed.z+=uv.y*(abs(pose.z)*.11-position.x*pose.z*.71);
         transformed.y+=uv.y*abs(pose.z)*.081;
+        vec3 head=transformed-vec3(0.,.61,-.108);
+        head.yz=nod*head.yz;
+        head.xz=neck*head.xz;
+        transformed=head+vec3(0.,.61,-.108);
+        transformed.y+=panel.y*motion.z;
+        transformed.x+=panel.y*pose.z*.018;
+        // Height, canvas, metal and a persistent variation for each soldier.
+        vUniform=vec4(position.y,panel.yz,motion.w);
       #endif
       // Project in object space so the grain follows the uniform as it moves.
       vField=vec4(position.xz+position.y*vec2(.52,1.11),uv);
     `,
         )
     shader.fragmentShader =
-      'varying vec4 vField; uniform sampler2D tile;uniform float time,wet;\n' +
+      `varying vec4 vField; uniform sampler2D tile;uniform float time,wet;
+       #ifdef INFANTRY
+         varying vec4 vUniform;
+       #endif
+       ` +
       shader.fragmentShader
         .replace(
           '#include <opaque_fragment>',
@@ -178,14 +200,25 @@ export function lighting(scene, renderer) {
         float rim=edge*edge*edge;
         float sunward=max(dot(worldN,vec3(-.471,.421,-.776)),0.);
         #ifdef INFANTRY
-          vec3 grain=texture2D(tile,vField.xy*1.6).rgb;
-          outgoingLight*=.59+.42*grain.g+.28*grain.r+.32*grain.b;
+          float metal=vUniform.z, canvas=vUniform.y;
+          // Oilcloth and worn steel catch the sky. Mud darkens the lower
+          // hem and satchel, with different spatter for each uniform.
+          vec2 cloth=vField.xy+vUniform.w*vec2(.481,.216);
+          vec3 grain=texture2D(tile,cloth*1.34).rgb;
+          vec3 fleck=texture2D(tile,cloth*.49).rgb;
+          float dirt=(1.-smoothstep(-.28,.39,vUniform.x-.20*canvas))*(.36+fleck.g);
+          float stains=smoothstep(.57,.87,grain.r*.36+fleck.g*.64+grain.b*.38+.27*dirt);
+          float wear=clamp(.17*dirt+stains*.74+fleck.b*.25,0.,.95);
+          vec3 wool=outgoingLight*(.42+.51*grain.g+.33*grain.r+.52*grain.b);
+          wool*=mix(vec3(.86,.95,1.05),vec3(1.09,1.,.87),vUniform.w);
+          wool*=1.-.24*(1.-skyN)*canvas;
+          outgoingLight=mix(wool,vec3(.066,.044,.027)*(.31+skyN+.46*grain.g),wear);
           float glint=max(0.,dot(normal,normalize(viewDir+mat3(viewMatrix)*vec3(-.471,.421,-.776))));
-          outgoingLight+=pow(glint,32.)*vec3(.11,.099,.085)*(.62+grain.g);
-          outgoingLight+=rim*(vec3(.042,.065,.09)*(.28+skyN)+vec3(.59,.362,.171)*sunward);
-          outgoingLight+=.063*pow(skyN,8.)*vec3(.73,.85,1.);
-          outgoingLight*=vec3(.86,.913,.983);
-          outgoingLight+=smoothstep(.72,.93,grain.b)*skyN*.12*wet;
+          float polish=(.048+.34*metal)*(.36+grain.g)*(1.-wear);
+          outgoingLight+=pow(glint,26.)*vec3(1.,.85,.64)*polish;
+          outgoingLight+=rim*(vec3(.048,.073,.114)*(.32+skyN)+vec3(.72,.464,.206)*sunward);
+          outgoingLight+=(.022+.077*metal)*pow(skyN,6.)*vec3(.63,.78,1.);
+          outgoingLight+=smoothstep(.72,.95,grain.b)*skyN*(.08+metal*.21)*wet;
         #else
           vec3 grain=texture2D(tile,vField.xy*.305).rgb;
           float mud=vField.z;
