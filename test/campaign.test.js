@@ -137,3 +137,17 @@ test('the story escalates and never strands an empty company', () => {
   assert.ok(report.replacements || c.roster.length)
   assert.ok(weapons.length >= 16)
 })
+
+test('running away at once earns nothing and teaches nothing', () => {
+  const c = newCampaign(31)
+  const before = c.money,
+    nerve = c.roster.map((v) => v.nerve)
+  const s = create(setup(c), 8)
+  s.winner = 1
+  s.retreat = true
+  const report = settle(c, s)
+  assert.equal(c.money, before)
+  assert.equal(report.pay.total, 0)
+  for (const e of report.soldiers) assert.equal(e.xp, 0)
+  assert.ok(c.roster.every((v, i) => v.xp === 0 && v.nerve === nerve[i]))
+})

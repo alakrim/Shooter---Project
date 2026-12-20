@@ -393,8 +393,9 @@ export function settle(c, s) {
   const flags = s.flags.filter((f) => f.owner === 0).length
   const soldiers = foes.filter((u) => u.kind !== 'risen').length,
     dead = foes.length - soldiers
+  // A retreat earns bounties only; a lost fight still pays a little upkeep.
   const pay = {
-    base: Math.round(m.reward * (won ? 1 : s.winner === 2 ? 0.6 : 0.35)),
+    base: s.retreat ? 0 : Math.round(m.reward * (won ? 1 : s.winner === 2 ? 0.6 : 0.35)),
     kills: soldiers * 6 + dead * 3,
     flags: flags * 15,
   }
@@ -407,8 +408,9 @@ export function settle(c, s) {
     v.battles++
     v.kills += u.kills
     const accuracy = u.shots ? u.hits / u.shots : 0
+    const fought = u.shots > 0 || u.kills > 0 || u.healed > 0 || u.flagTime > 5
     const xp = Math.round(
-      (u.hp > 0 ? 12 : 4) +
+      (!fought ? 0 : u.hp > 0 ? 12 : 4) +
         u.kills * 14 +
         u.dealt * 0.06 +
         u.healed * 0.25 +
@@ -424,7 +426,7 @@ export function settle(c, s) {
         if (v[key] > before) entry.boosts.push(label)
       }
       if (u.kills || accuracy > 0.25) boost('aim', 0.006 * Math.min(4, u.kills) + (accuracy > 0.25 ? 0.01 : 0), 'Aim')
-      boost('nerve', 0.012, 'Nerve')
+      if (fought) boost('nerve', 0.012, 'Nerve')
       if (u.shots >= 15) boost('handling', 0.01, 'Handling')
       if (u.flagTime > 20) boost('pace', 0.006, 'Pace')
       v.xp += xp
