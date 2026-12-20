@@ -1,3 +1,4 @@
+import { fires } from './fires.js'
 import * as T from 'three'
 import { random, cover, objectives, clamp } from './battle.js'
 import { height, craters, gridZ, reserveLine, linkX, links } from './ground.js'
@@ -587,6 +588,30 @@ export function landscape(scene, material) {
   timber(tile, r, pick, surface)
   for (const m of tiles.values()) m.timberEnd = m.p.length / 3
   obstacles(tile, r, pick)
+  // Low blackened timber and coal beds share the surrounding ground batch.
+  const char = random(331)
+  for (const [x, z] of fires) {
+    const m = tile(x, z)
+    for (let i = 0; i < 16; i++) {
+      const u = x + (char() - 0.5) * 2,
+        v = z + (char() - 0.5) * 1.76
+      const y = height(u, v)
+      if (i < 5) m.box(u, y + 0.08, v, 0.24, 0.18, 1.52, 0x261d1b, char() * 0.3 - 0.16, i + 0.9)
+      else
+        m.add(
+          gravel,
+          u,
+          y + 0.063,
+          v,
+          0.36,
+          0.175,
+          0.42,
+          i % 3 ? 0x211e1c : 0x863417,
+          char() * 0.26,
+          char() * 3,
+        )
+    }
+  }
   for (const m of tiles.values()) m.base = m.p.length / 3
   scatter(tile, r, pick)
   const chunks = []
@@ -613,7 +638,7 @@ export function landscape(scene, material) {
   }
   // Scorch the ground itself so the burn follows every slope. Keep a clean
   // copy only for tiles which take a hit, and restore them on redeploy.
-  function scorch(x, z) {
+  function scorch(x, z, radius = 4) {
     for (const chunk of chunks) {
       const {
         boundingBox: box,
@@ -626,7 +651,7 @@ export function landscape(scene, material) {
         if (uv.getY(i) > 0.9) continue
         const dx = position.getX(i) - x,
           dz = position.getZ(i) - z
-        const d2 = dx * dx + dz * dz
+        const d2 = ((dx * dx + dz * dz) * 16) / (radius * radius)
         if (d2 > 16) continue
         const fade = clamp(0.17 + 0.054 * d2 + 0.073 * Math.sin(12 * dx + 8 * dz), 0.13, 1)
         if (fade === 1) continue

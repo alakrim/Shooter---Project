@@ -351,11 +351,12 @@ function tick() {
 }
 function splash(e) {
   const d = distance(e, p)
-  if (d >= 16) return
+  const radius = e.frag ? 8 : 16
+  if (d >= radius) return
   const covered = blastShielded(e, p, s.obstacles)
   const delay = mud.burst(e, p, input.yaw, s.tick, covered)
   if (audio.bank)
-    audio.sample('slop', (0.13 + 1.1 * (1 - d / 16)) * (covered ? 0.45 : 1), 0, 0.74, false, delay)
+    audio.sample('slop', (0.13 + 1.1 * (1 - d / radius)) * (covered ? 0.45 : 1), 0, 0.74, false, delay)
 }
 function events(list) {
   for (const e of list) {
@@ -376,7 +377,7 @@ function events(list) {
       }
     }
     if (e.kind === 'shell') {
-      flash = clamp(1 - distance(e, p) / 22, 0, 1) * 0.7
+      flash = Math.max(flash, clamp(1 - distance(e, p) / (e.frag ? 11 : 22), 0, 1) * (e.frag ? 0.37 : 0.7))
       splash(e)
     }
     if (e.kind === 'shot' && e.id === p.id) {

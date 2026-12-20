@@ -198,7 +198,7 @@
       white-space: pre;
     }
   </style>
-  <header><b>ASHLINE</b><span class="tag">Black Ridge / 0.7.0</span></header>
+  <header><b>ASHLINE</b><span class="tag">Black Ridge / 0.8.0</span></header>
   <h1>How many soldiers fit?</h1>
   <p>
     Compare a full-strength firefight from 5 to 50 soldiers per side. The three included runs use
@@ -216,7 +216,7 @@
       rows="4"
       id="data"
       aria-label="CSV from Ashline"
-      placeholder="Paste an Ashline 0.7.0 run here"
+      placeholder="Paste an Ashline 0.8.0 run here"
     ></textarea>
     <div class="controls">
       <button id="add" class="primary">Add run</button><span id="notice" role="status"></span>
@@ -341,7 +341,7 @@
       for (const r of rows) {
         if (
           r.length !== 13 ||
-          r[0] !== '0.7.0' ||
+          !['0.7.0','0.8.0'].includes(r[0]) ||
           !r[1] ||
           !Number.isFinite(Date.parse(r[2])) ||
           !/^\d+×\d+$/.test(r[3])
@@ -371,7 +371,7 @@
     }
     function nameFor(rows, i) {
       const r = rows[0]
-      return (phones.length ? '#' + (i + 1) + ' · ' + r[1] + ' · ' : '') + r[3]
+      return (phones.length ? '#' + (i + 1) + ' · ' + r[1] + ' · ' : '') + r[3] + ' · v' + r[0]
     }
     function draw() {
       const metric = $('#metric'),
@@ -446,7 +446,7 @@
       $('#heading').textContent = metric.selectedOptions[0].text
       $('#hint').textContent = phones.length
         ? 'Remove all imported runs to return to the cloud data.'
-        : 'One software-rendered run per resolution. Lower frame times are better.'
+        : 'Version 0.7.0 software rendering per resolution. Lower frame times are better.'
     }
     function table() {
       const rows = active()[pick.selectedIndex]
@@ -486,7 +486,7 @@
         $('#data').value = ''
         refresh()
       } catch {
-        $('#notice').textContent = 'Paste one complete CSV from Ashline 0.7.0.'
+        $('#notice').textContent = 'Paste one complete CSV from Ashline 0.7.0 or 0.8.0.'
       }
     }
     pick.onchange = table

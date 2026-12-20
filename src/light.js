@@ -225,5 +225,5 @@ export function lighting(scene, renderer) {
   const infantry = solid.clone()
   infantry.defines = { ...solid.defines, INFANTRY: 1 }
   infantry.onBeforeCompile = solid.onBeforeCompile
-  return { sky, solid, infantry, time, weather }
+  return { sky, solid, infantry, time, weather, tile }
 }

@@ -100,3 +100,31 @@ test('audio cue ranges stay separate and fit the bundled mono Vorbis stream', ()
   }
   for (let r = 0; r < 5; r++) for (let j = 0; j < 3; j++) assert.ok(cues['fire' + r + j])
 })
+test('a frag has a smaller mud radius and a shorter report than artillery', () => {
+  const shell = { kind: 'shell', x: 6, z: 0 }
+  const frag = { ...shell, frag: true }
+  assert.ok(spray(shell, player, 0, 9).length > spray(frag, player, 0, 9).length)
+  assert.deepEqual(spray({ ...frag, x: 9 }, player, 0, 9), [])
+  const samples = []
+  const mix = {
+    ...audio,
+    active: true,
+    ctx: { currentTime: 0 },
+    voices: 0,
+    bank: {},
+    shock: 0,
+    sample(...args) {
+      samples.push(args)
+    },
+    voice() {},
+  }
+  mix.event(frag, player)
+  assert.equal(samples.length, 1)
+  const shock = mix.shock
+  mix.event(shell, player)
+  assert.ok(mix.shock > shock)
+  assert.equal(samples.length, 3)
+  assert.ok(samples[0][3] > samples[1][3])
+  assert.equal(samples[1][5], 6 / 343)
+  assert.ok(samples[2][5] > samples[1][5])
+})

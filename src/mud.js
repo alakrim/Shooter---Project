@@ -51,8 +51,9 @@ function clod(seed) {
 // arrival time and wash-off time. Cover leaves a lighter dusting.
 export function spray(e, p, yaw, tick, sheltered = false) {
   const d = distance(e, p)
-  if (d >= 16) return []
-  const force = (1 - d / 16) * (sheltered ? 0.44 : 1)
+  const radius = e.frag ? 8 : 16
+  if (d >= radius) return []
+  const force = (e.frag ? 0.57 : 1) * (1 - d / radius) * (sheltered ? 0.44 : 1)
   const side = Math.sin(Math.atan2(e.x - p.x, p.z - e.z) - yaw)
   const r = random((tick + 1) * 1097 + p.id * 193 + Math.round((e.x + 64) * 101))
   const n = Math.ceil(2 + 21 * force)

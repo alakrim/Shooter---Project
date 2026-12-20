@@ -30,7 +30,7 @@ $('#sound').onclick = () => {
 }
 $('#help').onclick = () => {
   modal.innerHTML =
-    '<label>FIELD MANUAL / 01</label><h2>TAKE BLACK RIDGE</h2><p><strong>Deploy.</strong> Drag a squad in the blue zone, or select a role and tap the map. Tap a flag to pin it. Tap it again to restore automatic targeting. Advance moves in, Flank goes around. Tap Route and place up to two stops. Hold defends your last stop or your starting position. Pinned and routed squads stay on mission. Plans replaces all orders. Your radar points to the next stop, covering position or flag. Medics heal within 5 m.</p><p><strong>Binoculars.</strong> Amber shows firing lanes. The blue ring estimates where a moving soldier becomes visible in the opening fog. The dashed ring marks weapon range.</p><p><strong>Control.</strong> Stand within 7 m of a flag with more soldiers than the enemy. Each captured flag earns 1 point per second. Reach 100, eliminate the enemy, or lead after 3 minutes.</p><p><strong>Fight.</strong> Move on the left, drag right to look and hold fire to shoot. Crouch to stay hidden. Flares expose both sides. Smoke covers a crossing. An amber reticle warns of a blocked shot. Duck behind cover when shells whistle. On death you switch soldiers.</p><button class="primary">RETURN TO MAP</button><button id="credits">SOUND CREDITS</button>'
+    '<label>FIELD MANUAL / 01</label><h2>TAKE BLACK RIDGE</h2><p><strong>Deploy.</strong> Drag a squad in the blue zone, or select a role and tap the map. Tap a flag to pin it. Tap it again to restore automatic targeting. Advance moves in, Flank goes around. Tap Route and place up to two stops. Hold defends your last stop or your starting position. Pinned and routed squads stay on mission. Plans replaces all orders. Your radar points to the next stop, covering position or flag. Medics heal within 5 m.</p><p><strong>Binoculars.</strong> Amber shows firing lanes. The blue ring estimates where a moving soldier becomes visible in the opening fog. The dashed ring marks weapon range.</p><p><strong>Control.</strong> Stand within 7 m of a flag with more soldiers than the enemy. Each captured flag earns 1 point per second. Reach 100, eliminate the enemy, or lead after 3 minutes.</p><p><strong>Fight.</strong> Move on the left, drag right to look and hold fire to shoot. Crouch to stay hidden. Flares expose both sides. The canister lays smoke. The round grenade has a short fuse and can hurt you. Aim and crouch toggle while moving. An amber reticle warns of a blocked shot. Duck behind cover when shells whistle. On death you switch soldiers.</p><button class="primary">RETURN TO MAP</button><button id="credits">SOUND CREDITS</button>'
   modal.querySelector('button').onclick = () => modal.close()
   $('#credits').onclick = () => {
     modal.innerHTML =
@@ -75,6 +75,7 @@ let perSide = 25
 strength.onchange = () => {
   perSide = Number(strength.value)
   updateStrength()
+  draw()
 }
 function updateStrength() {
   const count = perSide / roles.length
@@ -194,9 +195,11 @@ function draw() {
     icon('hand') +
     (inspecting
       ? 'Select a squad to see firing lanes'
-      : overview
-        ? 'Tap a squad to give orders'
-        : 'Drag squads or tap to give orders')
+      : perSide <= 10
+        ? 'Small force · focus on two flags'
+        : overview
+          ? 'Tap a squad to give orders'
+          : 'Drag squads or tap to give orders')
   for (const el of document.querySelectorAll('[data-flag]')) {
     el.disabled = !active || plotting
     el.classList.toggle(
@@ -315,7 +318,11 @@ map.onpointerdown = (e) => {
 }
 $('#plans').onclick = () => {
   modal.innerHTML =
-    '<label>BLACK RIDGE / 144 × 132 M</label><h2>BATTLE PLANS</h2><p>Choose a starting plan to replace your orders.</p>'
+    '<label>BLACK RIDGE / 144 × 132 M</label><h2>BATTLE PLANS</h2><p>' +
+    (perSide <= 10
+      ? 'With few troops, concentrate on two flags. A plan replaces your orders.'
+      : 'Choose a starting plan to replace your orders.') +
+    '</p>'
   for (const f of formations) {
     const b = document.createElement('button')
     b.className = 'formation'

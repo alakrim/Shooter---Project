@@ -113,3 +113,19 @@ test('survey colors match the center soldier’s range and cover checks after de
     assert.ok(blocked > 0 && clear > 0)
   }
 })
+
+test('all flame layers share a bounded batch and empty frames skip the draw', async () => {
+  const { combustion } = await import('../src/combustion.js')
+  const scene = new T.Scene()
+  const fire = combustion(scene, new T.Texture(), { value: 0 })
+  fire.begin()
+  for (let i = 0; i < 100; i++) fire.add(i, 1, 1, 1, 1, 1, 1)
+  fire.finish()
+  assert.equal(scene.children.length, 1)
+  const mesh = scene.children[0]
+  assert.equal(mesh.geometry.instanceCount, 64)
+  assert.equal(mesh.geometry.attributes.origin.getX(63), 63)
+  fire.begin()
+  fire.finish()
+  assert.equal(mesh.visible, false)
+})

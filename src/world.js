@@ -1,3 +1,5 @@
+import { fires } from './fires.js'
+import { combustion } from './combustion.js'
 import * as T from 'three'
 import { lighting } from './light.js'
 import { height, random } from './ground.js'
@@ -14,17 +16,6 @@ const rnd = Math.random,
   color = new T.Color()
 const blue = 0x65d6ff,
   red = 0xff6345
-const fires = [
-  [-46, -9],
-  [45, 3],
-  [-19, 2],
-  [23, -7],
-  [7, -14],
-  [-30, 23],
-  [-36, -24],
-  [35, 27],
-  [-3, 32],
-]
 const flagColor = (owner) => (owner === 0 ? blue : owner === 1 ? red : 0xffe6af)
 
 function texture(stops) {
@@ -44,15 +35,16 @@ function smokeTexture() {
     r = random(417)
   c.width = c.height = 128
   const g = c.getContext('2d')
-  for (let i = 0; i < 110; i++) {
+  for (let i = 0; i < 104; i++) {
     const angle = r() * 2 * Math.PI
     const radius = 4 + Math.pow(r(), 1.4) * 43
     const x = 64 + Math.sin(angle) * radius,
       y = 64 + Math.cos(angle) * radius
-    const size = (62 - radius) * (0.5 + 0.5 * r())
-    const tint = Math.floor(202 + r() * 53)
+    const size = (62 - radius) * (0.23 + 0.55 * r())
+    const tint = Math.floor(156 + r() * 99)
     const gradient = g.createRadialGradient(x, y, 0, x, y, size)
     gradient.addColorStop(0, 'rgba(' + tint + ',' + tint + ',' + tint + ',.69)')
+    gradient.addColorStop(0.46, 'rgba(' + tint + ',' + tint + ',' + tint + ',.34)')
     gradient.addColorStop(1, 'rgba(' + tint + ',' + tint + ',' + tint + ',0)')
     g.fillStyle = gradient
     g.fillRect(x - size, y - size, size * 2, size * 2)
@@ -92,6 +84,7 @@ function pool(scene, geo, mat, n) {
   return mesh
 }
 function put(mesh, x, y, z, rx, ry, rz, w = 1, h = 1, d = 1, tint) {
+  if (mesh.count >= mesh.instanceMatrix.count) return
   obj.position.set(x, y, z)
   obj.rotation.set(rx, ry, rz, 'YXZ')
   obj.scale.set(w, h, d)
@@ -111,7 +104,8 @@ export class World {
     this.resize()
     this.cam = new T.PerspectiveCamera(54, innerWidth / innerHeight, 0.055, 76)
     const scene = (this.scene = new T.Scene())
-    const { sky, solid, infantry, time, weather } = lighting(scene, renderer)
+    const { sky, solid, infantry, time, weather, tile } = lighting(scene, renderer)
+    this.fire = combustion(scene, tile, time)
     this.weather = weather
     this.sky = sky
     this.time = time
@@ -205,7 +199,12 @@ export class World {
     this.plumes.renderOrder = 1
     this.screenClouds.renderOrder = 3
     this.sparks = pool(scene, new T.IcosahedronGeometry(), new T.MeshBasicMaterial(), 220)
-    this.smoke = pool(scene, new T.DodecahedronGeometry(), new T.MeshLambertMaterial(), 120)
+    this.smoke = pool(
+      scene,
+      new T.DodecahedronGeometry(),
+      new T.MeshLambertMaterial({ transparent: true, opacity: 0.43, depthWrite: false, side: T.FrontSide }),
+      120,
+    )
     this.glow = pool(
       scene,
       new T.PlaneGeometry(),
@@ -264,6 +263,7 @@ export class World {
     this.shake = 0
     this.fx = []
     this.light.intensity = 0
+    this.flashDecay = 24
     this.blasts = []
     this.breachCount = -1
     this.kick = 0
@@ -323,164 +323,274 @@ export class World {
     }
     return surface
   }
-  burst(x, z, age = 0) {
+  burst(x, z, frag = false) {
     const y = height(x, z)
-    this.light.position.set(x, y + 1.6, z)
-    this.light.intensity = 297
-    this.blasts.push({ x, y, z, age })
+    const power = frag ? 81 : 338
+    if (this.light.intensity < power) {
+      this.light.position.set(x, y + (frag ? 0.74 : 1.75), z)
+      this.light.intensity = power
+      this.flashDecay = frag ? 9.2 : 3.85
+    }
+    const phase = rnd() * 6.28
+    this.blasts.push({ x, y, z, age: 0, frag, phase })
     if (this.blasts.length > 3) this.blasts.shift()
-    // Ejecta start fast. Incandescent fragments draw out along their velocity.
-    for (let i = 0; i < 57; i++) {
+    // Several jets of soil fan out between a faster shower of incandescent fragments.
+    const d = distance(this.cam.position, { x, z })
+    if (d > 50) return
+    for (let i = 0; i < (d > 32 ? 16 : frag ? 32 : 62); i++) {
       const ember = i % 3 !== 0
-      this.particle(
+      const a = i * 2.4 + phase,
+        speed = (frag ? 0.72 : 1) * (ember ? 10 + rnd() * 14 : 4 + rnd() * 8)
+      const f = this.particle(
         x,
-        y + 0.24,
+        y + 0.25,
         z,
-        ember ? 0.014 + rnd() * 0.037 : 0.044 + rnd() * 0.148,
+        ember ? 0.013 + rnd() * 0.023 : 0.038 + rnd() * 0.135,
         ember ? 'ember' : 'debris',
-        0.73 + rnd() * 0.92,
-        ember ? 29 : 22,
-        ember ? (i % 2 ? 0xffbc53 : 0xff7822) : 0x322922,
+        ember ? 0.35 + rnd() * 0.72 : 1.12 + rnd() * 0.83,
+        0,
+        ember ? (i % 2 ? 0xffdd94 : 0xff781c) : 0x35291f,
       )
-      const f = this.fx.at(-1)
-      f.vy *= 0.74
-      f.x += f.vx * age
-      f.z += f.vz * age
-      f.y += f.vy * age
+      f.vx = Math.cos(a) * speed
+      f.vz = Math.sin(a) * speed
+      f.vy = (0.18 + rnd() * 0.86) * speed
+      f.ejecta = true
     }
   }
-  // Procedural artillery columns with a rolling opaque cap and a soft dissipating wake.
   barrage(dt, yaw) {
     for (let i = this.blasts.length - 1; i >= 0; i--) {
       const blast = this.blasts[i]
       blast.age += dt
-      const { x, y, z, age: t } = blast
+      const { x, y, z, age, frag, phase } = blast
+      const t = frag ? age * 1.72 : age
       if (t > 6) {
         this.blasts.splice(i, 1)
         continue
       }
-      const heat = clamp(1.34 - t * 0.83, 0, 1)
-      const lift = 1 - Math.exp(-t * 4.4)
+      const d = Math.hypot(x - this.cam.position.x, z - this.cam.position.z)
+      if (d < 1.6 || d > 55) continue
+      const scale = frag ? 0.52 : 1
+      const lift = 1 - Math.exp(-t * 6.2),
+        spread = scale * (1 - Math.exp(-t * 12))
+      const heat = clamp(1.34 - t * (frag ? 2.45 : 1.16), 0, 1.3)
+      const close = d < (frag ? 3.5 : 6.5)
       if (heat > 0) {
-        this.flame(x, y, z, heat * (0.79 + lift * 0.97), t, yaw)
-        for (let j = 0; j < 12; j++) {
-          const a = j * 2.39,
-            l = lift * (0.41 + 0.545 * (j % 5)),
-            h = (1 + (j % 4) * 0.36) * heat
+        const radius = spread * (5.6 + t)
+        const h = y + scale * (0.47 + lift * 1.9 + t * 0.97)
+        this.fire.add(x, h, z, radius * 1.17, radius, phase, heat, 1)
+        if (!close) {
+          for (let j = 0; j < 7; j++) {
+            const a = j * 2.4 + phase,
+              l = spread * (1.12 + (j % 4) * 0.43)
+            const w = spread * (3.25 + (j % 3)) * clamp(1.32 - t, 0.12, 1)
+            this.fire.add(
+              x + l * Math.cos(a) - t * 0.64,
+              h + scale * (1.57 * Math.sin(j * 3.86) - 0.25) * lift,
+              z + l * Math.sin(a),
+              w,
+              w * 1.26,
+              j * 1.77 + phase,
+              heat - 0.09 * (j % 3),
+              1,
+            )
+          }
+          // Flash and reflected light at the foot of the smoke column.
+          const size = scale * (6 + 12 * heat)
           put(
-            this.sparks,
-            x + Math.sin(a) * l,
-            y + 0.42 + h * 0.44,
-            z + Math.cos(a) * l,
-            0.4 * Math.cos(a),
-            0,
-            -0.98 * Math.sin(a),
-            0.147 * heat,
+            this.glow,
+            x - Math.sin(yaw) * spread * 2.35,
             h,
-            0.147 * heat,
-            j % 3 ? 0xff7019 : 0xffb432,
+            z + Math.cos(yaw) * spread * 2.35,
+            0,
+            -yaw,
+            0,
+            size,
+            size,
+            1,
+            t < 0.17 ? 0xffe6a3 : 0xff781c,
           )
         }
       }
-      const d = Math.hypot(x - this.cam.position.x, z - this.cam.position.z)
-      if (d < 2.8) continue
-      for (let j = 0; j < 4 && t < 3.6; j++) {
-        const size = dustRadius(t) * (2.6 - j * 0.32)
+      if (!close && t < 1.6) {
+        const r = scale * (1 - Math.exp(-t * 4.8)) * 6.8
+        // The dust front hugs the terrain even across trench lips.
+        for (let j = 0; j < 10; j++) {
+          const a = j * 0.628 + phase,
+            l = r * (1 - 0.062 * (j % 3)),
+            u = x + l * Math.cos(a),
+            v = z + l * Math.sin(a)
+          const b = height(u, v) + scale * (0.21 + t * 0.36)
+          const w = scale * (2.88 + t * 2.4) * Math.min(1, 1.6 - t)
+          put(
+            this.plumes,
+            u,
+            b,
+            v,
+            this.cam.rotation.x,
+            -yaw,
+            0.14 * Math.cos(a),
+            w * 1.38,
+            w * 0.58,
+            1,
+            j % 2 ? 0x70564a : 0x897364,
+          )
+          if (t < 0.68) {
+            const reach = scale * (1.26 + (j % 4) * 0.59) * lift
+            const width = scale * 0.16 * (1 - t / 0.68)
+            put(
+              this.smoke,
+              x + Math.cos(a) * reach,
+              y + reach * 0.86,
+              z + Math.sin(a) * reach,
+              0,
+              -a,
+              -0.85,
+              width,
+              reach * 1.18,
+              width,
+              0x41332c,
+            )
+            const speed = reach * 1.44
+            put(
+              this.plumes,
+              x + Math.cos(a) * speed,
+              y + speed * 1.24,
+              z + Math.sin(a) * speed,
+              this.cam.rotation.x,
+              -yaw,
+              -0.64 * Math.cos(a - yaw),
+              width * 9.2,
+              reach * 3.35,
+              1,
+              0x503b2b,
+            )
+          }
+        }
+      }
+      // The dense shell dust follows the visibility test; a frag only raises a short puff.
+      for (let j = 0; j < (close ? 1 : 4) && t < (frag ? 1.8 : 3.6); j++) {
+        const w = dustRadius(frag ? t * 2 : t) * (2.6 - j * 0.32) * scale
         put(
           this.plumes,
           x - 0.47 * t + 0.423 * Math.cos(j),
-          y + 0.51 + j * 0.78,
+          y + scale * (0.51 + j * 0.78),
           z + Math.sin(j) * 0.57,
           this.cam.rotation.x,
           -yaw,
           j * 0.89 + t * 0.31,
-          size,
-          size,
+          w,
+          w,
           1,
           0x443832,
         )
       }
-      for (let j = 0; j < 18; j++) {
-        const a = j * 2.39,
-          l = lift * (0.32 + ((j * 7) % 11) * 0.181)
-        const u = x + Math.sin(a) * l - 0.72 * t,
-          v = z + Math.cos(a) * l
-        const rise = lift * (2.5 + 0.36 * (j % 7) - l * 0.67) + t * 0.98
-        const b = y + 0.54 + rise
-        const w = (0.355 + 0.159 * (j % 5)) * (0.45 + 0.84 * lift)
-        const r = w * clamp(1.39 - 0.55 * t - (j % 3) * 0.1, 0, 1)
-        if (r > 0.02)
-          put(this.smoke, u, b, v, a + t * 0.27, a, t * 0.54, r, r * 1.16, r, j % 2 ? 0x393333 : 0x514b47)
-        if (j % 2 === 0 && this.plumes.count < 128) {
-          const size = (2.7 + t * 0.74) * w * clamp(6 - t, 0, 1)
-          put(this.plumes, u, b + 0.2, v, this.cam.rotation.x, -yaw, a + 0.1 * t, size, size, 1, 0x413d3c)
+      if (close) continue
+      for (let j = 0; j < 15; j++) {
+        const a = j * 2.39 + phase
+        const l = lift * (0.38 + ((j * 7) % 11) * 0.237)
+        const u = x + scale * Math.sin(a) * l - 0.72 * t,
+          v = z + scale * Math.cos(a) * l
+        const b = y + scale * (0.39 + lift * (3.72 + 0.36 * (j % 7) - l * 0.99) + t * 1.07)
+        const w = scale * (0.47 + 0.173 * (j % 5)) * (0.36 + 0.98 * lift)
+        const r = w * clamp(1.39 - 0.57 * t - (j % 3) * 0.1, 0, 1)
+        if (r > 0.025)
+          put(
+            this.smoke,
+            u,
+            b,
+            v,
+            a + t * 0.27,
+            a,
+            t * 0.54,
+            r * 0.79,
+            r * 0.93,
+            r * 0.79,
+            j % 2 ? 0x292627 : 0x493d35,
+          )
+        if (j % 2 === 0 || t < 2.1) {
+          const size = (4.18 + t * 0.74) * w * clamp(6 - t, 0, 1)
+          put(
+            this.plumes,
+            u,
+            b + 0.2,
+            v,
+            this.cam.rotation.x,
+            -yaw,
+            a + 0.1 * t,
+            size,
+            size,
+            1,
+            t < 0.8 && j % 3 === 0 ? 0x8e4d32 : j % 2 ? 0x45413c : 0x292623,
+          )
+        }
+      }
+      if (!frag && t > 0.5) {
+        for (let j = 0; j < 4; j++) {
+          const a = phase + j * 2.4,
+            w = clamp((5 - t) * 0.39, 0, 1) * (1.56 - 0.17 * j)
+          const u = x + Math.sin(a) * 1.62,
+            v = z + Math.cos(a) * 1.62
+          if (w > 0.04) this.fire.add(u, height(u, v) + w * 0.29, v, w, w, a, 0.8)
         }
       }
     }
   }
-  flame(x, y, z, r, t, yaw) {
-    if (this.sparks.count > 210 || r <= 0) return
-    for (let j = 0; j < 8; j++) {
-      const a = j * 2.399
-      const l = r * (0.25 + 0.248 * (j % 3))
-      const h = (0.61 + 0.28 * Math.sin(t * 10 + a) + 0.18 * (j % 3)) * r
-      const radius = r * (0.37 + 0.048 * (j % 3))
-      put(
-        this.sparks,
-        x + Math.sin(a) * l,
-        y + h * 0.63,
-        z + Math.cos(a) * l,
-        0.27 * Math.cos(a),
-        a + t,
-        0.27 * Math.sin(a),
-        radius,
-        h,
-        radius,
-        [0xffde49, 0xff7516, 0xf8460b][j % 3],
-      )
-    }
-    const toward = Math.sin(yaw),
-      back = Math.cos(yaw)
+  flame(x, y, z, t, yaw, d) {
+    const r = 0.97 + 0.18 * Math.sin(t * 7.7) + 0.08 * Math.sin(t * 18.6)
+    // Hot core, a ragged downwind edge and separate pockets on the timbers.
+    this.fire.add(x, y + 0.86, z, 2.3, 3.78 * r, x, 0.94)
+    if (d < 30)
+      for (let j = 0; j < (d < 18 && d > 3 ? 5 : 2); j++) {
+        const a = j * 2.4 + x
+        const w = 1.13 + 0.25 * Math.sin(t * 9 + a)
+        const h = w * (1.38 + 0.89 * Math.sin(t * 3.3 + j * 21))
+        this.fire.add(x + Math.cos(a) * 0.68, y + h * 0.32, z + Math.sin(a) * 0.64, w, h, a, 0.87)
+      }
+    if (d < 3) return
+    const size = r * 6.1
     put(
-      this.sparks,
-      x - toward * r * 0.7,
-      y + r * 0.48,
-      z + back * r * 0.7,
+      this.glow,
+      x - Math.sin(yaw) * 0.82,
+      y + 0.93,
+      z + Math.cos(yaw) * 0.82,
       0,
       -yaw,
-      0.1,
-      r * 0.48,
-      r * 0.84,
-      r * 0.42,
-      0xffeba0,
+      0,
+      size,
+      size,
+      1,
+      0xf15f15,
     )
-    const size = r * 6.7
-    if (this.glow.count < 80)
-      put(
-        this.glow,
-        x - toward * r * 1.23,
-        y + r * 0.84,
-        z + back * r * 1.23,
-        0,
-        -yaw,
-        0,
-        size,
-        size,
-        1,
-        0xff8024,
-      )
+    if (d < 21)
+      for (let j = 0; j < 9; j++) {
+        const f = (Math.abs(x * 1.38) + this.time.value * (0.57 + 0.025 * j) + j * 0.371) % 1
+        const k = (1 - f) * 0.018
+        put(
+          this.sparks,
+          x + Math.cos(j * 11 + f) * 0.84 - f * f * 1.3,
+          y + 0.18 + f * 3.5,
+          z + Math.sin(j * 3.4) * 0.56,
+          0,
+          -yaw,
+          -f * 0.48,
+          k,
+          k * 3.36,
+          k,
+          j % 2 ? 0xffd779 : 0xff7812,
+        )
+      }
   }
   event(e, p) {
     if (e.kind === 'throw') return
     if (e.kind === 'shell') {
-      this.field.scorch(e.x, e.z)
+      this.field.scorch(e.x, e.z, e.frag ? 1.8 : 4)
       for (const id of e.breached) {
         const c = cover[id]
         for (let i = 0; i < 16; i++)
           this.particle(c.x, height(c.x, c.z) + 0.6, c.z, 0.16 + rnd() * 0.27, 'debris', 1.25, 8, 0x645542)
       }
-      this.burst(e.x, e.z)
-      this.shake = Math.max(this.shake, 0.16 / (1 + distance(e, p) * 0.1))
+      this.burst(e.x, e.z, e.frag)
+      this.shake = Math.max(this.shake, (e.frag ? 0.079 : 0.18) / (1 + distance(e, p) * 0.1))
     } else if (e.kind === 'hit') {
       for (let i = 0; i < 10; i++)
         this.particle(e.x, e.y + height(e.x, e.z), e.z, 0.025 + rnd() * 0.08, 'debris', 0.42, 3, 0x910e0b)
@@ -494,6 +604,12 @@ export class World {
       // The muzzle cone follows the actual shot. Clip to the point of impact
       // when a wall stops a round closer than the barrel's length.
       const flash = this.particle(x, y, z, 0.118, 'flash', 0.066, 0, 0xffe6a1)
+      flash.near = distance(e, p) < 14
+      if (flash.near) {
+        const gas = this.particle(x, y, z, 0.19, 'ash', 0.32, 0, 0x92867d)
+        gas.vx = e.dx * 3.1
+        gas.vz = e.dz * 3.1
+      }
       flash.pitch = -Math.atan(slope)
       flash.yaw = Math.atan2(e.dx, e.dz)
       this.particle(x, y, z, 0.29, 'ash', 0.62, 0.45, 0xa9a299)
@@ -529,6 +645,7 @@ export class World {
         if (this.light.intensity < 8) {
           this.light.position.set(x, y, z)
           this.light.intensity = 7
+          this.flashDecay = 24
         }
       }
     }
@@ -667,16 +784,32 @@ export class World {
     }
   }
   effects(s, dt, yaw) {
-    this.light.intensity *= Math.exp(-dt * (this.light.intensity < 8 ? 24 : 2.56))
+    this.light.intensity *= Math.exp(-dt * this.flashDecay)
+    this.fire.begin()
     this.barrage(dt, yaw)
     this.atmosphere(s, yaw)
     const time = this.time.value
+    let nearest = 12
+    const flicker = this.light.intensity < 3.6
+    const sn = Math.sin(yaw),
+      cs = Math.cos(yaw)
     for (const [x, z] of fires) {
-      const d = Math.hypot(x - this.cam.position.x, z - this.cam.position.z)
+      const dx = x - this.cam.position.x,
+        dz = z - this.cam.position.z
+      const d = Math.hypot(dx, dz)
       if (d > 52) continue
       const y = height(x, z)
       const t = time + x
-      if (d < 36) this.flame(x, y, z, 0.71 + 0.08 * Math.sin(t * 8.81), t, yaw)
+      if (flicker && d < nearest) {
+        nearest = d
+        this.light.position.set(x, y + 1, z)
+        this.light.intensity = 2.63 + 0.56 * Math.sin(t * 14.1) + 0.32 * Math.sin(t * 23.4)
+        this.flashDecay = 24
+      }
+      const forward = sn * dx - cs * dz
+      if (forward < -5 || Math.abs(cs * dx + sn * dz) > Math.max(0, forward) * this.cam.aspect * 0.61 + 12)
+        continue
+      if (d < 48) this.flame(x, y, z, t, yaw, d)
       if (d < 3) continue
       // Keep drifting columns connected to their smouldering source.
       if (this.plumes.count < 128)
@@ -700,6 +833,7 @@ export class World {
         )
       }
     }
+    this.fire.finish()
     // Windborne cinders wrap around a camera-centred patch without spawning objects.
     for (let j = 0; j < 62; j++) {
       const x = Math.sin(j * 47.67) * 12 + 120 - ((time * 1.03) % 24) - this.cam.position.x
@@ -753,6 +887,15 @@ export class World {
       f.x += f.vx * dt
       f.y += f.vy * dt
       f.z += f.vz * dt
+      if (f.ejecta) {
+        if (f.vy < 0 && f.y <= height(f.x, f.z)) {
+          f.life = 0
+          continue
+        }
+        const drag = Math.exp(-dt * (f.type === 'ember' ? 1.7 : 0.6))
+        f.vx *= drag
+        f.vz *= drag
+      }
       if (f.type === 'ash') {
         f.x += 0.7 * dt
         f.y += 1.2 * dt
@@ -782,6 +925,22 @@ export class World {
           continue
         }
         if (f.type === 'flash') {
+          if (f.near)
+            for (const side of [-1, 1]) {
+              put(
+                this.sparks,
+                f.x,
+                f.y,
+                f.z,
+                f.pitch + 0.18,
+                f.yaw + side * 1.04,
+                0,
+                r * 0.34,
+                r * 0.34,
+                r * 1.76,
+                0xff8616,
+              )
+            }
           if (this.glow.count < 80) put(this.glow, f.x, f.y, f.z, 0, -yaw, 0, r * 15, r * 15, 1, 0xff8216)
           if (this.sparks.count < 220)
             put(this.sparks, f.x, f.y, f.z, f.pitch, f.yaw, 0, r, r, r * 2.58, f.tint)

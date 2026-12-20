@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Ashline · blast inspection</title>
+  <link rel="icon" href="/insignia.svg" />
+  <style>
+    body {
+      background: #121c22;
+      color: white;
+      font: 14px monospace;
+    }
+    img {
+      width: 100%;
+      display: block;
+    }
+    main {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+    }
+  </style>
+  <main></main>
+  <script type="module">
+    import { create } from '../src/battle.js'
+    import { random } from '../src/ground.js'
+    Math.random = random(99)
+    const { World } = await import('../src/world.js')
+    // Development only. Inspect the same throw and artillery position at a
+    // fixed viewport. The frame counters include the rest of the battlefield.
+    const world = new World(document.createElement('canvas'))
+    const s = create(undefined, 17),
+      p = s.units[12]
+    const input = { yaw: 0, pitch: -0.115 }
+    s.tick = 875
+    function frame(t, label) {
+      world.render(s, p, input, t)
+      if (!label) return
+      const im = document.createElement('img'),
+        fig = document.createElement('figure')
+      im.src = world.renderer.domElement.toDataURL('image/webp', 0.94)
+      const { calls, triangles } = world.renderer.info.render
+      fig.textContent = label + ' · ' + calls + ' calls · ' + triangles + ' triangles'
+      fig.append(im)
+      document.querySelector('main').append(fig)
+    }
+    Object.assign(p, { x: -16, z: 10, yaw: 0 })
+    frame(0.05)
+    frame(0.1, 'Burning debris')
+    world.reset()
+    Object.assign(p, { x: -8, z: 25, yaw: 0 })
+    frame(0.1)
+    frame(0.1, 'Approach')
+    for (const frag of [false, true]) {
+      world.reset()
+      frame(0.016)
+      world.event({ kind: 'shell', x: -5, y: 0, z: 9, breached: [], frag }, p)
+      let last = 0
+      for (const t of [0.09, 0.37, 0.84, 1.51, 2.1, 3.8]) {
+        frame(t - last, (frag ? 'Grenade' : 'Shell') + ' +' + t + ' s')
+        last = t
+      }
+    }
+    document.title = 'Complete'
+  </script>
+</html>

@@ -115,7 +115,7 @@ export function benchmark() {
       '</select><button class="primary" id="run">RUN TEST</button><button id="cancel">RETURN</button></div><div id="results"></div>'
     $('#method').textContent =
       message ||
-      '5 to 50 soldiers per side. Fixed resolution, live AI and effects. Each round warms up for 1.5 s, then records 6 s. Keep the phone in landscape.'
+      '5 to 50 soldiers per side. Fixed resolution, live AI and a close blast. Each round warms up for 1.5 s, then records 6 s. Keep the phone in landscape.'
     $('#cancel').onclick = () => modal.close()
     $('#run').onclick = () => run(Number($('#size').value))
     modal.classList.toggle('has-results', !!saved)
@@ -171,6 +171,7 @@ export function benchmark() {
       let last,
         started,
         warmFrames = 0,
+        blast = false,
         begin,
         startTick,
         acc = 0,
@@ -235,6 +236,12 @@ export function benchmark() {
           advance(s, controls)
           for (const e of s.events) world.event(e, player)
           acc -= step
+        }
+        // The live shell can land out of sight. Exercise the same close
+        // explosion during every sample without changing simulation outcomes.
+        if (begin != null && !blast && now - begin >= 1000) {
+          world.event({ kind: 'shell', x: -3, z: 6, breached: [] }, player)
+          blast = true
         }
         world.render(s, player, input, dt)
         frame = requestAnimationFrame(draw)

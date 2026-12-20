@@ -1,3 +1,4 @@
+import { fires } from './fires.js'
 import { clamp, distance, fuze, sight, wall } from './battle.js'
 import { height } from './ground.js'
 import { foley } from './foley.js'
@@ -128,7 +129,15 @@ export const audio = {
   },
   reset() {
     this.quiet()
-    this.next = this.cryAt = this.crackAt = this.footAt = this.debrisAt = this.beat = this.breath = 0
+    this.fireAt =
+      this.next =
+      this.cryAt =
+      this.crackAt =
+      this.footAt =
+      this.debrisAt =
+      this.beat =
+      this.breath =
+        0
     this.gaspAt = this.casingAt = this.panic = this.steps = this.shots = this.breathIndex = 0
     this.shock = 0
     this.startle = 0
@@ -252,6 +261,25 @@ export const audio = {
     const pressure = Math.max(this.shock, p.suppression * 0.63, clamp((43 - p.hp) / 52, 0, 0.72))
     const focus = Math.max(pressure, this.startle ** 4 * 0.31)
     this.outside.frequency.setTargetAtTime(18000 * Math.exp(-3.34 * focus), t, 0.055)
+    // A single nearest fire, sampled a few times a second. Leave headroom
+    // for a close pass, speech and the player's weapon in larger battles.
+    if (t >= this.fireAt && this.voices < 30) {
+      this.fireAt = t + 0.28
+      let nearest = 10,
+        pan = 0
+      for (const [x, z] of fires) {
+        const d = Math.hypot(x - p.x, z - p.z)
+        if (d >= nearest) continue
+        nearest = d
+        pan = bearing({ x, z }, p, yaw, d)
+      }
+      if (nearest < 10) {
+        const gain = (1 - nearest / 10) * 0.29
+        this.fireAt = t + 0.093 + Math.random() * 0.24
+        this.voice(960 + Math.random() * 1900, 420, 0.042 + Math.random() * 0.11, gain, pan)
+        if (Math.random() < 0.54) this.voice(550, 154, 0.74, gain * 0.78, pan, 'noise', 0.006)
+      }
+    }
     // Distant thunder and a hollow flare launch. Drive one-shots off clock
     // crossings so skipped guest frames still play the cue once.
     if (previous >= 0 && dt < 0.6) {
@@ -305,26 +333,36 @@ export const audio = {
       t = this.ctx.currentTime
     const pan = bearing(e, p, yaw, d)
     if (e.kind === 'shell') {
-      const v = 1.42 / (1 + d * 0.062)
+      const frag = !!e.frag
+      const v = (frag ? 0.87 : 1.42) / (1 + d * (frag ? 0.115 : 0.062))
       const delay = d / 343
+      const cutoff = d > 18 ? 2600 : 0
       if (this.bank) {
-        this.sample(
-          Math.random() < 0.5 ? 'shell1' : 'shell2',
-          v * 1.22,
-          pan,
-          0.87 + Math.random() * 0.15,
-          false,
-          delay,
-          d > 18 ? 2600 : 0,
-        )
-        this.voice(1800, 70, 0.36, v * 0.48, pan, 'noise', delay)
-      } else {
-        this.voice(2800, 56, 1.96, v, pan, 'noise', delay)
-        this.voice(560, 98, 1.8, v * 0.69, -pan, 'noise', delay + 0.19)
+        const cue = Math.random() < 0.5 ? 'shell1' : 'shell2'
+        this.sample(cue, v * 1.17, pan, (frag ? 1.26 : 0.84) + Math.random() * 0.15, false, delay, cutoff)
+        // The returning report is quieter, muffled and offset in the stereo field.
+        if (!frag && this.voices < 36) this.sample(cue, v * 0.29, -pan * 0.73, 0.73, false, delay + 0.31, 670)
+      } else this.voice(2800, 56, frag ? 0.75 : 1.96, v, pan, 'noise', delay)
+      this.voice(frag ? 4600 : 2600, 124, frag ? 0.17 : 0.32, v * 0.67, pan, 'noise', delay)
+      this.voice(frag ? 158 : 116, 36, frag ? 0.46 : 1.18, v * 0.58, 0, 'sine', delay + 0.012)
+      if (d < 20) {
+        // A second impact in the phone speaker's mid bass, then falling grit.
+        this.voice(225, 85, 0.33, v * 0.31, pan, 'triangle', delay + 0.062)
+        if (this.voices < 36)
+          for (let i = 0; i < (frag ? 2 : 4); i++) {
+            this.voice(
+              2600 + Math.random() * 3200,
+              350,
+              0.11 + Math.random() * 0.16,
+              v * 0.115,
+              Math.random() * 1.8 - 0.9,
+              'noise',
+              delay + 0.23 + i * 0.15 + Math.random() * 0.12,
+            )
+          }
       }
-      this.voice(116, 28, 1.35, this.bank ? v * 0.62 : v, 0, 'sine', delay)
-      this.shock = Math.max(this.shock, clamp((16 - d) / 11, 0, 1))
-      if (d < 9) this.voice(3040, 2260, 1.7, 0.023, 0, 'sine', 0.04, true)
+      this.shock = Math.max(this.shock, clamp(frag ? (9 - d) / 9 : (16 - d) / 11, 0, 1))
+      if (d < (frag ? 5 : 9)) this.voice(3040, 2260, frag ? 0.87 : 1.7, 0.023, 0, 'sine', delay + 0.04, true)
     } else if (e.kind === 'shot') {
       if (!me && t >= this.crackAt) {
         const pass = flyby(e, p, yaw)
@@ -350,6 +388,10 @@ export const audio = {
         const rate = [0.98, 1.02, 0.92, 0.89, 1.09][e.role] + (Math.random() - 0.5) * 0.064
         const cue = 'fire' + e.role + variant
         this.sample(cue, gain, pan, rate, false, delay, hz)
+        if (me && this.voices < 43) {
+          this.voice(201, 68, 0.173, [0.28, 0.14, 0.21, 0.37, 0.22][e.role], 0.06, 'triangle', 0.005)
+          this.voice(4100, 1230, 0.08, 0.105, 0.23, 'noise', 0.067, true)
+        }
         if (me && t >= this.casingAt) {
           this.casingAt = t + 0.32
           this.sample(Math.random() < 0.5 ? 'case1' : 'case2', 0.15, 0.42, 0.95, false, 0.24)
