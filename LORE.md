@@ -1,0 +1,104 @@
+# Ashline: the world
+
+The Western Front, late 1917. The war is real and grinding, and somewhere under it something is being kept secret.
+
+This file is a **foundation**, not a finished setting. It fixes a few things (the time, the place, the factions, one secret programme) and leaves the rest open on purpose. Everything in the game today is ordinary war. The mystery lives in briefings, the archive and rumours. Nothing supernatural appears on the field yet.
+
+The game should feel heavy and close: mist, mud, too few men, and a contact that matters. When the setting does turn strange later, it should land like an encounter, not a power-up.
+
+The in-game Archive (`src/lore.js`, `codex`) tells the short version of what follows.
+
+## What is fixed
+
+### Autumn 1917
+
+Real history is the backdrop and stays accurate:
+
+- Three years of trench war in France and Belgium have moved the line only a few kilometres.
+- Russia is in revolution. The Tsar abdicated in March 1917, and the Russian armies are coming apart.
+- In France, the two brigades of the Russian Expeditionary Force mutinied at the La Courtine camp in September 1917. The mutiny was put down and the men were broken up into labour units, the Foreign Legion or internment.
+- In June 1908 something exploded over the Tunguska forest in Siberia and flattened about 2,000 km² of trees. In real history nobody investigated the site until 1921.
+
+The fiction starts where these facts leave gaps.
+
+### Zarnitsa (the secret)
+
+*Zarnitsa* is Russian for heat lightning: flashes on the horizon with no thunder.
+
+- From 1915 the Tsar's government ran a secret programme under that name, through a **Special Technical Commission**.
+- The story in the Russian brigades is that the Commission studied material quietly taken from the Tunguska forest. Officially, no expedition ever went there.
+- The Commission had laboratories, money nobody audited, and "volunteers" from the penal companies.
+- When the Tsar fell, the Commission went silent. Its staff scattered and its cargo was sent west by train. Not all of it arrived.
+- Since October 1917, pieces of that cargo, and people connected to it, have been turning up around Black Ridge.
+
+**Kept deliberately vague:** what the material is, what the Commission was trying to make, what happened to the volunteers, and who sent the train west.
+
+### Factions
+
+**The Ashline Company (the player).** A composite company detached to the Bureau: French poilus, British Tommies, Belgians, a few Legionnaires, and lately some Russians from the broken brigades who would rather fight than dig. The Ashline is their trench, named for the burnt poplars along the parapet. Sergeant Corrigan, the quartermaster, trades for captured rifles, Lewis guns, Italian carbines and trench armour.
+
+**The Bureau of Special Liaison (the employer).** A small Allied office with no clear chain of command and a lot of money. Orders arrive by motorcycle courier, signed with one initial. The Bureau pays the company by results, in francs, and wants everything found on the ridge handed over unopened. It does not say why. It may know much more than it lets on, or much less.
+
+**Sonderabteilung Nordlicht (the enemy).** Until October the Germans opposite were ordinary line infantry. Then a special detachment arrived with picked men, scoped rifles, light machine guns and engineers. Prisoners will only give its name. Nordlicht is not trying to break through. It is on the ridge for the same reason the Bureau is, and seems to know more about that reason. In the game it carries German issue and grows better equipped as the story goes on (`tier` in `src/campaign.js`).
+
+### Black Ridge
+
+A chalk spine above the road to the village of Sainte-Aube, in Picardy.
+
+- **A, the Quarry.** Cover and a field of fire along the western slope. The crates were found here.
+- **B, the Relay.** The old signal station at the crest. It picks up a tone at night.
+- **C, the Mill.** It watches the eastern road. It has a cellar nobody has been allowed to see.
+
+## The campaign
+
+The story runs as eight missions on Black Ridge (`src/campaign.js`, `missions`), followed by endless Holding Actions. Each briefing is a normal military order with one strange detail in it.
+
+1. **First Light.** The company takes over the Ashline. A German patrol probes the ridge.
+2. **The Quarry Crates.** Lead-sealed crates stencilled in Cyrillic are found in the quarry. Hold while they are carried out.
+3. **The Relay.** The signal station hears a transmission on a wavelength nobody uses. Take it intact.
+4. **Lights at the Mill.** Lights in the mill every night, and no sound. Machine guns cover the road.
+5. **Nordlicht.** The special detachment arrives.
+6. **The Russian.** A captain of the Russian Expeditionary Force crosses the wire with a map of the ridge and asks for the Bureau by name.
+7. **Counterstroke.** Nordlicht brings up everything it has.
+8. **Black Ridge.** Take all three flags. The Bureau wants the mill cellar opened first. The story stops at the cellar door.
+
+Enemy strength scales with how many soldiers you deploy, so a small company meets a patrol and a big one meets the whole detachment.
+
+- **Economy.** Pay per mission, 6 fr for every enemy put down and 15 fr per flag held at the end. A retreat pays bounties only.
+- **Roster.** You start with five riflemen with Lebel M1886s and 150 fr. Recruits cost 45 fr and up. From the third mission a corporal back from hospital sometimes waits at the depot, at a higher price.
+- **Casualties.** A fallen soldier is wounded (misses one mission) or killed. The odds are better with a living medic and a won field.
+- **Veterans.** Survivors earn XP and climb from Private to Sergeant Major. Performance gives small capped gains to aim, nerve, handling, pace and health.
+
+## Open threads
+
+These are rumours the game already mentions. **None of them is decided.** They are hooks to develop later, and any of them can turn out to be false.
+
+- **The crates** are heavier than lead should be, and the men who carried them say they were warm.
+- **The tone** on the relay at night is not Morse and not speech. It rises and falls.
+- **The volunteers.** The Russians say Zarnitsa took men from the penal companies and none came back the same. They will not say what that means.
+- **The cellar.** Nobody has opened the mill cellar. Everybody has an opinion about what is in it.
+- **The captain** from mission 6 carried a map. What it shows, and why he wanted the Bureau, is not yet told.
+- **The Bureau's initial.** Nobody in the company knows who signs the orders.
+
+Possible directions, none of them committed:
+
+- The volunteers, or men exposed to the cargo, are changed: soldiers with unusual abilities.
+- Something in the cargo, or the tone, has an effect on the dead.
+- Other powers have their own programmes. Nordlicht may be the German one.
+
+### Code hooks for later
+
+- A first version of the dead and of soldiers with special abilities was built and then taken out. It is in the git history at commit `8b1c8ea` (simulation in `src/battle.js`, rendering in `src/world.js` and `src/infantry.js`, campaign and depot in `src/campaign.js`). It can serve as a reference, or be ignored.
+- The campaign briefings, the Archive (`src/lore.js`) and the depot are the places to reveal more without changing the fighting.
+
+## Writing and art direction
+
+- Plain, dry, soldierly voice. Briefings are orders, not speeches.
+- Real events, places and kit as the backdrop. The people, programmes and units at the centre of the story are fictional (Zarnitsa, the Bureau, Nordlicht, the Ashline Company). No real historical figures as characters.
+- Keep the mystery under-explained. One strange detail per briefing is enough. No glowing effects and no magic UI.
+- Tension comes from sound, scarcity and waiting: a light with no sound, a tone on the wire, a crate that is warm.
+
+## Notes for map makers
+
+- Missions read objectives A, B and C from `src/navigation.js` (`objectives`) and the blue deployment zone from `field` (`deployX`, `front`, `rear`). The deployment editor draws terrain from `height()` and the `cover` list, so new cover pieces show up there automatically.
+- The story is written around three places: a quarry, a signal station on high ground and a mill with a cellar. A new map can rename them, but the briefings in `src/campaign.js` and the Archive in `src/lore.js` will need the new names.

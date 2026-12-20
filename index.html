@@ -17,8 +17,13 @@
           <h1><i class="brand"></i>ASHLINE</h1>
         </header>
         <section>
+          <div class="modes">
+            <button data-mode="skirmish" aria-pressed="true">SKIRMISH</button>
+            <button data-mode="campaign" aria-pressed="false">CAMPAIGN</button>
+          </div>
           <div class="roster">
-            <label for="strength">MATCH SIZE</label><select id="strength" aria-label="Match size"></select>
+            <label for="strength" id="size-label">MATCH SIZE</label><select id="strength" aria-label="Match size"></select>
+            <label id="mission-label" hidden></label><button id="company" hidden>COMPANY</button>
           </div>
           <div id="roles"></div>
           <button id="start">BEGIN ASSAULT <i data-icon="next"></i></button>
@@ -62,6 +67,7 @@
             <button data-tactic="Flank">Flank</button>
             <button data-tactic="Hold">Hold</button>
             <button id="plot">Route</button>
+            <button id="arrange">Arrange</button>
             <button id="done" aria-label="Confirm orders" data-icon="check"></button>
           </div>
           <div id="tip"><i data-icon="hand"></i>Drag squads to position them</div>
@@ -91,6 +97,12 @@
       <button class="pad" id="aim" data-icon="scope" aria-label="Aim"></button>
       <button class="pad" id="fire" data-icon="bullet" aria-label="Fire"></button>
       <button id="reload" aria-label="Reload"><i data-icon="reset"></i><b></b></button>
+    </div>
+    <div id="hub" hidden>
+      <div class="bar"></div>
+      <nav></nav>
+      <div class="pane"></div>
+      <div class="brief"></div>
     </div>
     <dialog id="modal"></dialog>
     <div id="portrait" hidden>ROTATE TO LANDSCAPE</div>

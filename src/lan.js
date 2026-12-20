@@ -13,7 +13,7 @@ function event(e, size) {
   if (!position(e)) return false
   if (e.kind === 'shell') return list(e.breached, cover.length, coverId)
   if (!Number.isInteger(e.id) || e.id < 0 || e.id >= 2 * size) return false
-  if (e.kind === 'throw') return true
+  if (['throw', 'jam'].includes(e.kind)) return true
   if (e.kind === 'hit') return number(e.y)
   return (
     e.kind === 'shot' &&
@@ -72,7 +72,7 @@ export function validPacket(packet, first, expectedSize) {
     ) &&
     s.routes.length === size &&
     list(s.destroyed, cover.length, coverId) &&
-    list(s.grenades, size, (g) => position(g) && soldier(g.id, size) && [g.y, g.fuse].every(number)) &&
+    list(s.grenades, 2 * size, (g) => position(g) && soldier(g.id, 2 * size) && [g.y, g.fuse].every(number)) &&
     list(s.screens, size + 1, (c) => position(c) && [c.birth, c.sx, c.sz].every(number)) &&
     (!s.impact || position(s.impact)) &&
     (!s.dust || (position(s.dust) && number(s.dust.birth))) &&

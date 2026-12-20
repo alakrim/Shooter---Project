@@ -1275,3 +1275,551 @@ dialog:has(#report) {
     bottom: calc(13% + max(48px, 6em));
   }
 }
+
+/* Skirmish or campaign, and the company's current mission. */
+.modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4em;
+  height: 7%;
+  margin-top: 1.2vh;
+}
+.modes button {
+  font: 700 1em var(--head);
+  letter-spacing: 0.12em;
+  color: #aab3b6;
+  border: 1px solid #fff2;
+  border-radius: 3px;
+  background: #1b2226;
+}
+.modes [aria-pressed='true'] {
+  color: var(--amber);
+  border-color: var(--amber);
+  background: #2c2416;
+}
+#roles {
+  height: 57%;
+}
+#mission-label {
+  color: var(--amber);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 62%;
+}
+#company {
+  font: 700 1em var(--head);
+  letter-spacing: 0.1em;
+  color: var(--blu);
+  border: 1px solid #47728a;
+  background: #13242d;
+  padding: 0.35em 0.7em;
+  border-radius: 3px;
+}
+.campaign .tools button[aria-label='Co-op'] {
+  display: none;
+}
+.unit.empty {
+  opacity: 0.45;
+}
+#markers > #dots {
+  position: absolute;
+  inset: 0;
+  transform: none;
+  pointer-events: none;
+  z-index: 3;
+}
+#dots i {
+  position: absolute;
+  width: 0.42em;
+  height: 0.42em;
+  border-radius: 50%;
+  background: #8fdcff;
+  box-shadow: 0 0 0 1px #06121a;
+  transform: translate(-50%, -50%);
+}
+#dots i.active {
+  background: var(--amber);
+}
+
+/* The close-up deployment plate: ground on the left, drill on the right. */
+dialog.arrange {
+  width: min(72em, 98vw);
+  max-width: none;
+  max-height: 96vh;
+  padding: 0.7em;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 15.5em;
+  gap: 0.8em;
+  align-items: start;
+}
+dialog.arrange .controls {
+  max-height: calc(96vh - 1.6em);
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+dialog.arrange h3 {
+  margin: 0.6em 0 0.3em;
+  font-size: 0.95em;
+}
+dialog.arrange .primary {
+  margin-top: 0.8em;
+}
+.plate {
+  position: relative;
+  aspect-ratio: 100 / 62;
+  max-height: calc(96vh - 1.6em);
+  width: 100%;
+  margin: auto;
+  border: 1px solid #fff3;
+  overflow: hidden;
+  touch-action: none;
+  cursor: crosshair;
+}
+.plate img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+.plate .north {
+  position: absolute;
+  top: 0.4em;
+  left: 50%;
+  transform: translateX(-50%);
+  font: 700 0.8em var(--head);
+  letter-spacing: 0.16em;
+  color: var(--red);
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+  pointer-events: none;
+}
+.plate .north svg {
+  transform: rotate(-90deg);
+}
+.tokens > * {
+  position: absolute;
+  transform: translate(-50%, -50%);
+}
+.tokens i {
+  width: 0.5em;
+  height: 0.5em;
+  border-radius: 50%;
+  background: #cfd8dc66;
+  pointer-events: none;
+}
+.tokens .anchor {
+  width: 1.1em;
+  height: 1.1em;
+  border: 2px dashed #ffffff8c;
+  border-radius: 50%;
+  pointer-events: none;
+}
+/* A token is about a metre across, never smaller than a fingertip mark. */
+dialog .token {
+  width: max(1.25em, calc(var(--metre) * 0.9));
+  height: auto;
+  aspect-ratio: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid #071017;
+  background: var(--tone);
+  color: #071017;
+  font: 800 0.62em var(--head);
+  letter-spacing: 0;
+  box-shadow: 0 2px 6px #000a;
+  cursor: grab;
+  touch-action: none;
+}
+dialog .token.chosen {
+  outline: 3px solid var(--amber);
+  outline-offset: 1px;
+  z-index: 1;
+}
+@media (orientation: portrait) {
+  dialog.arrange {
+    grid-template-columns: 1fr;
+  }
+}
+.shapes,
+.spacing,
+.zoom,
+.extra,
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35em;
+}
+.shapes button,
+.spacing button,
+.zoom button,
+.extra button,
+.choices button {
+  width: auto;
+  flex: 1 0 auto;
+  margin: 0;
+  padding: 0.35em 0.7em;
+  font-size: 0.95em;
+}
+.spacing {
+  margin-top: 0.35em;
+}
+dialog [aria-pressed='true'] {
+  border-color: var(--amber);
+  color: var(--amber);
+}
+dialog .who {
+  margin: 0.5em 0 0.35em;
+  font-size: 0.92em;
+  min-height: 1.5em;
+}
+dialog h3 {
+  font: 700 1.1em var(--head);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--amber);
+  margin: 1em 0 0.4em;
+}
+dialog ul {
+  margin: 0.3em 0;
+  padding-left: 1.2em;
+  line-height: 1.5;
+  color: #d4dbdf;
+}
+dialog .fallen {
+  color: #ffb0a3;
+}
+dialog .up {
+  color: var(--amber);
+}
+dialog .saved {
+  display: flex;
+  gap: 0.4em;
+}
+dialog .saved .formation {
+  flex: 1;
+}
+dialog .remove {
+  width: 2.6em;
+  flex: none;
+}
+dialog .save {
+  display: flex;
+  gap: 0.4em;
+  margin-top: 0.8em;
+}
+dialog .save input {
+  flex: 1;
+  background: #0e1417;
+  color: #eee;
+  border: 1px solid #fff4;
+  padding: 0.5em;
+  font: 700 1em var(--head);
+  letter-spacing: 0.08em;
+  user-select: text;
+  -webkit-user-select: text;
+}
+dialog .save button {
+  width: auto;
+  margin: 0;
+  padding: 0 1.2em;
+}
+dialog:has(.stats) .stats {
+  grid-template-columns: 1fr 1fr;
+  column-gap: 1.4em;
+}
+dialog:has(.stats) {
+  width: min(44em, 96vw);
+}
+dialog.debrief {
+  width: min(40em, 94vw);
+  max-height: 94vh;
+  overflow: auto;
+}
+
+/* Company headquarters. */
+#hub {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  grid-template-rows: auto auto 1fr auto;
+  background:
+    linear-gradient(180deg, #0d1215f2, #11181cf7),
+    url(/line.webp) center / cover;
+  padding: max(1.2vh, env(safe-area-inset-top)) max(2vw, env(safe-area-inset-right)) 1.2vh
+    max(2vw, env(safe-area-inset-left));
+  gap: 1vh;
+  touch-action: pan-y;
+}
+#hub .bar {
+  display: flex;
+  align-items: center;
+  gap: 1.4em;
+  font: 700 1.05em var(--head);
+  letter-spacing: 0.12em;
+  color: #c7cbca;
+}
+#hub .bar h1 {
+  position: static;
+  font-size: 1.9em;
+  margin-right: auto;
+}
+#hub .funds {
+  color: var(--amber);
+  font: 500 1.15em var(--mono);
+}
+#hub .bar button,
+#hub nav button {
+  font: 700 1em var(--head);
+  letter-spacing: 0.12em;
+  border: 1px solid #fff3;
+  border-radius: 3px;
+  padding: 0.45em 1em;
+  background: #1b2226;
+}
+#hub nav {
+  display: flex;
+  gap: 0.45em;
+}
+#hub nav button {
+  flex: 1;
+  text-transform: uppercase;
+}
+#hub nav [aria-pressed='true'] {
+  color: var(--amber);
+  border-color: var(--amber);
+  background: #2c2416;
+}
+#hub .pane {
+  overflow-y: auto;
+  min-height: 0;
+  padding-right: 0.3em;
+  touch-action: pan-y;
+}
+#hub .lead {
+  color: #b9c2c6;
+  margin: 0.2em 0 0.8em;
+}
+#hub .cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(17em, 1fr));
+  gap: 0.6em;
+}
+#hub .cards.wide {
+  grid-template-columns: repeat(auto-fill, minmax(24em, 1fr));
+}
+.soldier {
+  justify-content: flex-start;
+  text-align: left;
+  gap: 0.8em;
+  padding: 0.65em 0.8em;
+  background: linear-gradient(110deg, #2b3236, #1f2427);
+  border: 1px solid #fff2;
+  border-radius: 3px;
+  width: 100%;
+}
+.soldier > svg {
+  font-size: 1.6em;
+  flex: none;
+}
+.soldier > div {
+  flex: 1;
+  min-width: 0;
+}
+.soldier strong {
+  display: block;
+  font: 700 1.15em/1.1 var(--head);
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.soldier small {
+  display: block;
+  color: #aeb7ba;
+  font-size: 0.85em;
+}
+.soldier .record {
+  font: 500 0.85em var(--mono);
+  color: #c9cfd1;
+  flex: none;
+}
+.tags em {
+  font: 700 0.75em var(--head);
+  letter-spacing: 0.1em;
+  font-style: normal;
+  margin-right: 0.5em;
+  color: #9fb2bb;
+}
+.tags .hurt {
+  color: var(--red);
+}
+.xp {
+  display: block;
+  height: 3px;
+  margin-top: 0.4em;
+  background: #ffffff1c;
+}
+.xp b,
+.stat i b {
+  display: block;
+  height: 100%;
+  background: var(--amber);
+}
+.stats {
+  display: grid;
+  gap: 0.25em;
+  margin: 0.5em 0;
+}
+.stat {
+  display: grid;
+  grid-template-columns: 5.5em 1fr 4.2em;
+  align-items: center;
+  gap: 0.6em;
+  font-size: 0.85em;
+  color: #c7cfd2;
+}
+.stat i {
+  height: 0.45em;
+  background: #ffffff18;
+}
+.stat em {
+  font: 500 0.95em var(--mono);
+  font-style: normal;
+  text-align: right;
+}
+.gun,
+.recruit {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.6em;
+  padding: 0.8em;
+  background: linear-gradient(110deg, #262d31, #1b2023);
+  border: 1px solid #fff2;
+  border-radius: 3px;
+}
+.gun strong {
+  font: 700 1.25em var(--head);
+  letter-spacing: 0.03em;
+}
+.gun small {
+  display: block;
+  color: #aeb7ba;
+  font-size: 0.85em;
+}
+.gun p {
+  color: #cdd4d7;
+  font-size: 0.9em;
+  margin: 0.4em 0;
+  line-height: 1.4;
+}
+.gun .note,
+dialog .note {
+  color: #9fd7f0;
+}
+.gun.locked {
+  opacity: 0.5;
+}
+.recruit .soldier {
+  background: none;
+  border: none;
+  padding: 0;
+  pointer-events: none;
+}
+.buy {
+  background: linear-gradient(110deg, #ffb94e, #f59b32);
+  color: #161713;
+  font: 800 1.05em var(--head);
+  letter-spacing: 0.08em;
+  padding: 0.5em;
+  border-radius: 3px;
+}
+.buy:disabled,
+dialog button:disabled {
+  filter: grayscale(1);
+  opacity: 0.45;
+  cursor: default;
+}
+#hub article {
+  max-width: 52em;
+  margin-bottom: 1.2em;
+}
+#hub article h3 {
+  font: 700 1.3em var(--head);
+  letter-spacing: 0.08em;
+  color: var(--amber);
+  text-transform: uppercase;
+  margin: 0.4em 0;
+}
+#hub article p {
+  color: #d0d7da;
+  line-height: 1.55;
+  margin: 0.45em 0;
+}
+#restart {
+  border: 1px solid #ff79664d;
+  color: var(--red);
+  padding: 0.6em 1.2em;
+  font: 700 1em var(--head);
+  letter-spacing: 0.1em;
+}
+#hub .brief {
+  display: flex;
+  gap: 1.5em;
+  align-items: center;
+  padding: 0.9em 1.1em;
+  background: linear-gradient(110deg, #2a2418, #171b1d 70%);
+  border: 1px solid #ffaf4655;
+  border-left: 3px solid var(--amber);
+  border-radius: 3px;
+}
+#hub .brief > div {
+  flex: 1;
+  min-width: 0;
+}
+#hub .brief label {
+  font: 700 0.9em var(--head);
+  letter-spacing: 0.16em;
+  color: var(--amber);
+}
+#hub .brief h2 {
+  font: 800 1.7em var(--head);
+  letter-spacing: 0.03em;
+  margin: 0.1em 0;
+}
+#hub .brief p {
+  color: #d2d8db;
+  font-size: 0.92em;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+#hub .brief small {
+  color: #9fd7f0;
+  font-size: 0.85em;
+}
+#hub .brief .primary {
+  height: auto;
+  margin: 0;
+  padding: 0.7em 1.4em;
+  font-size: 1.3em;
+  flex: none;
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  #hub .brief p {
+    -webkit-line-clamp: 1;
+  }
+  #hub .bar h1 {
+    font-size: 1.5em;
+  }
+  .plate {
+    max-height: 52vh;
+  }
+}

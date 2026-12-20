@@ -4,7 +4,8 @@ import * as T from 'three'
 import { lighting } from './light.js'
 import { height, random } from './ground.js'
 import { landscape } from './landscape.js'
-import { body, thigh, boot, shoe } from './infantry.js'
+import { body, thigh, boot, shoe, gun } from './infantry.js'
+import { weapons } from './arsenal.js'
 import { strideLength, stepPose, solveLeg } from './stride.js'
 import { flareAge, flareX, flareLight } from './conditions.js'
 import { clamp, distance, wall, roles, sight, smokeRadius, cover, dustRadius } from './battle.js'
@@ -118,8 +119,9 @@ export class World {
       pool(scene, thigh(s), solid, 100),
       ...roles.map((_, role) => pool(scene, body(s, role, 50), infantry, 10)),
     ])
-    this.boots = pool(scene, boot(), solid, 200)
-    this.shoes = pool(scene, shoe(), solid, 200)
+    this.guns = weapons.map((w) => pool(scene, gun(w, 24), infantry, 24))
+    this.boots = pool(scene, boot(), solid, 240)
+    this.shoes = pool(scene, shoe(), solid, 240)
     this.shoes.receiveShadow = true
     this.boots.receiveShadow = true
     this.units.flat().forEach((m) => (m.receiveShadow = true))
@@ -234,11 +236,12 @@ export class World {
         opacity: 0.91,
         depthWrite: false,
       }),
-      200,
+      240,
     )
     this.blood.renderOrder = 1
     this.pools = [
       ...this.units.flat(),
+      ...this.guns,
       this.boots,
       this.shoes,
       this.screenClouds,
@@ -594,9 +597,9 @@ export class World {
     } else if (e.kind === 'hit') {
       for (let i = 0; i < 10; i++)
         this.particle(e.x, e.y + height(e.x, e.z), e.z, 0.025 + rnd() * 0.08, 'debris', 0.42, 3, 0x910e0b)
-    } else {
+    } else if (e.kind === 'shot') {
       const length = Math.hypot(e.ex - e.x, e.ez - e.z)
-      const barrel = Math.min(length, e.role === 1 || e.role === 4 ? 1.08 : 1.39)
+      const barrel = Math.min(length, e.role === 1 || e.role === 4 ? 1.08 : e.role === 2 ? 1.32 : 1.39)
       const slope = (e.ey - e.y) / Math.max(0.01, length)
       const y = e.y + slope * barrel
       const x = e.x + e.dx * barrel - e.dz * 0.19,
@@ -1049,7 +1052,7 @@ export class World {
     this.time.value += dt
     this.weather(s.tick, this.scale, p.x)
     cam.aspect = innerWidth / innerHeight
-    const fov = zoom ? (p.role === 3 ? 24 : 37) : 57
+    const fov = zoom ? (weapons[p.weapon]?.scope ? 24 : 37) : 57
     cam.fov += (fov - cam.fov) * Math.min(1, dt * 15)
     cam.updateProjectionMatrix()
     cam.updateMatrixWorld()
@@ -1084,8 +1087,11 @@ export class World {
         0.082 * weight * (1 - fall) * Math.sin(cycle + 0.57) ** 2 +
         breath
       const group = this.units[u.side]
-      const torso = u === p || forward < (zoom ? 16 : 10) ? group[u.role + 2] : group[0],
-        legs = group[1]
+      const near = u === p || forward < (zoom ? 16 : 10)
+      let torso = near ? group[u.role + 2] : group[0]
+      if (torso.count >= torso.instanceMatrix.count) torso = group[0]
+      const legs = group[1]
+      const arm = torso !== group[0] ? this.guns[u.weapon] : null
       const facing = u === p ? yaw : poseYaw
       const cs = Math.cos(angle),
         sn = Math.sin(angle)
@@ -1122,17 +1128,12 @@ export class World {
         (1 - fall) * (pitch * (1 - 0.8 * rest) + 0.151 * rest - loading + 0.106 * u.recoil + run * 0.082) -
         torsoAngle * (1 - fall)
       const lift = (1 - fall) * (1 - rest) * (0.092 - crouch * 0.058)
-      const pose = torso.geometry.attributes.pose
-      pose.setXYZW(torso.count, Math.cos(aimAngle), Math.sin(aimAngle), run, lift)
-      put(
-        torso,
-        x,
-        y,
-        z,
-        torsoAngle,
-        -facing + run * 0.12 - rest * 0.43,
-        fall * 0.13 + loading * 0.7 + run * 0.089 + breath,
-      )
+      const turn = -facing + run * 0.12 - rest * 0.43,
+        roll = fall * 0.13 + loading * 0.7 + run * 0.089 + breath
+      for (const mesh of arm && arm.count < arm.instanceMatrix.count ? [torso, arm] : [torso]) {
+        mesh.geometry.attributes.pose.setXYZW(mesh.count, Math.cos(aimAngle), Math.sin(aimAngle), run, lift)
+        put(mesh, x, y, z, torsoAngle, turn, roll)
+      }
       const step = strideLength(u.crouch) * (Math.cos(angle - u.moveYaw) < 0 ? -1 : 1)
       for (let sign = -1; sign <= 1; sign += 2) {
         const hx = x + sign * 0.129 * cs,

@@ -40,6 +40,7 @@ test('shallow shots intersect a trench lip between the old terrain samples', () 
 
 test('a newly hidden soldier loses the lock immediately, even between bot scans', () => {
   const { s, guard, player } = lane()
+  const full = guard.ammo
   for (let i = 0; i < 8; i++) advance(s, { 0: still })
   assert.equal(guard.target, player.id)
   assert.ok(guard.readyAt > s.tick)
@@ -48,27 +49,28 @@ test('a newly hidden soldier loses the lock immediately, even between bot scans'
   s.obstacles = [barrier]
   advance(s, { 0: still })
   assert.equal(guard.target, -1)
-  assert.equal(guard.ammo, 8)
+  assert.equal(guard.ammo, full)
   for (let i = 0; i < 60; i++) advance(s, { 0: still })
   assert.equal(player.hp, 100)
-  assert.equal(guard.ammo, 8)
+  assert.equal(guard.ammo, full)
   s.obstacles = []
   for (let i = 0; i < 8; i++) advance(s, { 0: still })
   assert.equal(guard.target, player.id)
-  assert.equal(guard.ammo, 8)
+  assert.equal(guard.ammo, full)
   for (let i = 0; i < 32; i++) advance(s, { 0: still })
-  assert.ok(guard.ammo < 8)
+  assert.ok(guard.ammo < full)
 })
 
 test('a crouch on the trigger tick breaks a lock over low cover', () => {
   const { s, guard, player } = lane()
+  const full = guard.ammo
   s.obstacles = [{ ...barrier, top: 1.04 }]
   assert.ok(visible(guard, player, s))
   guard.target = 0
   advance(s, { 0: { ...still, crouch: true } })
   assert.equal(visible(guard, player, s), false)
   assert.equal(guard.target, -1)
-  assert.equal(guard.ammo, 8)
+  assert.equal(guard.ammo, full)
 })
 
 test('quiet flanks stay unseen behind a guard, muzzle flash draws attention but never through walls', () => {

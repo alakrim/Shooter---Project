@@ -130,10 +130,12 @@ export function move(p, dx, dz, obstacles = cover) {
 // Route the squad center and individual soldiers through the same approach.
 // An order can pin a flag independently of the deployment point.
 export const tactics = ['Advance', 'Flank', 'Hold']
-export function approach(p, side = 0, slot = 2) {
+// A soldier drawn into a formation keeps part of his offset along the route.
+export function approach(p, side = 0, slot = 2, offset) {
+  const lateral = offset === undefined ? undefined : clamp(offset, -8, 8)
   if (p.via?.length) {
     return p.via.map((point) => {
-      const wp = { x: point.x + (slot - 2) * 1.03, z: point.z }
+      const wp = { x: point.x + (lateral === undefined ? (slot - 2) * 1.03 : lateral * 0.6), z: point.z }
       move(wp, 0, 0)
       return wp
     })
@@ -142,7 +144,7 @@ export function approach(p, side = 0, slot = 2) {
   const f = route(p)
   const sign = side ? -1 : 1,
     flank = p.x >= f.x ? 1 : -1
-  const spread = (slot - 2) * 0.86
+  const spread = lateral === undefined ? (slot - 2) * 0.86 : lateral * 0.35
   return [
     { x: f.x + flank * (11 + spread), z: f.z + sign * 10 },
     { x: f.x + flank * (9 + spread), z: f.z + sign * (-8 + spread * 0.65) },

@@ -2,6 +2,7 @@ import { fires } from './fires.js'
 import { clamp, distance, fuze, sight, wall } from './battle.js'
 import { height } from './ground.js'
 import { foley } from './foley.js'
+import { weapons } from './arsenal.js'
 import { flareAge, flareX, rainfall } from './conditions.js'
 import cues from './sounds.json' with { type: 'json' }
 
@@ -385,7 +386,10 @@ export const audio = {
       if (this.bank) {
         const { mid, gain, delay, hz } = reportMix(e, p, obstacles)
         const variant = mid ? 2 : me ? this.shots++ % 2 : Math.floor(Math.random() * 2)
-        const rate = [0.98, 1.02, 0.92, 0.89, 1.09][e.role] + (Math.random() - 0.5) * 0.064
+        const gun = weapons[e.gun]
+        const rate =
+          [0.98, 1.02, 0.92, 0.89, 1.09][e.role] * (gun?.pellets ? 0.8 : gun?.pierce ? 0.72 : 1) +
+          (Math.random() - 0.5) * 0.064
         const cue = 'fire' + e.role + variant
         this.sample(cue, gain, pan, rate, false, delay, hz)
         if (me && this.voices < 43) {
@@ -429,6 +433,12 @@ export const audio = {
       if (me && (e.role === 0 || e.role === 3)) {
         this.voice(4200, 480, 0.14, 0.27, 0.25, 'noise', 0.22)
         this.voice(2670, 760, 0.11, 0.21, 0.23, 'noise', 0.37)
+      }
+    } else if (e.kind === 'jam') {
+      // A dead trigger and the rattle of a working action.
+      if (me) {
+        this.voice(3100, 1900, 0.05, 0.3, 0.2, 'square')
+        this.sample('bolt', 0.36, 0.25, 0.82, false, 0.32)
       }
     } else if (e.kind === 'throw') {
       if (me) {
