@@ -1893,3 +1893,32 @@ dialog button:disabled {
 .survey .earthworks {
   display: none;
 }
+#sprint{
+  position:absolute;
+  bottom:116%;
+  left:50%;
+  transform:translateX(-50%);
+  color:#d5e0e6;
+  font:700 .93em var(--head);
+  letter-spacing:.09em;
+  text-shadow:0 1px 3px #000;
+  text-align:center;
+  min-width:5.5em;
+}
+#sprint::before{
+  content:'';
+  display:block;
+  width:.71em;height:.71em;
+  margin:auto;
+  border-top:2px solid currentColor;
+  border-left:2px solid currentColor;
+  transform:rotate(45deg);
+}
+#sprint::after{
+  content:'';
+  margin-top:.32em;
+  display:block;height:3px;
+  background:linear-gradient(to right,currentColor var(--air),#0d151eaa var(--air));
+}
+#sprint.running{color:var(--amber)}
+#sprint.winded{color:#ff8570}

@@ -318,6 +318,7 @@ export function setup(c) {
       weapon: weaponIndex(s.weapon),
       dx: p.dx,
       dz: p.dz,
+      watch: p.watch,
       aim: s.aim,
       nerve: s.nerve,
       handling: s.handling,
@@ -383,7 +384,8 @@ export function settle(c, s) {
         v[key] = round(Math.min(limits[key], v[key] + amount))
         if (v[key] > before) entry.boosts.push(label)
       }
-      if (u.kills || accuracy > 0.25) boost('aim', 0.006 * Math.min(4, u.kills) + (accuracy > 0.25 ? 0.01 : 0), 'Aim')
+      if (u.kills || accuracy > 0.25)
+        boost('aim', 0.006 * Math.min(4, u.kills) + (accuracy > 0.25 ? 0.01 : 0), 'Aim')
       if (fought) boost('nerve', 0.012, 'Nerve')
       if (u.shots >= 15) boost('handling', 0.01, 'Handling')
       if (u.flagTime > 20) boost('pace', 0.006, 'Pace')

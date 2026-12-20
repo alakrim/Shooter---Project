@@ -337,11 +337,16 @@ export const weapons = [
     speed: 0.82,
     price: 420,
     tier: 3,
-    detail: 'Built to kill tanks. One round punches through sandbags and timber, and through the man behind them.',
+    detail:
+      'Built to kill tanks. One round punches through sandbags and timber, and through the man behind them.',
   },
 ]
 export const weapon = (id) => weapons.find((w) => w.id === id) ?? weapons[0]
-export const weaponIndex = (id) => Math.max(0, weapons.findIndex((w) => w.id === id))
+export const weaponIndex = (id) =>
+  Math.max(
+    0,
+    weapons.findIndex((w) => w.id === id),
+  )
 
 // Default issue per role and side: rifles, assault, support, marksmen, medics.
 export const issue = [
@@ -390,3 +395,8 @@ export const gear = [
     detail: 'Carry two smoke canisters instead of one.',
   },
 ]
+
+// Multiplier over the normal forward pace. Heavy guns and the anti-tank
+// rifle must stay at the carry. The longer rifles allow a shorter burst.
+export const sprintFactor = (w) =>
+  w.model === 2 || w.pierce ? 0 : w.model === 1 || w.model === 4 ? 1.48 : w.scope ? 1.26 : 1.41

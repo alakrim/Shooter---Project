@@ -1,3 +1,4 @@
+import { validWatch } from './watch.js'
 import { create, assign, advance, clamp } from './battle.js'
 import { tactics, field } from './navigation.js'
 import { snapshot } from './protocol.js'
@@ -26,7 +27,13 @@ export const valid = (orders) =>
         (Array.isArray(p.slots) &&
           p.slots.length <= 10 &&
           p.slots.every(
-            (v) => Number.isFinite(v?.dx) && Number.isFinite(v.dz) && Math.abs(v.dx) <= 40 && Math.abs(v.dz) <= 30,
+            (v) =>
+              Number.isFinite(v?.dx) &&
+              Number.isFinite(v.dz) &&
+              Math.abs(p.x + v.dx) <= field.deployX + 0.0051 &&
+              p.z + v.dz >= field.front - 0.0051 &&
+              p.z + v.dz <= field.rear + 0.0051 &&
+              (v.watch === undefined || validWatch(v.watch)),
           ))) &&
       (p.flag === undefined || ['A', 'B', 'C'].includes(p.flag)) &&
       (p.tactic === undefined || tactics.includes(p.tactic)),
@@ -44,6 +51,7 @@ function controls(msg) {
     smoke: !!msg.smoke,
     frag: !!msg.frag,
     crouch: !!msg.crouch,
+    sprint: !!msg.sprint,
   }
 }
 

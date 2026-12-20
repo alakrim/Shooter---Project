@@ -243,7 +243,7 @@ export const audio = {
     if (!me && (t < this.footAt || this.voices >= 32 || d > 8)) return
     const pan = me ? 0 : bearing(u, p, yaw, d)
     if (!me) this.footAt = t + 0.104
-    const volume = (u.crouch ? 0.34 : 1) * (me ? 0.63 : 0.45 / (1 + d * 0.55))
+    const volume = (u.crouch ? 0.34 : u.sprinting ? 1.35 : 1) * (me ? 0.63 : 0.45 / (1 + d * 0.55))
     const type = surface < 0 ? 'wood' : surface > 0 ? 'water' : 'mud'
     const variant = 1 + Math.floor(Math.random() * (surface > 0 ? 2 : 3))
     this.sample(this.bank ? type + variant : type, volume, pan, 0.9 + Math.random() * 0.17)
@@ -313,14 +313,15 @@ export const audio = {
       this.loading = loading
       this.sample(this.bank ? (loading ? 'bolt1' : 'bolt2') : 'bolt', 0.42, 0.18, loading ? 0.9 : 1.04)
     }
-    const nerves = Math.max(pressure, this.panic, this.startle * 0.84)
+    const exertion = Math.max(p.sprinting ? 0.69 : 0, (1 - (p.stamina ?? 1)) * 0.91)
+    const nerves = Math.max(pressure, this.panic, this.startle * 0.84, exertion * 0.53)
     if (nerves > 0.22 && t >= this.beat) {
       this.beat = t + 0.9 - 0.43 * nerves
       this.voice(126, 56, 0.25, 0.36 * nerves, 0, 'sine', 0, true)
       this.voice(101, 52, 0.28, 0.29 * nerves, 0, 'sine', 0.146, true)
     }
     if ((nerves > 0.12 || p.walking) && t >= this.breath) {
-      const effort = Math.max(this.panic, pressure * 0.72, this.startle * 0.71)
+      const effort = Math.max(this.panic, pressure * 0.72, this.startle * 0.71, exertion)
       const variant = (effort > 0.55 ? 0 : 2) + (this.breathIndex++ % 2)
       const rate = 0.83 + 0.27 * effort + Math.random() * 0.08
       this.breath = t + 1.12 / rate + (1 - effort) * (0.53 + Math.random() * 0.29)

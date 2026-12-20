@@ -9,7 +9,7 @@ import { sizes, roles, objectives, plan, opposing, route, clamp, distance } from
 import { arrange, settle, savedPlans, savePlan, deletePlan } from './deploy.js'
 import { campaignHub } from './hub.js'
 import { sections, duties, ranks, dutyOf, deployed, currentPlan, setup, mission } from './campaign.js'
-import { weapon, issue } from './arsenal.js'
+import { weapon, issue, weaponIndex } from './arsenal.js'
 import { icon, symbols } from './icons.js'
 import { prepareWorld, start } from './play.js'
 import { audio } from './sound.js'
@@ -97,27 +97,33 @@ function members(k) {
     const plan = currentPlan(campaign)
     return deployed(campaign)
       .filter((v) => plan.posts[v.id].squad === k)
-      .map((v) => ({ key: v.id, dx: plan.posts[v.id].dx, dz: plan.posts[v.id].dz, soldier: v }))
+      .map((v) => ({
+        key: v.id,
+        dx: plan.posts[v.id].dx,
+        dz: plan.posts[v.id].dz,
+        watch: plan.posts[v.id].watch,
+        soldier: v,
+      }))
   }
   const n = perSide / roles.length
   return Array.from({ length: n }, (_, i) => ({ key: i, ...(orders[k].slots?.[i] ?? legacySlot(i, n)) }))
 }
-function setMember(k, key, dx, dz) {
+function setMember(k, key, dx, dz, watch) {
   if (campaign) {
-    Object.assign(currentPlan(campaign).posts[key], { dx, dz })
+    Object.assign(currentPlan(campaign).posts[key], { dx, dz, watch })
     hub.save()
     return
   }
   const order = orders[k]
-  order.slots = members(k).map(({ dx, dz }) => ({ dx, dz }))
-  order.slots[key] = { dx, dz }
+  order.slots = members(k).map(({ dx, dz, watch }) => ({ ...settle(order, dx, dz), watch }))
+  order.slots[key] = { dx, dz, watch }
 }
 // Keep a squad's soldiers inside the zone after its marker moves.
 function hold(k) {
   if (!campaign && !orders[k].slots) return
   for (const m of members(k)) {
     const o = settle(orders[k], m.dx, m.dz)
-    if (o.dx !== m.dx || o.dz !== m.dz) setMember(k, m.key, o.dx, o.dz)
+    if (o.dx !== m.dx || o.dz !== m.dz) setMember(k, m.key, o.dx, o.dz, m.watch)
   }
 }
 function updateStrength() {
@@ -236,6 +242,9 @@ function openArrange(k) {
       key: m.key,
       dx: m.dx,
       dz: m.dz,
+      watch: m.watch,
+      role: campaign ? dutyOf(m.soldier) : k,
+      gun: weaponIndex(campaign ? m.soldier.weapon : issue[0][k]),
       label: campaign
         ? m.soldier.name
             .split(' ')
@@ -254,7 +263,7 @@ function openArrange(k) {
     anchor: orders[k],
     members: list(),
     others,
-    set: (key, dx, dz) => setMember(k, key, dx, dz),
+    set: (key, dx, dz, watch) => setMember(k, key, dx, dz, watch),
   }
   if (campaign)
     opts.extra = (key, el, refresh) => {
@@ -532,7 +541,7 @@ $('#plans').onclick = () => {
       orders.forEach((o, k) => {
         const shape = saved.shapes?.[k] ?? []
         members(k).forEach((m, i) => {
-          if (shape[i]) setMember(k, m.key, shape[i].dx, shape[i].dz)
+          if (shape[i]) setMember(k, m.key, shape[i].dx, shape[i].dz, shape[i].watch)
         })
         hold(k)
       })
@@ -559,7 +568,7 @@ $('#plans').onclick = () => {
     savePlan(
       name,
       orders,
-      orders.map((_, k) => members(k).map(({ dx, dz }) => ({ dx, dz }))),
+      orders.map((_, k) => members(k).map(({ dx, dz, watch }) => ({ dx, dz, watch }))),
     )
     $('#plans').onclick()
   }

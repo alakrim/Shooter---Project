@@ -305,7 +305,7 @@ export class World {
   }
   footstep(u, contact) {
     const side = contact % 2 ? -0.13 : 0.13,
-      reach = strideLength(u.crouch) * 0.34
+      reach = strideLength(u.crouch, +u.sprinting) * (u.sprinting ? 0.27 : 0.34)
     const a = Math.sin(u.moveYaw),
       b = Math.cos(u.moveYaw)
     const x = u.x + a * reach + b * side,
@@ -981,6 +981,10 @@ export class World {
         weight: +u.walking,
         crouch: +u.crouch,
         legs: u.yaw,
+        sprint: 0,
+        turn: 0,
+        side: 0,
+        carry: 0,
       }))
       this.kick = 0
     }
@@ -991,7 +995,15 @@ export class World {
       pose.x += (u.x - pose.x) * amount
       pose.z += (u.z - pose.z) * amount
       const diff = u.yaw - pose.yaw
-      pose.yaw += Math.atan2(Math.sin(diff), Math.cos(diff)) * amount
+      const lag = Math.atan2(Math.sin(diff), Math.cos(diff))
+      pose.yaw += lag * (u === p ? 1 - Math.exp(-dt * 17) : amount)
+      const transfer = 1 - Math.exp(-dt * 9)
+      pose.turn += (clamp(lag, -0.65, 0.65) - pose.turn) * transfer
+      pose.side += ((u.walking ? Math.sin(u.moveYaw - u.yaw) : 0) - pose.side) * transfer
+      pose.sprint +=
+        ((u.sprinting && u.hp && (u !== p || (!input.fire && !input.zoom)) ? 1 : 0) - pose.sprint) *
+        (1 - Math.exp(-dt * (u.sprinting ? 6 : 14)))
+      pose.carry += ((u.walking && u.recoil === 0 ? 0.37 : 0) - pose.carry) * transfer
       pose.cycle += (u.cycle - pose.cycle) * amount
       pose.weight += ((u.walking && u.hp ? 1 : 0) - pose.weight) * (1 - Math.exp(-dt * 13))
       pose.crouch += (Number(u.crouch) - pose.crouch) * (1 - Math.exp(-dt * 16))
@@ -1005,7 +1017,13 @@ export class World {
       yaw = input.yaw
     const a = Math.sin(yaw),
       b = Math.cos(yaw),
-      walk = Math.sin(playerPose.cycle + p.id * 2.39) * playerPose.weight * (1 - this.aim * 0.88)
+      beat = playerPose.cycle + p.id * 2.39,
+      runWeight = playerPose.sprint * (1 - this.aim),
+      walk = Math.sin(beat) * playerPose.weight * (1 - this.aim * 0.93)
+    // The second harmonic is the impact of each boot. Keep it independent
+    // of render frequency and damp it quickly when bringing the gun up.
+    const impact = Math.cos(beat * 2 - 0.55) * playerPose.weight * runWeight
+    const sway = walk * (0.014 + runWeight * 0.04) - playerPose.turn * 0.089 * (1 - this.aim)
     const zoom = input.zoom,
       sh = this.shake
     if (this.breachCount !== s.destroyed.length) {
@@ -1022,7 +1040,7 @@ export class World {
         playerPose.crouch
     // Stop the lateral shoulder offset as well as the boom at masonry.
     const offset = Math.min(
-      sight.offset(this.aim),
+      sight.offset(this.aim) + sway,
       Math.max(0, wall(playerPose.x, eye, playerPose.z, b, 0, a, 1, s.obstacles) - 0.09),
     )
     const slope = Math.tan(input.pitch)
@@ -1035,20 +1053,20 @@ export class World {
         -a,
         -slope,
         b,
-        sight.distance(this.aim) + 0.09,
+        sight.distance(this.aim) + 0.19 * runWeight + 0.09,
         s.obstacles,
       ) - 0.09,
     )
     cam.position.set(
       playerPose.x + b * offset - a * back,
-      eye - slope * back + 0.025 * walk * walk,
+      eye - slope * back + 0.026 * walk * walk - 0.037 * impact,
       playerPose.z + a * offset + b * back,
     )
     cam.position.y = Math.max(cam.position.y, height(cam.position.x, cam.position.z) + 0.45)
     cam.rotation.set(
-      input.pitch + this.kick + (rnd() - 0.45) * sh,
-      -yaw + (rnd() - 0.5) * sh,
-      walk * 0.007,
+      input.pitch + this.kick + 0.011 * impact + 0.002 * walk + (rnd() - 0.45) * sh,
+      -yaw + 0.008 * walk * runWeight + (rnd() - 0.5) * sh,
+      walk * (0.005 + 0.017 * runWeight) - playerPose.turn * 0.026 * (1 - this.aim),
       'YXZ',
     )
     this.shake *= Math.exp(-dt * 11)
@@ -1057,14 +1075,25 @@ export class World {
     this.time.value += dt
     this.weather(s.tick, this.scale, p.x)
     cam.aspect = innerWidth / innerHeight
-    const fov = zoom ? (weapons[p.weapon]?.scope ? 24 : 37) : 57
+    const fov = zoom ? (weapons[p.weapon]?.scope ? 24 : 37) : 57 + 4 * runWeight
     cam.fov += (fov - cam.fov) * Math.min(1, dt * 15)
     cam.updateProjectionMatrix()
     cam.updateMatrixWorld()
     for (const mesh of this.pools) mesh.count = 0
     this.screens(s)
     for (const u of s.units) {
-      const { x, z, yaw: poseYaw, weight, crouch, legs: angle } = this.poses[u.id]
+      const {
+        x,
+        z,
+        yaw: poseYaw,
+        weight,
+        crouch,
+        legs: angle,
+        sprint,
+        side,
+        turn: bank,
+        carry,
+      } = this.poses[u.id]
       const cycle = this.poses[u.id].cycle + u.id * 2.39
       const forward = (x - cam.position.x) * a - (z - cam.position.z) * b
       const lateral = (x - cam.position.x) * b + (z - cam.position.z) * a
@@ -1078,7 +1107,7 @@ export class World {
       if (u !== p && forward < back && Math.abs(lateral) < 1.35) continue
       const floor = height(x, z)
       const fall = u.hp ? 0 : clamp((s.tick - u.death) / 14, 0, 1)
-      const run = Math.cos(cycle + 0.5) * weight * (0.56 - 0.32 * crouch) * (1 - fall)
+      const run = Math.cos(cycle + 0.5) * weight * (0.53 - 0.29 * crouch + 0.26 * sprint) * (1 - fall)
       const breath =
         Math.sin(this.time.value * (3.1 + u.suppression * 1.4) + u.id * 7) *
         (0.006 + u.suppression * 0.009) *
@@ -1089,7 +1118,7 @@ export class World {
         0.852 -
         0.66 * fall -
         (crouch * 0.34 + duck * 0.07) * (1 - fall) -
-        0.082 * weight * (1 - fall) * Math.sin(cycle + 0.57) ** 2 +
+        (0.064 + 0.034 * sprint) * weight * (1 - fall) * Math.sin(cycle + 0.57) ** 2 +
         breath
       const group = this.units[u.side]
       const near = u === p || forward < (zoom ? 16 : 10)
@@ -1103,7 +1132,12 @@ export class World {
         torso = group[0]
       const legs = group[1]
       const arm = torso !== group[0] ? this.guns[u.weapon] : null
-      const facing = u === p ? yaw : poseYaw
+      const steady = u === p ? Math.max(this.aim, input.fire ? 1 : 0) : u.recoil > 0 ? 1 : 0
+      const facing =
+        u === p
+          ? yaw -
+            (1 - steady) * clamp(Math.atan2(Math.sin(yaw - poseYaw), Math.cos(yaw - poseYaw)), -0.36, 0.36)
+          : poseYaw
       const cs = Math.cos(angle),
         sn = Math.sin(angle)
       // Project the contact patch onto the local slope under the feet.
@@ -1129,26 +1163,44 @@ export class World {
         this.slopePatch(this.blood, tiltX, tiltZ)
       }
       if (u === p && back < 0.9) continue
-      const lean = 0.027 + weight * 0.13 + crouch * 0.18 + duck * 0.18
+      const lean =
+        0.037 +
+        weight * 0.097 +
+        crouch * 0.18 +
+        duck * 0.18 +
+        0.21 * sprint +
+        0.023 * weight * Math.sin(cycle * 2)
       const loading = u.load > 0 ? 0.36 * Math.sin(u.load * 1.57) : 0
-      const rest = u === p ? (1 - this.aim) * this.rest : u.walking && u.recoil === 0 ? 0.37 : 0
+      const rest = u === p ? (1 - this.aim) * this.rest : carry
       const pitch = u === p ? input.pitch + this.kick : 0
       const torsoAngle =
         fall * 1.51 + (1 - fall) * (pitch * 0.29 + 0.121 * rest - lean - loading * 0.46 + u.recoil * 0.031)
       const aimAngle =
-        (1 - fall) * (pitch * (1 - 0.8 * rest) + 0.151 * rest - loading + 0.106 * u.recoil + run * 0.082) -
+        (1 - fall) *
+          (pitch * (1 - 0.8 * rest) +
+            0.151 * rest -
+            0.54 * sprint -
+            loading +
+            0.106 * u.recoil +
+            run * (0.074 + 0.092 * sprint) +
+            breath * 1.95) -
         torsoAngle * (1 - fall)
       const lift = (1 - fall) * (1 - rest) * (0.092 - crouch * 0.058)
-      const turn = -facing + run * 0.12 - rest * 0.43,
-        roll = fall * 0.13 + loading * 0.7 + run * 0.089 + breath
+      const turn =
+          -facing +
+          run * (0.14 + 0.087 * sprint) * (1 - 0.75 * steady) -
+          rest * 0.43 -
+          0.28 * sprint -
+          0.098 * side * (1 - steady),
+        roll = fall * 0.13 + loading * 0.7 + run * 0.083 + breath + 0.17 * sprint - 0.088 * side - 0.14 * bank
       poseMesh(torso, x, y, z, torsoAngle, turn, roll, aimAngle, run, lift)
       if (arm && arm.count < arm.instanceMatrix.count)
         poseMesh(arm, x, y, z, torsoAngle, turn, roll, aimAngle, run, lift)
-      const step = strideLength(u.crouch) * (Math.cos(angle - u.moveYaw) < 0 ? -1 : 1)
+      const step = strideLength(u.crouch, sprint) * (Math.cos(angle - u.moveYaw) < 0 ? -1 : 1)
       for (let sign = -1; sign <= 1; sign += 2) {
         const hx = x + sign * 0.129 * cs,
           hz = z + sign * 0.129 * sn
-        stepPose(cycle, sign, step, weight, leg)
+        stepPose(cycle, sign, step, weight, leg, sprint)
         const fx = hx + sn * leg.forward,
           fz = hz - cs * leg.forward
         const ground = height(fx, fz) + Math.max(0, -this.field.surface(fx, fz)) * 0.01

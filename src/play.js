@@ -1,3 +1,4 @@
+import { sprintFactor } from './arsenal.js'
 import { icon, symbols } from './icons.js'
 import { report } from './report.js'
 import { receive } from './protocol.js'
@@ -89,6 +90,7 @@ addEventListener('resize', resize)
 function clear() {
   keys.clear()
   left = right = trigger = null
+  stickRun = false
   stickX = stickZ = 0
   input.frag = input.smoke = input.fire = input.reload = false
   $('#stick i').style.transform = ''
@@ -105,8 +107,7 @@ function take(id) {
   confirmed.fill(0)
   for (const u of s.units) footsteps[u.id] = footfall(u)
   $('#insignia').innerHTML = icon(symbols[p.role])
-  $('#identity b').textContent =
-    p.name || roles[p.role].name + '  #' + String(p.id + 1).padStart(2, '0')
+  $('#identity b').textContent = p.name || roles[p.role].name + '  #' + String(p.id + 1).padStart(2, '0')
   for (const id of ['#aim', '#duck']) {
     $(id).classList.remove('on')
     $(id).setAttribute('aria-pressed', 'false')
@@ -257,6 +258,7 @@ function look(dx, dy) {
   input.yaw += dx * k
   input.pitch = clamp(input.pitch - dy * k, -0.73, 0.63)
 }
+let stickRun = false
 const field = $('#input')
 field.oncontextmenu = (e) => e.preventDefault()
 field.onpointerdown = (e) => {
@@ -281,6 +283,7 @@ function stick(e) {
   const d = Math.max(el.width * 0.33, Math.hypot(x, z))
   stickX = x / d
   stickZ = z / d
+  stickRun = z > el.width * (stickRun ? 0.49 : 0.61) && stickZ >= 0.8
   $('#stick i').style.transform = 'translate(' + stickX * 72 + '%,' + -stickZ * 72 + '%)'
 }
 field.onpointermove = (e) => {
@@ -305,6 +308,7 @@ $('#fire').onpointermove = field.onpointermove
 function release(e) {
   if (e.pointerId === left?.pointerId) {
     left = null
+    stickRun = false
     stickX = stickZ = 0
     $('#stick i').style.transform = ''
   }
@@ -352,6 +356,7 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('blur', pause)
 
 function tick() {
+  input.sprint = stickRun || keys.has('ShiftLeft') || keys.has('ShiftRight')
   input.x = stickX + Number(keys.has('KeyD')) - Number(keys.has('KeyA'))
   input.z = stickZ + Number(keys.has('KeyW')) - Number(keys.has('KeyS'))
   if (keys.has('ArrowRight')) look(17, 0)
@@ -762,6 +767,14 @@ function paint(dt) {
     $('#score').dataset.board = board
   }
   const gun = weapons[p.weapon]
+  const sprint = $('#sprint')
+  sprint.hidden = !sprintFactor(gun)
+  if (!sprint.hidden) {
+    text(sprint.querySelector('span'), p.exhausted ? 'WINDED' : p.sprinting ? 'RUNNING' : 'SPRINT')
+    sprint.classList.toggle('running', !!p.sprinting)
+    sprint.classList.toggle('winded', !!p.exhausted)
+    sprint.style.setProperty('--air', Math.round(p.stamina * 100) + '%')
+  }
   text(
     $('#reload b'),
     p.jam > 0
@@ -794,15 +807,15 @@ function paint(dt) {
                 ? 'STOPPAGE  /  CLEARING'
                 : p.overheat
                   ? 'BARREL OVERHEATED  /  LET IT COOL'
-              : p.suppression > 0.7
-                ? 'SUPPRESSED'
-                : capture
-                  ? (capture.owner === 0 ? 'DEFENDING ' : 'CAPTURING ') + capture.name
-                  : s.tick < 125
-                    ? touch
-                      ? 'LEFT TO MOVE    ·    RIGHT TO LOOK    ·    HOLD TO FIRE'
-                      : 'WASD MOVE   /   CLICK TO AIM & FIRE   /   P PAUSE'
-                    : ''
+                  : p.suppression > 0.7
+                    ? 'SUPPRESSED'
+                    : capture
+                      ? (capture.owner === 0 ? 'DEFENDING ' : 'CAPTURING ') + capture.name
+                      : s.tick < 125
+                        ? touch
+                          ? 'LEFT TO MOVE    ·    RIGHT TO LOOK    ·    HOLD TO FIRE'
+                          : 'WASD MOVE   /   CLICK TO AIM & FIRE   /   P PAUSE'
+                        : ''
   const hint = status.startsWith('LEFT') || status.startsWith('WASD')
   $('#status').classList.toggle('hint', hint)
   text($('#status'), hint && (input.fire || input.zoom || p.walking) ? '' : status)
