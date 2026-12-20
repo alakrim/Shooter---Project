@@ -532,10 +532,15 @@ function shoot(s, u, yaw, slope, manual, loose = 0) {
     }
   })
   if (struck) u.hits++
-  // Gunfire carries. Bodies close by begin to stir.
-  if (s.sleepers)
-    for (const t of s.units)
-      if (t.lying && distance(t, u) < 24) t.wakeAt = Math.min(t.wakeAt || 1e9, s.tick + 24 + (t.id % 45))
+  // Gunfire carries. Bodies close by begin to stir, and the walking dead
+  // within earshot turn toward the sound.
+  if (s.risen)
+    for (const t of s.units) {
+      if (t.kind !== 'risen' || !t.hp) continue
+      const d = distance(t, u)
+      if (t.lying && d < 24) t.wakeAt = Math.min(t.wakeAt || 1e9, s.tick + 24 + (t.id % 45))
+      else if (!t.dormant && d < 40) t.heard = { x: u.x, z: u.z, until: s.tick + 450 }
+    }
 }
 function seek(s, u) {
   let near = weapons[u.weapon].range
@@ -852,8 +857,14 @@ function ghoul(s, u) {
     }
     u.target = prey ? prey.id : -1
   }
+  // Without prey in earshot they go to the last noise they heard, then drift
+  // toward whatever ground the living are fighting over.
   let goal
-  if (prey) goal = { x: prey.x, z: prey.z }
+  if (prey) {
+    goal = { x: prey.x, z: prey.z }
+    u.heard = { x: prey.x, z: prey.z, until: s.tick + 450 }
+  } else if (u.heard && s.tick < u.heard.until && distance(u, u.heard) > 1.5)
+    goal = { x: u.heard.x, z: u.heard.z }
   else {
     const open = s.flags.filter((f) => f.owner !== u.side)
     const f = open.length ? open.reduce((a, b) => (distance(a, u) < distance(b, u) ? a : b)) : null
