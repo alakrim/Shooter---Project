@@ -1,8 +1,8 @@
 # Ashline — Black Ridge
 
-**Version 0.8.0** is an Android-first tactical shooter set on the Western Front after the Quiet, the morning the guns stopped and the dead got up. Lead the Ashline Company through a story campaign, or deploy up to 50 soldiers in a skirmish and take control of one of them against the bots. Fight offline or team up with one other player on your Wi-Fi network. One Android phone can host the match.
+**Version 0.8.1** is an Android-first tactical shooter set on the Western Front in late 1917, where a secret Russian programme has left something behind on a quiet stretch of the line. Lead the Ashline Company through a story campaign, or deploy up to 50 soldiers in a skirmish and take control of one of them against the bots. Fight offline or team up with one other player on your Wi-Fi network. One Android phone can host the match.
 
-New in 0.8.0: a story campaign with a persistent company, pay, a quartermaster, recruits and veterans; sixteen First World War weapons with their own reloads, stoppages, heat and bipods; the Risen and the Unusuals; and a deployment editor that places every soldier by hand. The world is described in [LORE.md](LORE.md).
+New in 0.8: a story campaign with a persistent company, pay, a quartermaster, recruits and veterans; sixteen First World War weapons with their own reloads, stoppages, heat and bipods; and a deployment editor that places every soldier by hand. The story's mystery, Zarnitsa, is the foundation for later chapters and is described in [LORE.md](LORE.md).
 
 [Android test build](builds/Ashline-debug.apk) · [Benchmark data](docs/benchmark.csv) · [Compare devices offline](docs/benchmark.html) · [Watch the 0.6.0 approach and first contact](docs/assault.mp4) · [Hear the 0.4 and 0.5 mixes](docs/audio-comparison.mp3) · [Deployment](docs/deployment.webp) · [Terrain survey](docs/terrain.webp) · [Smoke screen](docs/smoke.webp)
 
@@ -40,12 +40,12 @@ Tap **Campaign** on the deployment screen. You start with five riflemen carrying
 
 - **Company.** Open a soldier's sheet to see aim, nerve, handling, pace and health, hand him a gun from the armoury, buy him a helmet, trench armour, a second grenade or a second smoke canister, give him the medical bag, keep him in reserve or discharge him.
 - **Quartermaster.** Buy weapons for the armoury. Better guns become available as the war goes on.
-- **Depot.** Hire volunteers. A new group arrives after every battle. From the third mission, Unusuals may come looking for work.
+- **Depot.** Hire volunteers. A new group arrives after every battle. From the third mission, a corporal back from hospital sometimes waits there, at a higher price.
 - **Archive.** The lore, the roll of honour and the war diary.
 
 The briefing bar shows the next mission and roughly what you will face. **Plan deployment** opens the map with your five sections. Enemy strength scales with how many soldiers you deploy. Leaving a mission from the pause menu is a retreat: survivors come home, but the mission pays only bounties.
 
-After each mission you are paid for the result, for every enemy and every one of the dead put down, and for each flag held. Survivors earn experience and climb from Private to Sergeant Major. What they did in the fight gives small capped gains: kills and accuracy improve aim, being under fire improves nerve, sustained firing improves handling, time on a flag improves pace, and promotions add health. A soldier who falls is wounded and misses one mission, or is killed. A living medic and a won field improve the odds. The story runs eight missions and then continues as endless holding actions.
+After each mission you are paid for the result, for every enemy put down, and for each flag held. Survivors earn experience and climb from Private to Sergeant Major. What they did in the fight gives small capped gains: kills and accuracy improve aim, being under fire improves nerve, sustained firing improves handling, time on a flag improves pace, and promotions add health. A soldier who falls is wounded and misses one mission, or is killed. A living medic and a won field improve the odds. The story runs eight missions and then continues as endless holding actions.
 
 ## Place every soldier
 
@@ -64,12 +64,6 @@ A squad on **Hold** keeps each soldier exactly where you put him. Advancing squa
 | Marksman rifles | Lebel with APX scope, Gewehr 98 with scope, Mauser 1918 T-Gewehr (anti-tank, punches through sandbags and timber) |
 
 Each gun has its own damage, range, accuracy, rate, recoil and handling. Rifles reload a round or a clip at a time, and a tube or a shotgun can be fired between cartridges. Some guns jam and must be cleared. Machine guns overheat and need a rest: fired on the move they spray, braced they are deadly. Up close, every weapon has its own model in the soldier's hands. In a skirmish, Blue carries the SMLE, Villar Perosa, Vickers, Lebel APX and Berthier; Red carries German issue.
-
-## The dead and the Unusuals
-
-The Risen lie in no man's land like any other corpse until someone walks close or fires nearby. They hunt by sound, remember where they last heard it, and attack both armies. Body hits are half wasted on them; aim for the head. A Concord **Bellringer** wakes them and drives them at your trench every time the bell rings. Kill the Bellringer and the dead go back to hunting whoever is loudest.
-
-Unusuals are rare soldiers changed by the Quiet. Ironhide takes half damage and never flinches, Farsight sees through fog and smoke, Shade cannot be made out beyond nine metres unless firing, Mender heals anyone close, and Rally steadies everyone nearby. Gifted enemies show a gold marker; the dead show pale green.
 
 ## Play
 

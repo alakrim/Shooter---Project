@@ -760,8 +760,6 @@ function suppress(s, u, w, threat) {
   shoot(s, u, yaw, slope, false, 0.035)
   if (!w.auto) u.cd += 1.8 + s.rng() * 2.4
 }
-// The dead do not take cover, feel fear or carry a working rifle. They
-// hunt by noise and movement, shamble, then lunge over the last metres.
 function throwSmoke(s, u, a, b, range) {
   u.smoke--
   const length = wall(u.x, eye(u) + 0.8, u.z, a, 0, -b, range, s.obstacles)
