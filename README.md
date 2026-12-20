@@ -1,6 +1,8 @@
 # Ashline — Black Ridge
 
-**Version 0.7.0** is an Android-first tactical shooter. Deploy five squads of five, then take control of a randomly chosen soldier against 25 bots. Fight offline or team up with one other player on your Wi-Fi network. One Android phone can host the match.
+**Version 0.8.0** is an Android-first tactical shooter set on the Western Front after the Quiet, the morning the guns stopped and the dead got up. Lead the Ashline Company through a story campaign, or deploy up to 50 soldiers in a skirmish and take control of one of them against the bots. Fight offline or team up with one other player on your Wi-Fi network. One Android phone can host the match.
+
+New in 0.8.0: a story campaign with a persistent company, pay, a quartermaster, recruits and veterans; sixteen First World War weapons with their own reloads, stoppages, heat and bipods; the Risen and the Unusuals; and a deployment editor that places every soldier by hand. The world is described in [LORE.md](LORE.md).
 
 [Android test build](builds/Ashline-debug.apk) · [Benchmark data](docs/benchmark.csv) · [Compare devices offline](docs/benchmark.html) · [Watch the 0.6.0 approach and first contact](docs/assault.mp4) · [Hear the 0.4 and 0.5 mixes](docs/audio-comparison.mp3) · [Deployment](docs/deployment.webp) · [Terrain survey](docs/terrain.webp) · [Smoke screen](docs/smoke.webp)
 
@@ -32,6 +34,43 @@ The game loads 43 sounds from one 328 KiB Ogg Vorbis file while the deployment m
 
 The game and clips include *Oculus Audio Pack 01* by [Oculus VR, LLC](https://developers.meta.com/vr/downloads/package/oculus-audio-pack-1/), edited and mixed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The Free Firearm Sound Library and additional effects by rubberduck are CC0. See the [full credits and edits](public/NOTICE.txt) or open **Field Manual → Sound Credits** in the game.
 
+## Campaign
+
+Tap **Campaign** on the deployment screen. You start with five riflemen carrying Lebel M1886 rifles and 150 francs. Between missions the company headquarters has four tabs:
+
+- **Company.** Open a soldier's sheet to see aim, nerve, handling, pace and health, hand him a gun from the armoury, buy him a helmet, trench armour, a second grenade or a second smoke canister, give him the medical bag, keep him in reserve or discharge him.
+- **Quartermaster.** Buy weapons for the armoury. Better guns become available as the war goes on.
+- **Depot.** Hire volunteers. A new group arrives after every battle. From the third mission, Unusuals may come looking for work.
+- **Archive.** The lore, the roll of honour and the war diary.
+
+The briefing bar shows the next mission and roughly what you will face. **Plan deployment** opens the map with your five sections. Enemy strength scales with how many soldiers you deploy. Leaving a mission from the pause menu is a retreat: survivors come home, but the mission pays only bounties.
+
+After each mission you are paid for the result, for every enemy and every one of the dead put down, and for each flag held. Survivors earn experience and climb from Private to Sergeant Major. What they did in the fight gives small capped gains: kills and accuracy improve aim, being under fire improves nerve, sustained firing improves handling, time on a flag improves pace, and promotions add health. A soldier who falls is wounded and misses one mission, or is killed. A living medic and a won field improve the odds. The story runs eight missions and then continues as endless holding actions.
+
+## Place every soldier
+
+Every soldier appears as a dot on the deployment map. Select a squad and tap **Arrange** to open a terrain plate around it showing trenches, contours, sandbags, walls and timber. Drag any soldier to an exact spot, or tap the ground to move the highlighted one. Lay the squad out as a Line, Skirmish line, Wedge, Column, Echelon, Pairs or Ring at tight, normal or wide spacing, and zoom between 24, 36 and 56 m. In the campaign you can also move a soldier to another section, choose who you lead, or send him to the reserve.
+
+A squad on **Hold** keeps each soldier exactly where you put him. Advancing squads keep the shape loosely around their objective. **Plans** saves the current orders with every soldier's position under a name of your choice, alongside the four preset plans.
+
+## Arsenal
+
+| Kind | Weapons |
+| --- | --- |
+| Bolt-action rifles | Lebel M1886 (tube magazine, loads a round at a time), Mosin–Nagant M1891, Lee–Enfield SMLE Mk III (ten rounds, fastest bolt), Gewehr 98 |
+| Carbines | Berthier M1916, Karabiner 98AZ |
+| Close quarters | Winchester M1897 trench gun (nine pellets, loads a shell at a time), Bergmann MP 18, Villar Perosa OVP 1918 |
+| Automatic rifles and machine guns | Chauchat M1915 (jams often), Lewis gun, MG 08/15, Vickers gun |
+| Marksman rifles | Lebel with APX scope, Gewehr 98 with scope, Mauser 1918 T-Gewehr (anti-tank, punches through sandbags and timber) |
+
+Each gun has its own damage, range, accuracy, rate, recoil and handling. Rifles reload a round or a clip at a time, and a tube or a shotgun can be fired between cartridges. Some guns jam and must be cleared. Machine guns overheat and need a rest: fired on the move they spray, braced they are deadly. Up close, every weapon has its own model in the soldier's hands. In a skirmish, Blue carries the SMLE, Villar Perosa, Vickers, Lebel APX and Berthier; Red carries German issue.
+
+## The dead and the Unusuals
+
+The Risen lie in no man's land like any other corpse until someone walks close or fires nearby. They hunt by sound, remember where they last heard it, and attack both armies. Body hits are half wasted on them; aim for the head. A Concord **Bellringer** wakes them and drives them at your trench every time the bell rings. Kill the Bellringer and the dead go back to hunting whoever is loudest.
+
+Unusuals are rare soldiers changed by the Quiet. Ironhide takes half damage and never flinches, Farsight sees through fog and smoke, Shade cannot be made out beyond nine metres unless firing, Mender heals anyone close, and Rally steadies everyone nearby. Gifted enemies show a gold marker; the dead show pale green.
+
 ## Play
 
 On Android, download the APK from the file's raw download button. This is a debug-signed test build. It requires Android 8 or later, a current Android System WebView, WebGL 2 and a compatible GPU. All game assets are bundled. Android network permissions allow the app to check for Wi-Fi and open a local game connection for co-op. Solo play works without Wi-Fi. There is no store release or native iOS build.
@@ -57,11 +96,13 @@ The dashed line previews the squad centre’s route. Each soldier goes around ob
 
 | Squad | Use |
 | --- | --- |
-| Riflemen | Advance to a flag and hold at medium range. |
-| Assault | Close quickly and contest the objective with SMGs. |
-| Support | Fire sustained bursts from behind the advance. Near misses suppress enemy fire. |
-| Marksmen | Cover long approaches. Zoom gives a narrower field of view. |
+| Riflemen | Advance to a flag and hold at medium range. Throw grenades at crouched enemies behind cover. |
+| Assault | Close quickly and contest the objective with submachine guns. |
+| Support | Fire sustained bursts from behind the advance, best from a braced position. Near misses suppress enemy fire. |
+| Marksmen | Cover long approaches. A scope gives a narrower field of view. |
 | Medics | Follow casualties and restore up to 10 HP per second within 5 m. |
+
+Bots settle into cover near their post facing the threat, crouch and peek out, return fire when shot at, keep pace with their squad, share sightings, sweep reported positions with automatic fire, dodge grenades and step around obstacles when stuck.
 
 Try sending assault and medics to B, riflemen and support to A, and marksmen to C. If C stays empty, move onto it yourself. Outnumber the enemy within 7 m of a flag to take it. Captured flags earn one point per second. Reach 100 points, eliminate the other platoon, or lead at three minutes. Surviving soldiers break a score tie.
 
