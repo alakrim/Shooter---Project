@@ -159,9 +159,14 @@ export function lighting(scene, renderer) {
     shader.vertexShader =
       `varying vec4 vField;
       #ifdef INFANTRY
-        attribute vec4 pose, motion;
+        attribute vec4 pose, motion, wound, scar;
         attribute vec3 panel;
         varying vec4 vUniform;
+        varying vec4 vHit;
+        vec2 woundDistance(vec3 p,vec4 hit){
+          if(hit.w==0.)return vec2(3.);
+          return vec2(dot(p.xz,hit.xy)-hit.z,(p.y-hit.w+1.)*length(hit.xy));
+        }
         mat2 spin(float angle){
           float s=sin(angle),c=cos(angle);
           return mat2(c,s,-s,c);
@@ -185,6 +190,7 @@ export function lighting(scene, renderer) {
         #include <beginnormal_vertex>
         #ifdef INFANTRY
           mat2 shoulder=mat2(pose.x,pose.y,-pose.y,pose.x);
+          if(pose.w<0.)shoulder=spin(pose.w*(position.x<0.?1.06:.83))*shoulder;
           objectNormal.yz=mix(objectNormal.yz,shoulder*objectNormal.yz,uv.x);
           mat2 neck=spin(motion.x*panel.x);
           mat2 nod=spin(motion.y*panel.x);
@@ -200,7 +206,8 @@ export function lighting(scene, renderer) {
       #ifdef INFANTRY
         vec2 pivot=vec2(.452,-.09);
         vec2 raised=shoulder*(position.yz-pivot)+pivot;
-        transformed.yz=mix(position.yz,raised+vec2(pose.w,0.),uv.x);
+        transformed.yz=mix(position.yz,raised+vec2(max(0.,pose.w),0.),uv.x);
+        transformed.x-=position.x*min(0.,pose.w)*uv.x*.31;
         transformed.z+=uv.y*(abs(pose.z)*.11-position.x*pose.z*.71);
         transformed.y+=uv.y*abs(pose.z)*.081;
         vec3 head=transformed-vec3(0.,.61,-.108);
@@ -211,6 +218,9 @@ export function lighting(scene, renderer) {
         transformed.x+=panel.y*pose.z*.018;
         // Height, canvas, metal and a persistent variation for each soldier.
         vUniform=vec4(position.y,panel.yz,motion.w);
+        // A wound is bound to the wool in rest space. The transverse axis
+        // follows the bullet path on both sides of the body.
+        vHit=vec4(woundDistance(position,wound),woundDistance(position,scar));
       // Use each panel's dominant plane, in rest pose. This keeps the weave
       // on a turning shoulder from stretching into long diagonal streaks.
       vec3 axis=abs(normal);
@@ -229,6 +239,7 @@ export function lighting(scene, renderer) {
       `varying vec4 vField; uniform sampler2D tile,mudTile;uniform float time,wet;
        #ifdef INFANTRY
          varying vec4 vUniform;
+         varying vec4 vHit;
        #endif
        ` +
       shader.fragmentShader
@@ -261,6 +272,25 @@ export function lighting(scene, renderer) {
           outgoingLight+=rim*(vec3(.048,.073,.114)*(.32+skyN)+vec3(.72,.464,.206)*sunward);
           outgoingLight+=(.022+.077*metal)*pow(skyN,6.)*vec3(.63,.78,1.);
           outgoingLight+=smoothstep(.72,.95,grain.b)*skyN*(.08+metal*.21)*wet;
+          if(abs(vHit.y)<.61||abs(vHit.w)<.61){
+            vec2 woundUV=dot(vHit.xy,vHit.xy)<dot(vHit.zw,vHit.zw)?vHit.xy:vHit.zw;
+            float trail=clamp(-woundUV.y,0.,.39);
+            woundUV.x+=.028*(grain.r-.5)+.011*sin(vUniform.x*43.);
+            woundUV.y+=trail*.56;
+            float radius=length(woundUV*vec2(1.13,1.))+.065*(grain.g-.47)+.061*(fleck.r-.48);
+            float soak=1.-smoothstep(.039,.162,radius);
+            float spatter=smoothstep(.57,.93,grain.b+.27*fleck.g)*(1.-smoothstep(.13,.41,radius));
+            float stain=clamp(soak+spatter,0.,1.)*(1.-.47*vField.z)*(1.-.39*metal);
+            vec3 dried=vec3(.046,.0014,.001)*(.35+skyN+.46*grain.g);
+            vec3 fresh=vec3(.125,.003,.0019)*(.38+skyN+.53*grain.g);
+            vec3 blood=mix(fresh,dried,smoothstep(.0,.122,radius));
+            blood+=vec3(.34,.17,.13)*pow(glint,25.)*grain.g;
+            outgoingLight=mix(outgoingLight,blood,stain);
+            // Broken fibres surrounding the puncture, with a much darker core.
+            float rip=radius+.028*(grain.r-.48);
+            outgoingLight+=vec3(.079,.034,.017)*grain.g*(1.-smoothstep(.0,.012,abs(rip-.031)));
+            outgoingLight*=.12+.88*smoothstep(.01,.033,rip);
+          }
         #else
           vec3 grain=texture2D(tile,vField.xy*.305).rgb;
           float mud=step(.95,vField.z);

@@ -234,7 +234,7 @@ export function benchmark() {
         acc += dt
         while (acc >= step) {
           advance(s, controls)
-          for (const e of s.events) world.event(e, player)
+          for (const e of s.events) world.event(e, player, s.obstacles)
           acc -= step
         }
         // The live shell can land out of sight. Exercise the same close

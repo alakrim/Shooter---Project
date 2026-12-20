@@ -390,8 +390,8 @@ function splash(e) {
 }
 function events(list) {
   for (const e of list) {
-    world.event(e, p)
-    audio.event(e, p, input.yaw, s.obstacles)
+    world.event(e, p, s.obstacles)
+    audio.event(e, p, input.yaw, s.obstacles, world.field.surface)
     if (e.kind === 'hit') {
       if (e.by === p.id) {
         hit = e.dead ? 0.36 : 0.17
@@ -637,7 +637,7 @@ function paint(dt) {
     ctx.rotate(p.id * 0.83)
     ctx.globalAlpha = 0.76 * hurt
     const size = Math.min(h * 1.32, w * 0.67)
-    ctx.drawImage(world.blood.material.map.image, -size * 0.5, -size * 0.5, size, size)
+    ctx.drawImage(world.damageStain.image, -size * 0.5, -size * 0.5, size, size)
     ctx.restore()
   }
   const scoped = input.zoom && weapons[p.weapon].scope && p.hp && !p.load

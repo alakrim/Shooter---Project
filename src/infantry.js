@@ -271,6 +271,10 @@ export function body(side, role = -1, maxPerSide = 25) {
 
 function setPanels(geo, panel, n, moving = true) {
   geo.setAttribute('panel', new T.Uint8BufferAttribute(panel, 3, true))
+  for (const name of ['wound', 'scar']) {
+    const mark = new T.InstancedBufferAttribute(new Float32Array(n * 4), 4)
+    geo.setAttribute(name, moving ? mark.setUsage(T.DynamicDrawUsage) : mark)
+  }
   const motion = new T.InstancedBufferAttribute(new Float32Array(n * 4), 4)
   geo.setAttribute('motion', moving ? motion.setUsage(T.DynamicDrawUsage) : motion)
 }

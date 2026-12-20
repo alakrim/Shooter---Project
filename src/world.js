@@ -1,3 +1,5 @@
+import { collapse } from './casualty.js'
+import { Marks, strikeFace } from './impacts.js'
 import { fires } from './fires.js'
 import { combustion } from './combustion.js'
 import * as T from 'three'
@@ -55,8 +57,7 @@ function smokeTexture() {
   map.colorSpace = T.SRGBColorSpace
   return map
 }
-// One stain mask for all casualties. The ragged edge and larger droplets
-// stay readable at low resolution, and the same mask feeds the damage cue.
+// Keep the player's screen damage cue separate from world-space marks.
 function stain() {
   const image = document.createElement('canvas'),
     r = random(237)
@@ -84,6 +85,29 @@ function pool(scene, geo, mat, n) {
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
   scene.add(mesh)
   return mesh
+}
+// Store the last two wound locations in bind space. Turning, crouching or
+// raising a rifle later cannot move a stain across the coat.
+function bindWound(attr, index, hit, tick) {
+  if (!hit) return attr.setXYZW(index, 0, 0, 0, 0)
+  const size = 0.52 + hit.power * 0.35 + clamp((tick - hit.tick) / 120, 0, 0.32)
+  const cy = Math.cos(hit.yaw),
+    sy = Math.sin(hit.yaw)
+  const h = hit.head ? 0.718 : clamp(hit.y - (hit.low ? 0.512 : 0.852), -0.23, 0.56)
+  attr.setXYZW(
+    index,
+    (-cy * hit.dz + sy * hit.dx) / size,
+    (sy * hit.dz + cy * hit.dx) / size,
+    clamp(hit.offset, -0.165, 0.165) / size,
+    h + 1,
+  )
+}
+function place(mesh, position, rotation) {
+  obj.position.copy(position)
+  obj.quaternion.copy(rotation)
+  obj.scale.setScalar(1)
+  obj.updateMatrix()
+  mesh.setMatrixAt(mesh.count++, obj.matrix)
 }
 function poseMesh(mesh, x, y, z, tilt, turn, roll, aim, run, lift) {
   mesh.geometry.attributes.pose.setXYZW(mesh.count, Math.cos(aim), Math.sin(aim), run, lift)
@@ -235,19 +259,14 @@ export class World {
       80,
     )
     this.glow.renderOrder = 2
-    this.trace = pool(scene, new T.BoxGeometry(), new T.MeshBasicMaterial({ color: 0xffdf96 }), 100)
-    this.blood = pool(
+    this.trace = pool(
       scene,
-      new T.PlaneGeometry(2, 2),
-      new T.MeshLambertMaterial({
-        map: stain(),
-        transparent: true,
-        opacity: 0.91,
-        depthWrite: false,
-      }),
-      240,
+      new T.BoxGeometry(),
+      new T.MeshBasicMaterial({ color: 0xffdc9e, transparent: true, opacity: 0.6, depthWrite: false }),
+      100,
     )
-    this.blood.renderOrder = 1
+    this.damageStain = stain()
+    this.marks = new Marks(scene, this.field)
     this.pools = [
       ...this.units.flat(),
       ...this.guns,
@@ -263,7 +282,6 @@ export class World {
       this.smoke,
       this.trace,
       this.glow,
-      this.blood,
     ]
     this.light = new T.PointLight(0xff7320, 0, 13, 1.6)
     scene.add(this.light)
@@ -271,6 +289,12 @@ export class World {
   }
   reset() {
     this.field.reset()
+    this.marks?.reset()
+    this.wounds = []
+    this.scars = []
+    this.fallen = []
+    this.obstacles = cover
+    this.renderTick = 0
     this.time.value = 0
     this.shake = 0
     this.fx = []
@@ -647,9 +671,10 @@ export class World {
         )
       }
   }
-  event(e, p) {
+  event(e, p, obstacles = this.obstacles) {
     if (e.kind === 'throw') return
     if (e.kind === 'shell') {
+      this.marks.breach(e.breached)
       this.field.scorch(e.x, e.z, e.frag ? 1.8 : 4)
       for (const id of e.breached) {
         const c = cover[id]
@@ -659,8 +684,38 @@ export class World {
       this.burst(e.x, e.z, e.frag)
       this.shake = Math.max(this.shake, (e.frag ? 0.079 : 0.18) / (1 + distance(e, p) * 0.1))
     } else if (e.kind === 'hit') {
-      for (let i = 0; i < 10; i++)
-        this.particle(e.x, e.y + height(e.x, e.z), e.z, 0.025 + rnd() * 0.08, 'debris', 0.42, 3, 0x910e0b)
+      const previous = this.wounds[e.id]
+      if (previous && previous.tick !== e.tick) this.scars[e.id] = previous
+      this.wounds[e.id] = e
+      if (e.id === p.id || distance(e, p) > 32) return
+      // Coalesce pellets from one discharge, retaining the fatal strike.
+      if (previous?.tick === e.tick && !e.dead) return
+      const range = this.marks.spatter(e, obstacles)
+      const energy = Math.min(1.3, e.power + (e.dead ? 0.42 : 0))
+      const count = distance(e, p) < 16 ? Math.ceil(5 + 11 * energy) : 5
+      const offset = clamp(e.offset, -0.17, 0.17)
+      const x = e.x - e.dz * offset,
+        z = e.z + e.dx * offset,
+        y = height(e.x, e.z) + e.y
+      for (let j = 0; j < count; j++) {
+        const speed = (0.54 + energy) * (1.3 + rnd() * 2.9) * (j % 5 === 0 ? -0.44 : 1)
+        const spread = (rnd() - 0.5) * (e.blast ? 4.7 : 1.55)
+        const f = this.particle(
+          x,
+          y,
+          z,
+          0.005 + rnd() ** 2 * 0.016,
+          'drop',
+          0.27 + rnd() * 0.27,
+          0,
+          j % 3 ? 0x680807 : 0x9c100b,
+        )
+        f.vx = e.dx * speed - e.dz * spread
+        f.vz = e.dz * speed + e.dx * spread
+        f.vy = (rnd() - 0.44) * 2.92
+        f.life = Math.min(f.life, range / Math.max(0.1, speed))
+        f.max = f.life
+      }
     } else if (e.kind === 'shot') {
       const length = Math.hypot(e.ex - e.x, e.ez - e.z)
       const barrel = Math.min(length, e.role === 1 || e.role === 4 ? 1.08 : e.role === 2 ? 1.32 : 1.39)
@@ -696,12 +751,58 @@ export class World {
         casing.vz = e.dx * 2.7 - e.dz * 0.41
         casing.vy = 1.86 + rnd()
       }
-      if (length > barrel && (rnd() < 0.45 || e.id === p.id)) {
-        this.fx.push({ ...e, x, y, z, type: 'line', life: 0.087, max: 0.087, ey: e.ey })
+      // Sparse, short exposures. Sweep only the part of the ray travelled
+      // this frame, including at a low frame rate. Host hits stay instant.
+      if (length > barrel && rnd() < (e.role === 2 ? 0.32 : 0.12)) {
+        const velocity = weapons[e.gun]?.pellets ? 360 : e.role === 1 ? 415 : 735
+        const time = (length - barrel) / velocity
+        const f = this.particle(x, y, z, 0.009, 'line', time, 0, 0xffdca1)
+        f.ex = e.ex
+        f.ey = e.ey
+        f.ez = e.ez
       }
       if (e.stopped && Math.hypot(p.x - e.ex, p.z - e.ez) < 28) {
-        this.particle(e.ex, e.ey, e.ez, 0.24, 'ash', 0.46, 0.65, 0x9e8d7c)
-        for (let i = 0; i < 4; i++) this.particle(e.ex, e.ey, e.ez, 0.047, 'debris', 0.32, 3.8, 0x534737)
+        const material = this.marks.bullet(e)
+        const stone = material === 'stone',
+          water = material === 'water',
+          wood = material === 'timber'
+        const wall = cover[e.cover],
+          normal = wall ? strikeFace(wall, e.ex, e.ey, e.ez) : { x: 0, y: 1, z: 0 }
+        const level = height(e.ex, e.ez) + Math.abs(this.field.surface(e.ex, e.ez)) * 0.01
+        const y = wall ? e.ey : level
+        if (!water) {
+          const dust = this.particle(
+            e.ex,
+            y,
+            e.ez,
+            stone ? 0.235 : 0.155,
+            'ash',
+            0.23 + rnd() * 0.21,
+            0.48,
+            stone ? 0xa99f8d : 0x75634d,
+          )
+          dust.vx += normal.x * 0.77
+          dust.vz += normal.z * 0.77
+        }
+        for (let i = 0; i < (water ? 7 : 5); i++) {
+          const spark = stone && !i
+          const f = this.particle(
+            e.ex,
+            y + 0.012,
+            e.ez,
+            spark ? 0.009 : water ? 0.018 : 0.013 + rnd() * 0.029,
+            spark ? 'ember' : water ? 'spray' : 'debris',
+            spark ? 0.1 : 0.22 + rnd() * 0.22,
+            2.4,
+            spark ? 0xffba70 : water ? 0xaebbc1 : stone ? 0x9a8d7b : wood ? 0x967353 : 0x534135,
+          )
+          const bounce = 0.75 + rnd() * 1.8
+          f.vx += normal.x * bounce
+          f.vz += normal.z * bounce
+          f.vy += normal.y * bounce
+          f.splinter = wood
+          f.ejecta = true
+        }
       }
       if (e.id === p.id) {
         this.kick = Math.min(
@@ -934,20 +1035,50 @@ export class World {
       if (f.type === 'line') {
         if (this.trace.count >= 100) continue
         const dx = f.ex - f.x,
-          dz = f.ez - f.z,
           dy = f.ey - f.y,
-          length = Math.hypot(dx, dz, dy)
+          dz = f.ez - f.z,
+          length = Math.hypot(dx, dy, dz)
+        const step = Math.min(k, dt / f.max)
+        const half = Math.min(step * 0.5, 1.42 / length)
+        const position = 1 - k + step * 0.5
         put(
           this.trace,
-          f.x + dx * (0.78 - 0.56 * k),
-          f.y + dy * (0.78 - 0.56 * k),
-          f.z + dz * (0.78 - 0.56 * k),
+          f.x + dx * position,
+          f.y + dy * position,
+          f.z + dz * position,
           -Math.atan2(dy, Math.hypot(dx, dz)),
           Math.atan2(dx, dz),
           0,
-          0.021 * k,
-          0.021 * k,
-          Math.min(7, length * 0.44),
+          0.012,
+          0.012,
+          half * length * 2,
+        )
+        continue
+      }
+      if (f.type === 'drop') {
+        // A tight fan follows the round, then gravity takes over.
+        f.x += f.vx * dt
+        f.z += f.vz * dt
+        f.y += f.vy * dt - 4.905 * dt * dt
+        f.vy -= 9.81 * dt
+        if (f.y <= height(f.x, f.z) + Math.abs(this.field.surface(f.x, f.z)) * 0.01) {
+          f.life = 0
+          continue
+        }
+        const r = f.size * Math.sqrt(k),
+          speed = Math.hypot(f.vx, f.vz)
+        put(
+          this.sparks,
+          f.x,
+          f.y,
+          f.z,
+          -Math.atan2(f.vy, speed),
+          Math.atan2(f.vx, f.vz),
+          0,
+          r,
+          r,
+          r * (1 + speed * 0.65),
+          f.tint,
         )
         continue
       }
@@ -1035,6 +1166,9 @@ export class World {
     mesh.setMatrixAt(mesh.count - 1, obj.matrix)
   }
   render(s, p, input, dt) {
+    this.obstacles = s.obstacles
+    // Interpolate between host ticks without advancing the simulation.
+    this.renderTick = clamp(this.renderTick + dt * 30, s.tick, s.tick + 1)
     // Smooth only visual poses between simulation ticks. Bullet tests stay authoritative.
     if (this.follow !== p.id) {
       this.follow = p.id
@@ -1183,20 +1317,12 @@ export class World {
         continue
       if (u !== p && forward < back && Math.abs(lateral) < 1.35) continue
       const floor = height(x, z)
-      const fall = u.hp ? 0 : clamp((s.tick - u.death) / 14, 0, 1)
-      const run = Math.cos(cycle + 0.5) * weight * (0.53 - 0.29 * crouch + 0.26 * sprint) * (1 - fall)
-      const breath =
-        Math.sin(this.time.value * (3.1 + u.suppression * 1.4) + u.id * 7) *
-        (0.006 + u.suppression * 0.009) *
-        (1 - fall)
-      const duck = u.suppression * (1 - fall)
-      const y =
-        floor +
-        0.852 -
-        0.66 * fall -
-        (crouch * 0.34 + duck * 0.07) * (1 - fall) -
-        (0.064 + 0.034 * sprint) * weight * (1 - fall) * Math.sin(cycle + 0.57) ** 2 +
-        breath
+      const wound = this.wounds[u.id]
+      const age = wound ? (this.renderTick - wound.tick) / 30 : Infinity
+      const flinch =
+        wound && u !== p && age >= 0 && age < 0.53
+          ? Math.sin(Math.sqrt(age / 0.53) * Math.PI) * Math.exp(-age * 5) * Math.min(1, wound.power + 0.26)
+          : 0
       const group = this.units[u.side]
       const near = u === p || forward < (zoom ? 16 : 10)
       let torso = near ? group[u.role + 2] : group[0]
@@ -1217,28 +1343,55 @@ export class World {
           : poseYaw
       const cs = Math.cos(angle),
         sn = Math.sin(angle)
+      bindWound(torso.geometry.attributes.wound, torso.count, u === p ? null : wound, s.tick)
+      bindWound(torso.geometry.attributes.scar, torso.count, u === p ? null : this.scars[u.id], s.tick)
+      if (!u.hp) {
+        const solve = (this.fallen[u.id] ??= collapse(u, wound, this.field, s.obstacles))
+        const death = solve((this.renderTick - u.death) / 30)
+        const { hip, neck, parts, rotation, release, gun } = death
+        this.marks.pool(u, solve.rest, wound)
+        const sx = (hip.x + neck.x) * 0.5,
+          sz = (hip.z + neck.z) * 0.5
+        put(this.shadow, sx, height(sx, sz) + 0.067, sz, -Math.PI * 0.5, 0, 0, 1.51, 1.62)
+        torso.geometry.attributes.motion.setXYZW(
+          torso.count,
+          death.head * release,
+          -0.19 * release,
+          0,
+          (u.id * 0.618034) % 1,
+        )
+        torso.geometry.attributes.pose.setXYZW(torso.count, 1, 0, 0, -release)
+        place(torso, hip, rotation)
+        if (arm && arm.count < arm.instanceMatrix.count) {
+          arm.geometry.attributes.pose.setXYZW(arm.count, 1, 0, 0, 0)
+          place(arm, gun.position, gun.rotation)
+        }
+        for (const part of parts) {
+          place(legs, part.hip, part.thigh)
+          place(this.boots, part.knee, part.shin)
+          place(this.shoes, part.foot, part.shoe)
+        }
+        continue
+      }
+      const run = Math.cos(cycle + 0.5) * weight * (0.53 - 0.29 * crouch + 0.26 * sprint)
+      const breath =
+        Math.sin(this.time.value * (3.1 + u.suppression * 1.4) + u.id * 7) * (0.006 + u.suppression * 0.009)
+      const duck = u.suppression
+      const y =
+        floor +
+        0.852 -
+        crouch * 0.34 -
+        duck * 0.07 -
+        (0.064 + 0.034 * sprint) * weight * Math.sin(cycle + 0.57) ** 2 +
+        breath -
+        flinch * 0.091
+      const push = flinch ? flinch * (wound.dz * cs - wound.dx * sn) : 0
+      const twist = flinch ? flinch * (wound.dx * cs + wound.dz * sn + wound.offset * 1.45) : 0
       // Project the contact patch onto the local slope under the feet.
       const tiltX = Math.atan(height(x, z - 0.5) - height(x, z + 0.5))
       const tiltZ = Math.atan(height(x + 0.5, z) - height(x - 0.5, z))
       put(this.shadow, x, floor + 0.091, z, tiltX - 1.571, 0, 0, 1.5, 1.82)
       this.slopePatch(this.shadow, tiltX, tiltZ)
-      if (fall) {
-        const stain = clamp((s.tick - u.death) / 48, 0, 1)
-        put(this.blood, x, floor + 0.082, z, -1.571, 0, 0, 0.87 * stain, 1.22 * stain)
-        this.slopePatch(this.blood, tiltX, tiltZ)
-        put(
-          this.blood,
-          x + 0.21,
-          height(x + 0.21, z + 0.4) + 0.083,
-          z + 0.4,
-          -1.571,
-          0,
-          0,
-          0.61 * stain,
-          0.83 * stain,
-        )
-        this.slopePatch(this.blood, tiltX, tiltZ)
-      }
       if (u === p && back < 0.9) continue
       const lean =
         0.037 +
@@ -1251,18 +1404,18 @@ export class World {
       const rest = u === p ? (1 - this.aim) * this.rest : carry
       const pitch = u === p ? input.pitch + this.kick : 0
       const torsoAngle =
-        fall * 1.51 + (1 - fall) * (pitch * 0.29 + 0.121 * rest - lean - loading * 0.46 + u.recoil * 0.031)
+        pitch * 0.29 + 0.121 * rest - lean - loading * 0.46 + u.recoil * 0.031 + push * 0.34 - flinch * 0.083
       const aimAngle =
-        (1 - fall) *
-          (pitch * (1 - 0.8 * rest) +
-            0.151 * rest -
-            0.54 * sprint * (1 - steady) -
-            loading +
-            0.106 * u.recoil +
-            run * (0.074 + 0.092 * sprint) +
-            breath * 1.95) -
-        torsoAngle * (1 - fall)
-      const lift = (1 - fall) * (1 - rest) * (0.092 - crouch * 0.058)
+        pitch * (1 - 0.8 * rest) +
+        0.151 * rest -
+        0.54 * sprint * (1 - steady) -
+        loading +
+        0.106 * u.recoil +
+        run * (0.074 + 0.092 * sprint) +
+        breath * 1.95 -
+        torsoAngle -
+        flinch * 0.41
+      const lift = (1 - rest) * (0.092 - crouch * 0.058)
       const turn =
           -facing +
           run * (0.14 + 0.087 * sprint) * (1 - 0.75 * steady) -
@@ -1270,7 +1423,7 @@ export class World {
           0.28 * sprint * (1 - steady) -
           0.098 * side * (1 - steady),
         roll =
-          fall * 0.13 +
+          -twist * 0.39 +
           loading * 0.7 +
           run * 0.083 +
           breath +
@@ -1279,17 +1432,19 @@ export class World {
           0.14 * bank
       // Look through turns before the torso catches up. Settle the
       // cheek on the stock when aiming, and let the pack lag a footfall.
-      const relaxed = (1 - steady) * (1 - fall)
+      const relaxed = 1 - steady
       const glance =
         relaxed *
         (0.16 * Math.sin(this.time.value * 1.52 + u.id * 5.7) +
           0.09 * Math.sin(this.time.value * 2.39 + u.id)) *
         (1 - 0.64 * weight)
-      const headYaw = (bank * 0.66 + side * 0.11) * (1 - fall) + glance
-      const nod =
-        clamp(-torsoAngle * 0.64 + pitch * 0.45 - duck * 0.28 - 0.1 * steady + run * 0.036, -0.48, 0.46) *
-        (1 - fall)
-      const loadBounce = weight * Math.cos(2 * cycle - 0.47) * (0.011 + 0.012 * sprint) * (1 - fall)
+      const headYaw = bank * 0.66 + side * 0.11 + glance + twist * 0.24
+      const nod = clamp(
+        -torsoAngle * 0.64 + pitch * 0.45 - duck * 0.28 - 0.1 * steady + run * 0.036 + push * 0.29,
+        -0.48,
+        0.46,
+      )
+      const loadBounce = weight * Math.cos(2 * cycle - 0.47) * (0.011 + 0.012 * sprint)
       torso.geometry.attributes.motion.setXYZW(torso.count, headYaw, nod, loadBounce, (u.id * 0.618034) % 1)
       poseMesh(torso, x, y, z, torsoAngle, turn, roll, aimAngle, run, lift)
       if (arm && arm.count < arm.instanceMatrix.count)
@@ -1309,13 +1464,13 @@ export class World {
         const ground = height(fx, fz) + Math.max(0, -this.field.surface(fx, fz)) * 0.01
         // Both links lean into the lateral step. Project their remaining
         // lengths into the sagittal plane before solving for knee flexion.
-        const lateral = ((1 - fall) * across) / 0.765
+        const lateral = across / 0.765
         const rollLeg = Math.asin(lateral)
         const reach = Math.sqrt(1 - lateral * lateral)
         const liftFoot = leg.lift + 0.064 * Math.max(0, sign * pivotLift)
         solveLeg((y - ground - 0.095 - liftFoot) / reach, forward / reach, leg)
-        const upper = leg.upper * (1 - fall) + fall * (1.51 + sign * 0.09)
-        const lower = leg.lower * (1 - fall) + fall * (1.41 + sign * 0.11)
+        const upper = leg.upper
+        const lower = leg.lower
         put(legs, hx, y, hz, upper, -angle, rollLeg)
         const thigh = 0.425 * Math.sin(upper) * reach
         const kx = hx + sn * thigh + cs * 0.425 * lateral,
@@ -1323,7 +1478,7 @@ export class World {
           kz = hz - cs * thigh + sn * 0.425 * lateral
         put(this.boots, kx, ky, kz, lower, -angle, rollLeg)
         const shin = 0.34 * Math.sin(lower) * reach
-        const toe = (leg.toe + cs * tiltX + sn * tiltZ) * (1 - fall) + fall * 1.46
+        const toe = leg.toe + cs * tiltX + sn * tiltZ
         put(
           this.shoes,
           kx + sn * shin + cs * 0.34 * lateral,
@@ -1346,12 +1501,17 @@ export class World {
     this.flags.geometry.computeVertexNormals()
     for (const f of s.flags)
       put(this.flags, f.x, height(f.x, f.z) + 4.42, f.z, 0, 0, 0, 1, 1, 1, flagColor(f.owner))
+    this.marks.draw(s.tick)
     this.showTracks()
     this.effects(s, dt, yaw)
     for (const mesh of this.pools) {
       mesh.visible = mesh.count > 0
       if (!mesh.visible) continue
       mesh.instanceMatrix.needsUpdate = true
+      if (mesh.geometry.attributes.wound?.usage === T.DynamicDrawUsage) {
+        mesh.geometry.attributes.wound.needsUpdate = true
+        mesh.geometry.attributes.scar.needsUpdate = true
+      }
       if (mesh.geometry.attributes.pose) mesh.geometry.attributes.pose.needsUpdate = true
       if (mesh.geometry.attributes.motion?.usage === T.DynamicDrawUsage)
         mesh.geometry.attributes.motion.needsUpdate = true

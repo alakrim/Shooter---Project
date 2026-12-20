@@ -14,9 +14,23 @@ function event(e, size) {
   if (e.kind === 'shell') return list(e.breached, cover.length, coverId)
   if (!Number.isInteger(e.id) || e.id < 0 || e.id >= 2 * size) return false
   if (['throw', 'jam'].includes(e.kind)) return true
-  if (e.kind === 'hit') return number(e.y)
+  if (e.kind === 'hit')
+    return (
+      [e.y, e.dx, e.dz, e.offset, e.power, e.yaw].every(number) &&
+      typeof e.low === 'boolean' &&
+      Number.isInteger(e.tick) &&
+      e.tick >= 0 &&
+      e.tick <= 5400 &&
+      Math.abs(e.offset) <= 0.461 &&
+      Math.abs(e.dx) <= 1 &&
+      Math.abs(e.dz) <= 1 &&
+      e.power >= 0 &&
+      e.power <= 1.5 &&
+      typeof e.dead === 'boolean'
+    )
   return (
     e.kind === 'shot' &&
+    (e.cover === undefined || coverId(e.cover)) &&
     Number.isInteger(e.role) &&
     e.role >= 0 &&
     e.role < 5 &&
@@ -72,7 +86,11 @@ export function validPacket(packet, first, expectedSize) {
     ) &&
     s.routes.length === size &&
     list(s.destroyed, cover.length, coverId) &&
-    list(s.grenades, 2 * size, (g) => position(g) && soldier(g.id, 2 * size) && [g.y, g.fuse].every(number)) &&
+    list(
+      s.grenades,
+      2 * size,
+      (g) => position(g) && soldier(g.id, 2 * size) && [g.y, g.fuse].every(number),
+    ) &&
     list(s.screens, size + 1, (c) => position(c) && [c.birth, c.sx, c.sz].every(number)) &&
     (!s.impact || position(s.impact)) &&
     (!s.dust || (position(s.dust) && number(s.dust.birth))) &&

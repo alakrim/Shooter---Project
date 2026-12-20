@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Ashline · casualty inspection</title>
+  <link rel="icon" href="/insignia.svg" />
+  <style>
+    body {
+      background: #121c22;
+      color: white;
+      font: 14px monospace;
+    }
+    main {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+    }
+    figure {
+      margin: 8px;
+    }
+    img {
+      width: 100%;
+      display: block;
+    }
+  </style>
+  <main></main>
+  <script type="module">
+    import { create } from '../src/battle.js'
+    import { random } from '../src/ground.js'
+    Math.random = random(74)
+    const { World } = await import('../src/world.js')
+    const world = new World(document.createElement('canvas'))
+    const s = create(undefined, 17),
+      p = s.units[2]
+    const input = { yaw: 0, pitch: -0.24 }
+    Object.assign(p, { x: -1.6, z: 24.6, yaw: 0 })
+    const [a, b, c] = [s.units[26], s.units[27], s.units[4]]
+    Object.assign(a, { x: -0.4, z: 23.1, yaw: 2.73 })
+    Object.assign(b, { x: -2.42, z: 22.3, yaw: -2.84, crouch: true })
+    Object.assign(c, { x: 1.75, z: 22.1, yaw: -0.42, walking: true, moveYaw: -0.38 })
+    s.tick = 862
+    world.render(s, p, input, 0.05)
+    // Fixed visual fixture. Combat hit tests and packet parity are checked in Node.
+    function hit(u, dead, dx, dz, y, blast = false) {
+      u.hp = dead ? 0 : 42
+      if (dead) u.death = s.tick
+      world.event(
+        {
+          kind: 'hit',
+          x: u.x,
+          z: u.z,
+          y,
+          head: y > 1.5,
+          blast,
+          dead,
+          id: u.id,
+          tick: s.tick,
+          dx,
+          dz,
+          yaw: u.yaw,
+          low: u.crouch,
+          offset: 0.052,
+          power: dead ? 1.09 : 0.67,
+        },
+        p,
+      )
+    }
+    let last = 0
+    for (let t = 0; t <= 170; t++) {
+      s.tick = 863 + t
+      if (t === 3) hit(a, false, 0.11, -0.994, 1.28)
+      if (t === 15) hit(b, true, 0.75, -0.661, 0.69)
+      if (t === 26) hit(a, true, 0.28, -0.96, 1.58)
+      if (t === 28) hit(c, true, 0.81, 0.586, 1.13, true)
+      if (![0, 4, 10, 17, 27, 31, 37, 44, 55, 80, 170].includes(t)) continue
+      world.render(s, p, input, Math.max(1, t - last) / 30)
+      last = t
+      const im = document.createElement('img'),
+        fig = document.createElement('figure')
+      im.src = world.renderer.domElement.toDataURL('image/webp', 0.94)
+      const { calls, triangles } = world.renderer.info.render
+      fig.textContent = 'Tick ' + t + ' · ' + calls + ' calls · ' + triangles + ' triangles'
+      fig.append(im)
+      document.querySelector('main').append(fig)
+    }
+    document.title = 'Complete'
+  </script>
+</html>

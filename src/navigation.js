@@ -94,7 +94,7 @@ cover.forEach((c, id) => {
   c.top = height(c.x, c.z) + c.h
 })
 // First hit against a box, direction parameterized by horizontal distance.
-export function wall(x, y, z, dx, dy, dz, max, obstacles = cover) {
+export function wall(x, y, z, dx, dy, dz, max, obstacles = cover, contact = null) {
   const ix = 1 / (dx || 1e-8),
     iz = 1 / (dz || 1e-8)
   for (const c of obstacles) {
@@ -105,9 +105,11 @@ export function wall(x, y, z, dx, dy, dz, max, obstacles = cover) {
     const a = Math.max(0, t - w, u - d),
       b = Math.min(max, t + w, u + d)
     if (a > b) continue
+    const before = max
     if (y + dy * a <= c.top) max = a
     // A descending ray can clear the lip and still enter through the top.
     else if (dy < 0 && y + dy * b <= c.top) max = (c.top - y) / dy
+    if (contact && max < before) contact.id = c.id
   }
   return max
 }

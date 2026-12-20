@@ -317,7 +317,8 @@ function recall(s, u, w) {
   }
   return found
 }
-function damage(s, u, hp, killer, head = false) {
+function damage(s, u, hp, killer, strike) {
+  const head = !!strike.head
   if (head && u.helmet) hp *= 0.75
   if (!head && u.armour) hp *= 0.8
   const before = u.hp
@@ -326,8 +327,12 @@ function damage(s, u, hp, killer, head = false) {
   s.events.push({
     kind: 'hit',
     x: u.x,
-    y: u.crouch ? 0.76 : 1.32,
     z: u.z,
+    tick: s.tick,
+    power: Math.min(1.5, hp / 75),
+    yaw: u.yaw,
+    low: u.crouch,
+    ...strike,
     id: u.id,
     dead: !u.hp,
     by: killer?.id,
@@ -337,6 +342,17 @@ function damage(s, u, hp, killer, head = false) {
     u.death = s.tick
     if (killer) killer.kills++
   } else if (killer && killer.side !== u.side) remember(s, u.side, killer.x, killer.z)
+}
+// Radial impulse comes from the actual burst, including a grenade that
+// bounced away from its owner. No extra simulation randomness for visuals.
+function blastHit(p, u, d) {
+  return {
+    blast: true,
+    dx: d ? (u.x - p.x) / d : -Math.sin(u.yaw),
+    dz: d ? (u.z - p.z) / d : Math.cos(u.yaw),
+    y: u.crouch ? 0.65 : 1.04,
+    offset: 0,
+  }
 }
 // One camera rig for the rendered reticle and the host's manual shot calculation.
 export const sight = {
@@ -452,7 +468,9 @@ function shoot(s, u, yaw, slope, manual, loose = 0) {
   rays.forEach(([yaw, slope], k) => {
     const dx = Math.sin(yaw),
       dz = -Math.cos(yaw)
-    let end = trace(u.x, y, u.z, dx, slope, dz, reach, walls),
+    const contact = !k ? {} : null
+    const barrier = wall(u.x, y, u.z, dx, slope, dz, reach, walls, contact)
+    let end = terrainHit(u.x, y, u.z, dx, slope, dz, barrier),
       victim
     for (const t of s.units) {
       if (t.hp <= 0 || t.side === u.side) continue
@@ -485,6 +503,7 @@ function shoot(s, u, yaw, slope, manual, loose = 0) {
         role: w.model,
         gun: u.weapon,
         stopped: !victim && end < reach,
+        cover: !victim && end === barrier ? contact.id : undefined,
         id: u.id,
         x: u.x,
         y,
@@ -498,7 +517,13 @@ function shoot(s, u, yaw, slope, manual, loose = 0) {
     if (victim) {
       struck = true
       const head = y + slope * end > eye(victim) + 0.02
-      damage(s, victim, w.damage * (head ? 1.65 : 1) * (manual ? 1.28 : 0.76), u, head)
+      damage(s, victim, w.damage * (head ? 1.65 : 1) * (manual ? 1.28 : 0.76), u, {
+        head,
+        dx,
+        dz,
+        y: y + slope * end - height(victim.x, victim.z),
+        offset: (victim.x - u.x) * dz - (victim.z - u.z) * dx,
+      })
     }
   })
   if (struck) u.hits++
@@ -936,7 +961,7 @@ function grenades(s) {
         const d = distance(g, u)
         if (d > 6 || blastShielded(g, u, s.obstacles)) continue
         u.suppression = 1
-        damage(s, u, (6 - d) * (u.crouch ? 18 : 27), u === owner ? undefined : owner)
+        damage(s, u, (6 - d) * (u.crouch ? 18 : 27), u === owner ? undefined : owner, blastHit(g, u, d))
       }
       continue
     }
@@ -1100,7 +1125,7 @@ export function advance(s, inputs = {}) {
       if (u.hp && d < 9) {
         const sheltered = blastShielded(p, u, s.obstacles)
         u.suppression = Math.max(u.suppression, sheltered ? 0.38 : 1)
-        damage(s, u, (9 - d) * (u.crouch ? 6 : 14) * (sheltered ? 0.24 : 1))
+        damage(s, u, (9 - d) * (u.crouch ? 6 : 14) * (sheltered ? 0.24 : 1), undefined, blastHit(p, u, d))
       }
     }
     s.impact = null

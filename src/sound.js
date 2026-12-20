@@ -1,5 +1,5 @@
 import { fires } from './fires.js'
-import { clamp, distance, fuze, sight, wall } from './battle.js'
+import { clamp, cover, distance, fuze, sight, wall } from './battle.js'
 import { height } from './ground.js'
 import { foley } from './foley.js'
 import { weapons } from './arsenal.js'
@@ -136,6 +136,7 @@ export const audio = {
       this.crackAt =
       this.footAt =
       this.debrisAt =
+      this.strikeAt =
       this.beat =
       this.breath =
         0
@@ -328,7 +329,7 @@ export const audio = {
       this.sample(this.bank ? 'pant' + variant : 'breath', 0.16 + 0.94 * effort, 0, rate, true)
     }
   },
-  event(e, p, yaw = p.yaw, obstacles) {
+  event(e, p, yaw = p.yaw, obstacles, surface) {
     if (!this.ctx || !this.enabled || !this.active) return
     const d = distance(e, p),
       me = p.id === e.id,
@@ -379,7 +380,18 @@ export const audio = {
           dist = distance(end, p)
         if (dist < 8) {
           this.debrisAt = t + 0.094
-          this.voice(4700, 210, 0.26, 0.61 / (1 + dist), bearing(end, p, yaw, dist))
+          const material = cover[e.cover]?.kind
+          const level = material ? 0 : surface?.(e.ex, e.ez)
+          const az = bearing(end, p, yaw, dist)
+          const gain = 0.62 / (1 + dist * 0.69)
+          const lag = Math.hypot(e.ex - e.x, e.ez - e.z) / 650 + dist / 343
+          if (material === 'stone') {
+            this.voice(8100, 570, 0.138, gain, az, 'noise', lag)
+            this.voice(2880, 710, 0.18, gain * 0.092, az, 'sine', lag + 0.016)
+          } else if (this.bank) {
+            const cue = material === 'timber' || level < 0 ? 'wood2' : level > 0 ? 'water1' : 'mud2'
+            this.sample(cue, gain, az, 1.37 + Math.random() * 0.38, false, lag)
+          } else this.voice(2600, 210, 0.16, gain, az, 'noise', lag)
         }
       }
       if (!me && (t < this.next || this.voices >= 34)) return
@@ -458,6 +470,47 @@ export const audio = {
         this.voice(740, 81, 0.24, 0.89, 0, 'noise', 0, true)
         if (this.bank)
           this.sample(Math.random() < 0.5 ? 'hurt1' : 'hurt2', 0.69, 0, 0.91 + Math.random() * 0.09, true)
+      }
+    } else if (e.kind === 'hit' && !me) {
+      // Short, local fabric snap and body weight. A second, delayed impact
+      // and the clatter of loose kit follow the collapse. Limit overlapping
+      // sounds in a burst independently from the player's breathing.
+      if (d < 18 && t >= this.strikeAt && this.voices < 35) {
+        this.strikeAt = t + 0.069
+        const gain = (0.48 + Math.min(e.power ?? 0.6, 1) * 0.36) / (1 + d * 0.24)
+        const delay = d / 343
+        this.voice(3400, 315, 0.084, gain * 0.62, pan, 'noise', delay)
+        this.voice(166, 61, 0.118, gain * 0.33, pan, 'triangle', delay + 0.007)
+        if (this.bank)
+          this.sample('slop', gain * 0.47, pan, 1.93 + Math.random() * 0.29, false, delay + 0.012, 2400)
+        if (e.dead) {
+          const contact = delay + (e.blast ? 0.67 : e.y < 0.89 ? 0.41 : 0.55)
+          const level = surface?.(e.x, e.z) ?? 0
+          this.voice(111, 38, 0.22, gain * 0.42, pan, 'sine', contact)
+          if (this.bank) {
+            this.sample(
+              level > 0 ? 'water2' : level < 0 ? 'wood1' : 'mud3',
+              gain * 0.91,
+              pan,
+              0.67,
+              false,
+              contact,
+            )
+            this.sample('gear2', gain * 0.69, pan, 0.76, false, contact + 0.067)
+          }
+        }
+      }
+      if (t >= this.cryAt && d < 21 && !e.head && this.voices < 36 && (e.dead || e.power > 0.49)) {
+        this.cryAt = t + (e.dead ? 0.87 : 1.28)
+        const name = (e.dead ? 'fall' : 'cry') + (Math.random() < 0.5 ? '1' : '2')
+        this.sample(
+          this.bank ? name : 'cry',
+          (e.dead ? 0.73 : 0.45) / (1 + d * 0.16),
+          pan,
+          0.84 + Math.random() * 0.22,
+          false,
+          0.07 + d / 343,
+        )
       }
     } else if (e.dead) {
       if (me) this.quiet()
