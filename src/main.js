@@ -6,6 +6,10 @@ import { formations } from './formations.js'
 import { field, preview, move } from './navigation.js'
 import { recognition } from './conditions.js'
 import { sizes, roles, objectives, plan, opposing, route, clamp, distance } from './battle.js'
+import { arrange, settle, savedPlans, savePlan, deletePlan } from './deploy.js'
+import { campaignHub } from './hub.js'
+import { sections, duties, ranks, gifts, dutyOf, deployed, currentPlan, setup, mission } from './campaign.js'
+import { weapon, issue } from './arsenal.js'
 import { icon, symbols } from './icons.js'
 import { prepareWorld, start } from './play.js'
 import { audio } from './sound.js'
@@ -69,18 +73,59 @@ for (const p of [...opposing(), ...objectives]) {
   markers.append(el)
   place(el, p)
 }
+const dotLayer = document.createElement('div')
+dotLayer.id = 'dots'
+markers.append(dotLayer)
 const strength = $('#strength')
 for (const n of sizes) strength.add(new Option(n + ' vs ' + n, n, n === 25, n === 25))
 let perSide = 25
 strength.onchange = () => {
   perSide = Number(strength.value)
   updateStrength()
+  draw()
+}
+// Every soldier has a place relative to their squad marker. A campaign
+// keeps them by name; a skirmish keeps one slot per soldier in the order.
+let campaign = null,
+  skirmish = null
+function legacySlot(i, n) {
+  const slot = n === 5 ? i : [2, 1, 3, 0, 4][i % 5]
+  return { dx: (slot - 2) * 1.45, dz: (slot % 2) * 1.5 + (i >= 5 ? 3.2 : 0) }
+}
+function members(k) {
+  if (campaign) {
+    const plan = currentPlan(campaign)
+    return deployed(campaign)
+      .filter((v) => plan.posts[v.id].squad === k)
+      .map((v) => ({ key: v.id, dx: plan.posts[v.id].dx, dz: plan.posts[v.id].dz, soldier: v }))
+  }
+  const n = perSide / roles.length
+  return Array.from({ length: n }, (_, i) => ({ key: i, ...(orders[k].slots?.[i] ?? legacySlot(i, n)) }))
+}
+function setMember(k, key, dx, dz) {
+  if (campaign) {
+    Object.assign(currentPlan(campaign).posts[key], { dx, dz })
+    hub.save()
+    return
+  }
+  const order = orders[k]
+  order.slots = members(k).map(({ dx, dz }) => ({ dx, dz }))
+  order.slots[key] = { dx, dz }
+}
+// Keep a squad's soldiers inside the zone after its marker moves.
+function hold(k) {
+  if (!campaign && !orders[k].slots) return
+  for (const m of members(k)) {
+    const o = settle(orders[k], m.dx, m.dz)
+    if (o.dx !== m.dx || o.dz !== m.dz) setMember(k, m.key, o.dx, o.dz)
+  }
 }
 function updateStrength() {
-  const count = perSide / roles.length
   for (const [i, card] of cards.entries()) {
+    const count = members(i).length
     card.querySelector('span').innerHTML = icon('person') + count
-    units[i].querySelector('span').innerHTML = '<i></i>'.repeat(count)
+    units[i].querySelector('span').innerHTML = '<i></i>'.repeat(Math.min(10, count))
+    units[i].classList.toggle('empty', !count)
   }
 }
 const units = [],
@@ -153,6 +198,88 @@ $('#routes').onclick = () => {
   draw()
 }
 $('#done').onclick = () => select(-1)
+$('#arrange').onclick = () => openArrange(selected)
+const tones = ['#79d7ff', '#ffcf7a', '#ff9a7a', '#b9f08a', '#e9f1f5']
+function describe(k, m) {
+  if (!campaign) {
+    const n = perSide / roles.length
+    return (
+      '<strong>' + roles[k].name + ' ' + (m.key + 1) + ' / ' + n + '</strong> · ' + weapon(issue[0][k]).name +
+      ' · Drag a soldier, or tap the ground to move the highlighted one.'
+    )
+  }
+  const v = m.soldier
+  return (
+    '<strong>' + ranks[v.rank].short + ' ' + v.name + '</strong> · ' + duties[dutyOf(v)] + ' · ' + weapon(v.weapon).name +
+    (v.gift ? ' · ✦ ' + gifts[v.gift].name : '') + (campaign.lead === v.id ? ' · <b>You lead</b>' : '')
+  )
+}
+function openArrange(k) {
+  if (k < 0) return
+  const list = () =>
+    members(k).map((m) => ({
+      key: m.key,
+      dx: m.dx,
+      dz: m.dz,
+      label: campaign
+        ? m.soldier.name
+            .split(' ')
+            .map((w) => w[0])
+            .join('')
+        : String(m.key + 1),
+      tone: tones[campaign ? dutyOf(m.soldier) : k],
+      detail: describe(k, m),
+    }))
+  const others = []
+  orders.forEach((p, j) => {
+    if (j !== k) for (const m of members(j)) others.push({ x: p.x + m.dx, z: p.z + m.dz })
+  })
+  const opts = {
+    title: (campaign ? sections[k] : roles[k].name).toUpperCase() + ' · PLACE EACH SOLDIER',
+    anchor: orders[k],
+    members: list(),
+    others,
+    set: (key, dx, dz) => setMember(k, key, dx, dz),
+  }
+  if (campaign)
+    opts.extra = (key, el, refresh) => {
+      const plan = currentPlan(campaign)
+      sections.forEach((name, j) => {
+        if (j === k) return
+        const b = document.createElement('button')
+        b.textContent = '→ ' + (j + 1)
+        b.title = 'Move to ' + name
+        b.onclick = () => {
+          const taken = members(j).length
+          plan.posts[key] = { squad: j, ...settle(orders[j], ((taken % 6) - 2.5) * 1.8, 2 + Math.floor(taken / 6) * 2) }
+          hub.save()
+          opts.members = list()
+          refresh()
+        }
+        el.append(b)
+      })
+      const lead = document.createElement('button')
+      lead.textContent = campaign.lead === key ? 'Leading' : 'Lead'
+      lead.onclick = () => {
+        campaign.lead = key
+        hub.save()
+        opts.members = list()
+        refresh()
+      }
+      const bench = document.createElement('button')
+      bench.textContent = 'Reserve'
+      bench.onclick = () => {
+        campaign.roster.find((v) => v.id === key).reserve = true
+        delete plan.posts[key]
+        hub.save()
+        opts.members = list()
+        refresh()
+      }
+      el.append(lead, bench)
+    }
+  arrange(modal, opts)
+  modal.addEventListener('close', draw, { once: true })
+}
 $('#task').onclick = () => {
   delete orders[selected].flag
   draw()
@@ -217,6 +344,7 @@ function draw() {
       hold = p.tactic === 'Hold'
     place(unit, p)
     for (const el of [unit, cards[i]]) el.classList.toggle('active', focus)
+    cards[i].querySelector('strong').textContent = campaign ? sections[i] : roles[i].name
     cards[i].querySelector('small').textContent =
       p.flag || p.via?.length || (p.tactic && p.tactic !== 'Advance')
         ? hold
@@ -224,7 +352,12 @@ function draw() {
             ? 'Move & defend'
             : 'Defend position'
           : (p.tactic || 'Advance') + ' → ' + route(p).name
-        : roles[i].task
+        : campaign
+          ? members(i)
+              .map((m) => duties[dutyOf(m.soldier)])
+              .filter((d, j, list) => list.indexOf(d) === j)
+              .join(', ') || 'No soldiers'
+          : roles[i].task
     if (!show || (!overview && !focus)) return
     const hue = focus ? '#ffba52' : '#79d7ff'
     const points = preview(p, roles[i].hold)
@@ -268,6 +401,22 @@ function draw() {
     )
   })
   $('#paths').innerHTML = lines.join('')
+  const dots = []
+  orders.forEach((p, k) => {
+    for (const m of members(k))
+      dots.push(
+        '<i class="' +
+          (k === selected ? 'active' : '') +
+          '" style="left:' +
+          mx(p.x + m.dx) +
+          '%;top:' +
+          mz(p.z + m.dz) +
+          '%"></i>',
+      )
+  })
+  $('#dots').innerHTML = dots.join('')
+  updateStrength()
+  if (campaign) lottery()
 }
 $('#paths').setAttribute('viewBox', '0 0 100 100')
 $('#paths').setAttribute('preserveAspectRatio', 'none')
@@ -297,7 +446,8 @@ function relocate(e) {
         }
       }
   }
-  orders[selected] = { ...orders[selected], ...target }
+  Object.assign(orders[selected], target)
+  hold(selected)
   draw()
 }
 map.onpointerdown = (e) => {
@@ -313,32 +463,137 @@ map.onpointerdown = (e) => {
   } else if (e.clientY > r.top + r.height * (mz(field.front) / 100 - 0.015)) relocate(e)
   else select(-1)
 }
+function adopt(next) {
+  // Campaign orders live in the saved plan, so replace them in place.
+  orders.splice(0, orders.length, ...next)
+}
 $('#plans').onclick = () => {
   modal.innerHTML =
-    '<label>BLACK RIDGE / 144 × 132 M</label><h2>BATTLE PLANS</h2><p>Choose a starting plan to replace your orders.</p>'
+    '<label>BLACK RIDGE / 144 × 132 M</label><h2>BATTLE PLANS</h2><p>Choose a starting plan to replace your orders, or save your own with every soldier’s position.</p>'
   for (const f of formations) {
     const b = document.createElement('button')
     b.className = 'formation'
     b.innerHTML = '<strong>' + f.name + '</strong><span>' + f.detail + '</span>'
     b.onclick = () => {
-      orders = f.orders()
+      adopt(f.orders())
       overview = true
       $('#routes').setAttribute('aria-pressed', 'true')
+      for (let k = 0; k < orders.length; k++) hold(k)
       select(-1)
       modal.close()
     }
     modal.append(b)
   }
-  modal.insertAdjacentHTML('beforeend', '<button id="cancel">KEEP ORDERS</button>')
+  const mine = savedPlans()
+  if (mine.length) modal.insertAdjacentHTML('beforeend', '<h3>YOUR PLANS</h3>')
+  for (const saved of mine) {
+    const row = document.createElement('div')
+    row.className = 'saved'
+    const b = document.createElement('button')
+    b.className = 'formation'
+    b.innerHTML =
+      '<strong>' + saved.name.replace(/[<>&]/g, '') + '</strong><span>' +
+      saved.orders.map((o) => (o.tactic === 'Hold' ? 'Hold' : (o.tactic ?? 'Advance') + (o.flag ? ' ' + o.flag : ''))).join(' · ') +
+      '</span>'
+    b.onclick = () => {
+      adopt(JSON.parse(JSON.stringify(saved.orders)))
+      orders.forEach((o, k) => {
+        const shape = saved.shapes?.[k] ?? []
+        members(k).forEach((m, i) => {
+          if (shape[i]) setMember(k, m.key, shape[i].dx, shape[i].dz)
+        })
+        hold(k)
+      })
+      select(-1)
+      modal.close()
+    }
+    const x = document.createElement('button')
+    x.className = 'remove'
+    x.textContent = '×'
+    x.setAttribute('aria-label', 'Delete ' + saved.name)
+    x.onclick = () => {
+      deletePlan(saved.name)
+      $('#plans').onclick()
+    }
+    row.append(b, x)
+    modal.append(row)
+  }
+  modal.insertAdjacentHTML(
+    'beforeend',
+    '<div class="save"><input id="plan-name" maxlength="24" placeholder="NAME THIS PLAN" autocomplete="off"><button id="save-plan">SAVE</button></div><button id="cancel">KEEP ORDERS</button>',
+  )
+  $('#save-plan').onclick = () => {
+    const name = $('#plan-name').value.trim() || 'Plan ' + (mine.length + 1)
+    savePlan(
+      name,
+      orders,
+      orders.map((_, k) => members(k).map(({ dx, dz }) => ({ dx, dz }))),
+    )
+    $('#plans').onclick()
+  }
   $('#cancel').onclick = () => modal.close()
-  modal.showModal()
+  if (!modal.open) modal.showModal()
 }
+// Campaign and skirmish share the map. The hub decides what to fight next.
+const hub = campaignHub({
+  modal,
+  onDeploy(c) {
+    if (!campaign) skirmish = orders
+    campaign = c
+    orders = currentPlan(c).orders
+    mode()
+  },
+  onLeave: leaveCampaign,
+})
+function leaveCampaign() {
+  if (campaign) orders = skirmish ?? plan()
+  campaign = null
+  mode()
+}
+function mode() {
+  const on = !!campaign
+  document.body.classList.toggle('campaign', on)
+  for (const b of document.querySelectorAll('[data-mode]'))
+    b.setAttribute('aria-pressed', String((b.dataset.mode === 'campaign') === on))
+  $('#strength').hidden = $('#size-label').hidden = on
+  $('#mission-label').hidden = $('#company').hidden = !on
+  $('#start').firstChild.textContent = on ? 'BEGIN MISSION ' : 'BEGIN ASSAULT '
+  if (on) $('#mission-label').textContent = mission(campaign).name.toUpperCase()
+  lottery()
+  cards.forEach((card, i) => (card.querySelector('svg').outerHTML = icon(on ? 'people' : symbols[i])))
+  select(-1)
+}
+function lottery() {
+  const lead = campaign && leader()
+  $('.lottery').lastChild.textContent = !campaign
+    ? 'Random soldier on deployment'
+    : lead
+      ? 'You lead ' + ranks[lead.rank].short + ' ' + lead.name
+      : 'No soldiers deployed'
+}
+function leader() {
+  const ready = deployed(campaign)
+  return ready.find((v) => v.id === campaign.lead) ?? [...ready].sort((a, b) => b.rank - a.rank || b.xp - a.xp)[0]
+}
+for (const b of document.querySelectorAll('[data-mode]'))
+  b.onclick = () => {
+    if (b.dataset.mode === 'campaign') hub.open()
+    else leaveCampaign()
+  }
+$('#company').onclick = () => hub.open()
 updateStrength()
 draw()
 $('#start').onclick = () => {
   select(-1)
   audio.init()
-  start(orders, soundButton, null, perSide)
+  if (!campaign) return start(orders, soundButton, null, perSide)
+  const lead = leader()
+  if (!lead) return hub.open()
+  hub.save()
+  start(setup(campaign), soundButton, null, 25, {
+    lead: lead.id,
+    debrief: (s) => hub.debrief(s),
+  })
 }
 
 if (document.querySelector('meta[name=coop]')) installCoop()

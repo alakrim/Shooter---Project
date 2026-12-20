@@ -157,7 +157,9 @@ function pause() {
     roles[p.role].task +
     ' · ' +
     (p.tactic === 'Hold' ? 'Hold position' : p.tactic + ' → ' + p.order) +
-    '</p><button class="primary">RESUME</button><button id="mix"></button><button id="leave">RETURN TO MAP</button>'
+    '</p><button class="primary">RESUME</button><button id="mix"></button><button id="leave">' +
+    (debrief ? 'RETREAT' : 'RETURN TO MAP') +
+    '</button>'
   if (net) modal.querySelector('h2').textContent = 'CO-OP / MATCH STILL LIVE'
   const label = () => ($('#mix').textContent = audio.enabled ? 'MUTE SOUND' : 'ENABLE SOUND')
   label()
@@ -166,7 +168,16 @@ function pause() {
     label()
     drawSound()
   }
-  $('#leave').onclick = exit
+  // Leaving a campaign mission is a retreat: the survivors come home, the
+  // fallen stay where they fell and the mission counts as lost.
+  $('#leave').onclick = debrief
+    ? () => {
+        modal.close()
+        s.winner = 1
+        s.retreat = true
+        end()
+      }
+    : exit
   modal.querySelector('.primary').onclick = resume
   modal.showModal()
 }

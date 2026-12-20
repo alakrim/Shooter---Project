@@ -22,6 +22,12 @@ export const valid = (orders) =>
               Math.abs(v.x) <= field.deployX &&
               Math.abs(v.z) <= field.rear,
           ))) &&
+      (p.slots === undefined ||
+        (Array.isArray(p.slots) &&
+          p.slots.length <= 10 &&
+          p.slots.every(
+            (v) => Number.isFinite(v?.dx) && Number.isFinite(v.dz) && Math.abs(v.dx) <= 40 && Math.abs(v.dz) <= 30,
+          ))) &&
       (p.flag === undefined || ['A', 'B', 'C'].includes(p.flag)) &&
       (p.tactic === undefined || tactics.includes(p.tactic)),
   )
