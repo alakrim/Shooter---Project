@@ -1,7 +1,7 @@
 import { height } from '../src/ground.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { advance, assign, create, plan, route, move, wall, roles } from '../src/battle.js'
+import { advance, assign, create, plan, route, move, wall, roles, weapons } from '../src/battle.js'
 
 test('all five roles deploy in groups of five, one player, no enemy or dead swaps', () => {
   const s = create(plan(), 17)
@@ -44,15 +44,15 @@ test('manual trigger hits an enemy, respects fire delay and reloads', () => {
   assert.equal(victim.hp, 0)
   assert.equal(s.alive[1], 24)
   assert.equal(p.kills, 1)
+  const full = weapons[p.weapon].magazine
   advance(s, control)
-  assert.equal(p.ammo, 7)
-  // The Lebel's tube takes one cartridge at a time.
+  assert.equal(p.ammo, full - 1)
   Object.assign(control[0], { fire: false, reload: true })
   advance(s, control)
   assert.ok(p.load > 0.25)
   control[0].reload = false
   for (let i = 0; i < 60; i++) advance(s, control)
-  assert.equal(p.ammo, 8)
+  assert.equal(p.ammo, full)
 })
 
 test('medics restore injured allies within five metres', () => {
