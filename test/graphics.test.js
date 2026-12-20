@@ -103,6 +103,33 @@ test('camera culling preserves breaches and a full shadow refresh restores offsc
   assert.ok(field.surface(4.4, 24.2) > 25) // flooded shell hole
   assert.ok(field.surface(0.4, 19.2) < 0) // raised trench board
   assert.equal(field.surface(0, 0), 0) // exposed mud
+  // Packed material coordinates must not turn a nail or a seam into
+  // water or soil. Both corners of a board stay in the timber range.
+  const surfaces = new Set()
+  for (const mesh of scene.children) {
+    const { position, normal, uv } = mesh.geometry.attributes
+    assert.equal(uv.count, position.count)
+    assert.ok(uv.normalized)
+    for (let i = 0; i < uv.count; i++) {
+      const u = uv.getX(i),
+        v = uv.getY(i)
+      if (v > 0.9) {
+        assert.equal(u, 0)
+        surfaces.add('water')
+      } else if (v > 0.6) {
+        assert.ok(u < 0.95)
+        surfaces.add('sack')
+      } else if (v > 0.2 && u > 0.05) {
+        assert.ok(u < 0.95)
+        surfaces.add('board')
+      } else if (u > 0.95) {
+        assert.equal(v, 0)
+        assert.ok(normal.getY(i) > 0)
+        surfaces.add('soil')
+      }
+    }
+  }
+  assert.deepEqual(surfaces, new Set(['soil', 'water', 'board', 'sack']))
   const original = scene.children.map((m) => m.geometry.attributes.color.array.slice())
   const changed = () =>
     scene.children.filter((m, i) => !m.geometry.attributes.color.array.every((v, j) => v === original[i][j]))

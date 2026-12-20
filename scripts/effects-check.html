@@ -59,6 +59,20 @@
         last = t
       }
     }
+    // Keep these positions in sync with the footing assertions in graphics.test.js.
+    // Check both the initial jets and the falling material over the blast.
+    for (const [label, x, z, targetX, targetZ] of [
+      ['Flooded crater', 2.3, 30, 4.4, 24.2],
+      ['Duckboards', -2, 27, 0.4, 19.2],
+    ]) {
+      world.reset()
+      input.pitch = -0.133
+      Object.assign(p, { x, z })
+      frame(0.12)
+      world.event({ kind: 'shell', x: targetX, z: targetZ, breached: [] }, p)
+      frame(0.186, label + ' · jet')
+      frame(0.258, label + ' · debris')
+    }
     document.title = 'Complete'
   </script>
 </html>

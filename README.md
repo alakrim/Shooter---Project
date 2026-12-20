@@ -1,14 +1,22 @@
 # Ashline — Black Ridge
 
-**Version 0.9.0** is an Android-first tactical shooter set on the Western Front in late 1917, where a secret Russian programme has left something behind on a quiet stretch of the line. Lead the Ashline Company through a story campaign, or deploy up to 50 soldiers in a skirmish and take control of one of them against the bots. Fight offline or team up with one other player on your Wi-Fi network. One Android phone can host the match.
+**Version 0.9.1** is an Android-first tactical shooter set on the Western Front in late 1917, where a secret Russian programme has left something behind on a quiet stretch of the line. Lead the Ashline Company through a story campaign, or deploy up to 50 soldiers in a skirmish and take control of one of them against the bots. Fight offline or team up with one other player on your Wi-Fi network. One Android phone can host the match.
 
-[Android test build](builds/Ashline-debug.apk) · [Watch the new movement with audio](docs/sprint.mp4) · [Sight lines](docs/guard.webp) · [Benchmark data](docs/benchmark.csv) · [Compare devices offline](docs/benchmark.html) · [Campaign story](LORE.md)
+[Android test build](builds/Ashline-debug.apk) · [Watch the fight at the Relay](docs/ridge.mp4) · [Sight lines](docs/guard.webp) · [Benchmark data](docs/benchmark.csv) · [Compare devices offline](docs/benchmark.html) · [Campaign story](LORE.md)
+
+[![Assault #07 ducks as the first shell hits the Relay](docs/relay-strike.jpg)](docs/ridge.mp4)
+
+Look for Blue’s crested helmets and Red’s flared rims in the mist. Up close, watch a soldier turn his head while his pack shifts with his stride. Mud stains the coat tails. Boots leave heel and toe marks on exposed soil.
+
+Compare the same view from the duckboards in [0.9.0](docs/relay-090.webp) and [0.9.1](docs/relay.webp). Two staged close-ups show [a Red rifleman’s mask](docs/mask.webp) and [a shell hitting a flooded crater](docs/flooded.webp).
+
+[The seven-second clip](docs/ridge.mp4) follows Assault #07 through the first artillery strike at the Relay. The armies are bot-controlled on the default deployment, seed 8. The camera follows the action without the HUD. The clip uses the game renderer and audio, captured frame by frame at 960 × 540 for 24 fps playback. Use the in-game benchmark for device performance.
 
 **Try this opening.** Send the rifle squad to the Quarry. Choose **Soldiers**, select one rifleman and tap **Post**. Put him just east of the Quarry behind the sandbags. Tap **Face**, then tap the approach from the Relay. Switch between standing and crouching to see how much of the crossing he can watch. Leave him covering the advance or tap **Rejoin squad** to bring him along.
 
 ![A rifleman guarding the approach to the Quarry with the rest of the squad free to advance](docs/guard.webp)
 
-[The seven-second movement clip](docs/sprint.mp4) follows Assault #09 toward the Relay. It uses scripted controls on the default deployment, seed 2, and the game’s audio engine. It was rendered frame by frame at 896 × 504 for 24 fps playback. For measured performance, use the in-game benchmark on your device.
+[The 0.9.0 movement clip](docs/sprint.mp4) follows Assault #09 toward the Relay. It uses scripted controls on the default deployment, seed 2, and the game’s audio engine. It was rendered frame by frame at 896 × 504 for 24 fps playback. For measured performance, use the in-game benchmark on your device.
 
 ![The company moving through a flooded shell hole at dawn](docs/run.webp)
 
@@ -24,7 +32,9 @@ Rain blows across the ridge. Boots knock on timber and splash through flooded sh
 
 **When you're hit**, your soldier gasps, his breathing quickens and his pulse starts pounding. Even a light wound triggers the response. Another hit prolongs it. The initial panic subsides over 7.5 seconds, though low health and incoming fire can keep your breathing heavy.
 
-The first live shell lands at 23.5 seconds. Its dust briefly obscures sight. **When you hear the whistle**, look for the orange circle on the radar. Its rim fills as the shell approaches. Move outside the 9 m blast radius or crouch behind cover. A bank of earth or a barrier that survives the hit cuts fragment damage by 76%. A wall destroyed by that shell offers no protection. Watch for bots ducking just before impact and new gaps opening through the scorched line.
+The first live shell still lands at 23.5 seconds. After that, artillery fires **15% more often**, averaging one round every 6.75 seconds. A full three-minute round has 24 scheduled strikes, up from 21. Shorter battles see fewer. Grenade supply, blast damage and the warning time are unchanged.
+
+Shells throw splinters off duckboards, water from flooded craters and dark clods from open soil. Dust briefly obscures sight. **When you hear the whistle**, look for the orange circle on the radar. Its rim fills as the shell approaches. Move outside the 9 m blast radius or crouch behind cover. A bank of earth or a barrier that survives the hit cuts fragment damage by 76%. A wall destroyed by that shell offers no protection. Watch for bots ducking just before impact and new gaps opening through the scorched line.
 
 Shells landing within 16 m splash mud across the edges of your view. Surviving cover reduces the spray. The rain washes the mud away, and switching soldiers clears it immediately.
 
@@ -138,7 +148,7 @@ After the battle, compare squad orders, kills, survivors and the time each side 
 
 ## Two Android phones on Wi-Fi
 
-1. Install the same 0.9.0 APK on both devices. Connect both to a trusted Wi-Fi network with private IPv4 addresses and communication between devices enabled.
+1. Install the same 0.9.1 APK on both devices. Connect both to a trusted Wi-Fi network with private IPv4 addresses and communication between devices enabled.
 2. On the first phone, position the squads, tap the group icon and select **Host match**.
 3. On the second phone, tap the group icon, enter the ten-character room code and select **Join match** within two minutes. Keep both apps in the foreground. The gold marker shows your partner.
 
@@ -188,24 +198,24 @@ The build produces `out/Ashline-debug.apk` and verifies it with apksigner. The l
 
 The drill uses a fixed seed and a stationary camera soldier facing a dense firefight. All five roles, AI, collision, weather, lighting, animation and combat effects run. Soldiers stay alive for a constant load. Audio and the combat HUD are off. Resolution stays at the game’s full capped setting. Real matches can lower it dynamically. FPS uses measured wall time between animation callbacks, including stalls. Draw counts and triangles are means per frame. The fixed 30 Hz simulation caps catch-up at six ticks per frame, so check the tick count on slow runs.
 
-The [30 archived measurements from version 0.7.0](docs/benchmark.csv) come from Chromium 156 on Linux using SwiftShader software rendering at 640 × 360, 960 × 540 and 1344 × 756. These are three render resolutions on the same cloud CPU. They provide no Android FPS estimate. The low frame counts make the percentiles noisy. The offline viewer separates imported device runs from the software measurements. A separate 0.9.0 packaged 50v50 run verified export and import under software rendering. It sampled just eight frames under concurrent load. Use the built-in sweep for mobile comparisons.
+The [30 archived measurements from version 0.7.0](docs/benchmark.csv) come from Chromium 156 on Linux using SwiftShader software rendering at 640 × 360, 960 × 540 and 1344 × 756. These are three render resolutions on the same cloud CPU. They provide no Android FPS estimate. The low frame counts make the percentiles noisy. The offline viewer separates imported device runs from the software measurements. A separate 0.9.1 packaged 50v50 run verified CSV export and import under software rendering. It sampled just three frames under concurrent load. Use the built-in sweep for mobile comparisons.
 
 ### Simulation cost
 
-The 0.9.0 cloud CPU test used Node 24.22.3 on an Intel Xeon Platinum 8573C. Each size has 900 measured ticks across five warmed runs. The table shows milliseconds per simulation tick at 30 Hz. These times exclude rendering, audio and HUD work.
+The 0.9.1 cloud CPU test used Node 24.22.3 on an Intel Xeon Platinum 8573C. Each size has 900 measured ticks across five warmed runs. The table shows milliseconds per simulation tick at 30 Hz. These times exclude rendering, audio and HUD work.
 
 | Per side | Mean ms | P95 ms | P99 ms |
 | ---: | ---: | ---: | ---: |
-| 5 | 0.044 | 0.066 | 0.162 |
-| 10 | 0.087 | 0.121 | 0.267 |
-| 15 | 0.157 | 0.265 | 0.544 |
-| 20 | 0.196 | 0.310 | 0.510 |
-| 25 | 0.267 | 0.480 | 0.690 |
-| 30 | 0.474 | 0.628 | 1.668 |
-| 35 | 0.427 | 0.664 | 1.051 |
-| 40 | 0.530 | 0.862 | 1.396 |
-| 45 | 0.590 | 0.914 | 1.352 |
-| 50 | 0.794 | 1.402 | 3.901 |
+| 5 | 0.045 | 0.059 | 0.197 |
+| 10 | 0.087 | 0.141 | 0.286 |
+| 15 | 0.173 | 0.332 | 0.714 |
+| 20 | 0.239 | 0.471 | 1.449 |
+| 25 | 0.314 | 0.587 | 1.762 |
+| 30 | 0.524 | 1.294 | 3.665 |
+| 35 | 0.445 | 0.772 | 1.417 |
+| 40 | 0.579 | 1.132 | 1.931 |
+| 45 | 0.712 | 1.125 | 3.830 |
+| 50 | 0.708 | 1.210 | 2.105 |
 
 ## Tactical checks
 
@@ -244,7 +254,7 @@ The same random soldier is selected in each paired trial. A sprint request still
 
 Version 0.5.0 opened fire at 2.70 seconds on every default seed. The new simulation has no opening immunity. Players can fire immediately.
 
-Run `node scripts/check-sight.js` to check the intended target at the instant a bot spends a round. This avoids counting a target that moved behind cover later in the same tick. In 24 complete seeded battles, 10,382 direct shots passed the visibility and reaction-time checks. The script also checked 6,124 suppression shots against recent reports and cover. Separate collision tests exercise the shot trajectory, top surfaces, corners and trench lips.
+Run `node scripts/check-sight.js` to check the intended target at the instant a bot spends a round. This avoids counting a target that moved behind cover later in the same tick. In 24 complete seeded battles, 10,438 direct shots passed the visibility and reaction-time checks. The script also checked 6,213 suppression shots against recent reports and cover. Separate collision tests exercise the shot trajectory, top surfaces, corners and trench lips.
 
 ### Compare rendering workload
 
@@ -258,6 +268,9 @@ Run `npm run dev` and open [the rendering check](http://localhost:5173/scripts/r
 | 0.6.0 (`d7f5cf7`) | 30.2 | 86,221 | 1,960 |
 | 0.7.0 | 28.7 | 86,308 | 1,960 |
 | 0.9.0 | 29.8 | 116,293 | 1,960 |
+| 0.9.1 | 29.8 | 122,110 | 1,960 |
+
+The 0.9.1 views submit 5.0% more triangles at the same mean draw count. The distant skyline uses a 4096 × 128 single-channel mask in the sky shader. The soil uses a 256 × 256 relief tile. Both are generated at load time. Bent grass, splintered stumps and iron patches share the near terrain buffers. The latest 64 nearby boot marks reuse the foot-shadow batch and impact spray shares the debris limit. To inspect shell impacts on mud, water and wood, open the [effects check](http://localhost:5173/scripts/effects-check.html) with the development server running.
 
 Version 0.6.0 changed starting positions and removed the staged opening explosion. Version 0.7.0 uses the enlarged map and a new deployment, so these rows describe different opening scenes. Rain uses a single draw call and reduces its line count as adaptive resolution falls. The counters measure submitted geometry and draw calls. Device frame times also depend on shading, transparency, resolution and the hardware.
 
