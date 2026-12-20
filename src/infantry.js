@@ -346,14 +346,12 @@ export function gun(w, capacity = 40) {
       m.bar(0.07, 0.47, -0.55, 0.12, 0.47, -0.55, 0.12, blued, 1, 10)
       break
     case 'ovp':
-      // Twin barrels in one frame, spade grips and two curved top magazines.
-      m.box(0.23, 0.47, -0.4, 0.13, 0.08, 0.16, steel)
-      for (const s of [-1, 1]) {
-        barrel(m, -0.95, 0.024, -0.45, 0.49 + s * 0.006, blued)
-        m.box(0.23 + s * 0.04, 0.6, -0.5, 0.03, 0.16, 0.05, steel, 0.25)
-        m.bar(0.23 + s * 0.05, 0.43, -0.33, 0.23 + s * 0.07, 0.37, -0.28, 0.035, walnut)
-      }
-      m.box(0.21, 0.47, -0.62, 0.1, 0.06, 0.3, steel)
+      // The 1918 carbine: one Villar Perosa action in a wooden stock, fed
+      // from a curved box standing on top of the receiver.
+      stocked(m, -0.84)
+      barrel(m, -0.98, 0.022, -0.45, 0.505, blued)
+      m.box(0.223, 0.505, -0.5, 0.075, 0.085, 0.22, steel)
+      for (let i = 0; i < 4; i++) m.box(0.223, 0.57 + i * 0.045, -0.52 + i * i * 0.012, 0.028, 0.052, 0.075, steel, 0.25 * i)
       break
     case 'chauchat':
       stocked(m, -0.9, walnut, steel)
