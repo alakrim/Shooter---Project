@@ -6,14 +6,20 @@ const leather = 0x463124,
   hide = 0x725335,
   canvas = 0x867758,
   bronze = 0xb59864
+// Blue, Red and the Risen: field grey gone to mould and mud.
+const cloth = [
+  { coat: 0x415766, seam: 0x222e39, wool: 0x334452, helm: 0x364651, leg: 0x344452, flash: 0x963c26 },
+  { coat: 0x786146, seam: 0x443626, wool: 0x604e36, helm: 0x54402d, leg: 0x524738, flash: 0xca9236 },
+  { coat: 0x5f6453, seam: 0x30322a, wool: 0x4b5043, helm: 0x45473e, leg: 0x46483d, flash: 0x5c3a2c },
+]
 // Hip-local meshes. The distant uniform intentionally omits the kit and all small hardware.
+// Close torsos carry no gun: each weapon is its own instanced mesh that
+// shares the torso's transform and shoulder pose, so any soldier can carry
+// any gun. The distant silhouette keeps a plain baked rifle.
 export function body(side, role = -1, maxPerSide = 25) {
   const close = role >= 0,
     m = new Model()
-  const coat = side ? 0x786146 : 0x415766,
-    seam = side ? 0x443626 : 0x222e39,
-    wool = side ? 0x604e36 : 0x334452,
-    helm = side ? 0x54402d : 0x364651
+  const { coat, seam, wool, helm, flash } = cloth[side]
   if (close) {
     // Split, pleated tails. Darker at the hem where the cloth picks up mud.
     m.loft(
@@ -100,7 +106,12 @@ export function body(side, role = -1, maxPerSide = 25) {
         )
       }
     }
-    pack(m, role)
+    if (side < 2) pack(m, role)
+    else {
+      // Torn straps and an open, empty satchel.
+      m.box(0, 0.33, 0.2, 0.34, 0.36, 0.12, 0x4f4a3a, -0.25, 0.1, 0.06)
+      m.box(0.12, 0.42, 0.3, 0.035, 0.3, 0.02, leather, -0.4, 0, 0.3)
+    }
   } else {
     m.add(tube(7, 0.74), 0, -0.116, 0, 0.32, 0.4, 0.235, wool)
     m.add(tube(7, 1.23), 0, 0.306, -0.051, 0.229, 0.55, 0.16, coat, -0.15)
@@ -140,12 +151,12 @@ export function body(side, role = -1, maxPerSide = 25) {
     m.bar(0.335, 0.264, -0.161, 0.355, 0.213, -0.181, 0.097, wool, 0.96, 8)
     m.bar(0.282, 0.34, -0.399, 0.249, 0.381, -0.456, 0.08, wool, 0.97, 8)
     m.bar(0.147, 0.408, -0.75, 0.18, 0.431, -0.794, 0.072, seam, 0.97, 7)
-    m.box(0.37, 0.378, -0.12, 0.022, 0.087, 0.134, side ? 0xca9236 : 0x963c26, 0, 0.18, 0.36)
+    m.box(0.37, 0.378, -0.12, 0.022, 0.087, 0.134, flash, 0, 0.18, 0.36)
     m.box(0.39, 0.352, -0.121, 0.009, 0.009, 0.084, 0xd18c49, 0, 0.18, 0.36)
     m.add(stone, 0.23, 0.387, -0.505, 0.059, 0.069, 0.083, leather)
     m.add(stone, 0.195, 0.45, -0.805, 0.067, 0.078, 0.073, leather)
   }
-  rifle(m, role)
+  if (!close && side < 2) rifle(m, role)
   // Two weights per vertex let the arms pivot at the shoulder and the hem
   // follow the leading thigh, without another draw call or a skeleton per unit.
   const geometry = m.finish(),
@@ -240,9 +251,178 @@ function rifle(m, role) {
   if (role === 2) m.box(0.205, 0.416, -0.624, 0.159, 0.217, 0.154, 0x514f3d)
   if (role === 1) m.bar(0.142, 0.415, -0.645, 0.271, 0.415, -0.645, 0.119, steel, 1, 10)
 }
+// The bore runs from the receiver forward along one slightly canted line, so
+// every gun meets the hands baked into the torso arms.
+const bore = (z) => 0.221 + (z + 0.45) * 0.0532,
+  wood = 0x824c2a,
+  walnut = 0x66412a,
+  blued = 0x1d2124,
+  brass = 0xa8894f
+function stocked(m, end, butt = walnut, fore = wood) {
+  m.box(0.232, 0.401, -0.332, 0.073, 0.12, 0.348, butt, 0.2)
+  m.box(0.229, 0.369, -0.166, 0.08, 0.137, 0.03, steel, 0.19)
+  const tip = Math.max(end + 0.25, -1.2)
+  m.box(bore(-0.42 + (tip + 0.42) / 2), 0.469, (tip - 0.42) / 2, 0.064, 0.074, -0.42 - tip, fore, 0.014, 0.068)
+  m.box(0.223, 0.5, -0.555, 0.074, 0.073, 0.23, steel)
+  m.bar(0.242, 0.525, -0.479, 0.32, 0.49, -0.443, 0.011, 0x64615c)
+  m.add(shard, 0.321, 0.489, -0.443, 0.018, 0.018, 0.018, steel)
+}
+function barrel(m, end, width = 0.019, from = -0.45, y = 0.515, color = steel) {
+  m.bar(bore(from), y, from, bore(end), y, end, width, color, 1, 6)
+}
+function sight(m, end) {
+  m.box(bore(end + 0.064), 0.542, end + 0.064, 0.014, 0.072, 0.026, steel)
+  m.box(bore(end + 0.061), 0.512, end + 0.061, 0.061, 0.05, 0.02, steel)
+}
+function scope(m, x, y, from, to, w = 0.042) {
+  m.bar(x, y, from, x, y, to, w, blued, 1, 8)
+  m.bar(x, y, from + 0.02, x, y, from + 0.09, w * 1.25, blued, 1, 8)
+  m.bar(x, y, to - 0.07, x, y, to, w * 1.3, blued, 1, 8)
+  m.box(x, (y + 0.52) / 2, from + 0.12, 0.02, y - 0.52, 0.03, steel)
+  m.box(x, (y + 0.52) / 2, to - 0.14, 0.02, y - 0.52, 0.03, steel)
+}
+function bipod(m, z, span = 0.11, drop = 0.3) {
+  for (const s of [-1, 1]) m.bar(bore(z), 0.49, z, bore(z) + s * span, 0.49 - drop, z - 0.06, 0.016, steel, 1, 5)
+}
+// One instanced mesh per weapon. Silhouette first: a long rifle, a stubby
+// carbine, a jacketed gun or a drum must read at a glance through mist.
+export function gun(w, capacity = 40) {
+  const m = new Model()
+  switch (w.id) {
+    case 'lebel':
+      stocked(m, -1.43)
+      barrel(m, -1.43)
+      sight(m, -1.43)
+      // Tube magazine under the fore-end and the long needle bayonet.
+      m.bar(bore(-0.6), 0.445, -0.6, bore(-1.1), 0.445, -1.1, 0.024, blued, 1, 6)
+      m.bar(bore(-1.43), 0.5, -1.43, bore(-1.9), 0.5, -1.9, 0.011, 0xa3a6a0, 0.3, 4)
+      break
+    case 'mosin':
+      stocked(m, -1.42)
+      barrel(m, -1.42)
+      sight(m, -1.42)
+      m.box(0.219, 0.414, -0.599, 0.054, 0.13, 0.109, steel)
+      m.bar(bore(-1.42), 0.535, -1.42, bore(-1.86), 0.535, -1.86, 0.012, 0xa3a6a0, 0.2, 4)
+      break
+    case 'smle':
+      stocked(m, -1.24)
+      barrel(m, -1.26)
+      // Blunt nose cap and the detachable ten-round magazine.
+      m.box(bore(-1.2), 0.5, -1.2, 0.07, 0.07, 0.11, steel)
+      m.box(0.219, 0.39, -0.6, 0.054, 0.17, 0.1, steel, 0.12)
+      m.box(0.223, 0.548, -0.52, 0.022, 0.03, 0.06, steel)
+      break
+    case 'gew98':
+      stocked(m, -1.41)
+      barrel(m, -1.41)
+      sight(m, -1.41)
+      m.box(0.219, 0.414, -0.599, 0.054, 0.119, 0.109, steel)
+      m.box(bore(-1.12), 0.487, -1.12, 0.053, 0.053, 0.24, 0x73402b, 0, 0.057)
+      break
+    case 'berthier':
+    case 'kar98az':
+      stocked(m, -1.06)
+      barrel(m, -1.08)
+      sight(m, -1.08)
+      m.box(0.219, 0.414, -0.599, 0.054, 0.119, 0.109, steel)
+      if (w.id === 'berthier') m.bar(0.242, 0.52, -0.47, 0.31, 0.43, -0.45, 0.012, 0x64615c)
+      break
+    case 'trenchgun':
+      stocked(m, -0.98, walnut, walnut)
+      barrel(m, -1.06, 0.032, -0.45, 0.517, blued)
+      // Ventilated heat shield over the bore and a ribbed slide underneath.
+      m.box(bore(-0.82), 0.53, -0.82, 0.05, 0.04, 0.42, steel)
+      for (let i = 0; i < 4; i++) m.box(bore(-0.66 - i * 0.1), 0.555, -0.66 - i * 0.1, 0.052, 0.012, 0.03, 0x111315)
+      m.bar(bore(-0.66), 0.468, -0.66, bore(-0.92), 0.468, -0.92, 0.05, walnut, 1, 8)
+      m.bar(bore(-1.06), 0.495, -1.06, bore(-1.42), 0.495, -1.42, 0.012, 0xa3a6a0, 0.2, 4)
+      break
+    case 'mp18':
+      stocked(m, -0.78)
+      barrel(m, -1.0, 0.016)
+      // Perforated jacket and the snail drum standing out on the left.
+      m.bar(bore(-0.56), 0.515, -0.56, bore(-0.98), 0.515, -0.98, 0.048, blued, 1, 8)
+      for (let i = 0; i < 5; i++) m.box(bore(-0.62 - i * 0.07), 0.541, -0.62 - i * 0.07, 0.02, 0.006, 0.02, 0x0c0d0e)
+      m.bar(0.12, 0.47, -0.55, 0.19, 0.47, -0.55, 0.15, steel, 1, 10)
+      m.bar(0.07, 0.47, -0.55, 0.12, 0.47, -0.55, 0.12, blued, 1, 10)
+      break
+    case 'ovp':
+      // Twin barrels in one frame, spade grips and two curved top magazines.
+      m.box(0.23, 0.47, -0.4, 0.13, 0.08, 0.16, steel)
+      for (const s of [-1, 1]) {
+        barrel(m, -0.95, 0.024, -0.45, 0.49 + s * 0.006, blued)
+        m.box(0.23 + s * 0.04, 0.6, -0.5, 0.03, 0.16, 0.05, steel, 0.25)
+        m.bar(0.23 + s * 0.05, 0.43, -0.33, 0.23 + s * 0.07, 0.37, -0.28, 0.035, walnut)
+      }
+      m.box(0.21, 0.47, -0.62, 0.1, 0.06, 0.3, steel)
+      break
+    case 'chauchat':
+      stocked(m, -0.9, walnut, steel)
+      barrel(m, -1.36)
+      // Finned barrel sleeve and the open half-moon magazine below.
+      m.bar(bore(-0.6), 0.515, -0.6, bore(-1.12), 0.515, -1.12, 0.06, 0x3a3d3e, 1, 8)
+      for (let i = 0; i < 6; i++) m.bar(bore(-0.66 - i * 0.08), 0.515, -0.66 - i * 0.08, bore(-0.67 - i * 0.08), 0.515, -0.67 - i * 0.08, 0.08, steel, 1, 8)
+      for (let i = 0; i < 4; i++) m.box(0.22, 0.4 - i * 0.045, -0.6 - i * i * 0.022, 0.03, 0.06, 0.1, steel, -0.35 * i)
+      bipod(m, -1.2)
+      break
+    case 'lewis':
+      stocked(m, -0.7, walnut, steel)
+      // Fat radiator shroud and the flat pan riding on top of the receiver.
+      m.bar(bore(-0.5), 0.5, -0.5, bore(-1.28), 0.5, -1.28, 0.1, 0x2f3235, 1, 10)
+      m.bar(bore(-1.28), 0.5, -1.28, bore(-1.36), 0.5, -1.36, 0.06, 0x2f3235, 0.7, 8)
+      m.bar(0.225, 0.56, -0.5, 0.225, 0.6, -0.5, 0.32, steel, 1, 14)
+      m.bar(0.225, 0.6, -0.5, 0.225, 0.61, -0.5, 0.1, blued, 1, 8)
+      bipod(m, -1.1)
+      break
+    case 'mg0815':
+    case 'vickers':
+      stocked(m, -0.68, w.id === 'vickers' ? steel : walnut, steel)
+      // Water jacket, muzzle booster, feed block and a trailing belt.
+      m.bar(bore(-0.52), 0.51, -0.52, bore(-1.28), 0.51, -1.28, 0.12, w.id === 'vickers' ? 0x5a5f52 : 0x3d4239, 1, 10)
+      m.bar(bore(-1.28), 0.51, -1.28, bore(-1.4), 0.51, -1.4, 0.045, blued, 0.8, 6)
+      m.box(0.205, 0.47, -0.5, 0.16, 0.16, 0.2, steel)
+      m.box(0.09, 0.44, -0.48, 0.12, 0.03, 0.08, 0x6b5a39, 0, 0, 0.6)
+      for (let i = 0; i < 5; i++) m.box(0.07 - i * 0.012, 0.42 - i * 0.03, -0.48, 0.012, 0.035, 0.05, brass)
+      bipod(m, -1.05, 0.13, 0.28)
+      break
+    case 'lebelapx':
+      stocked(m, -1.43)
+      barrel(m, -1.43)
+      // The APX tube sits offset to the left so the clip still loads.
+      scope(m, 0.13, 0.575, -0.34, -0.8, 0.036)
+      m.bar(bore(-0.6), 0.445, -0.6, bore(-1.1), 0.445, -1.1, 0.024, blued, 1, 6)
+      break
+    case 'gew98scope':
+      stocked(m, -1.41)
+      barrel(m, -1.41)
+      scope(m, 0.22, 0.6, -0.36, -0.82)
+      m.bar(0.242, 0.525, -0.479, 0.3, 0.42, -0.46, 0.011, 0x64615c)
+      break
+    case 'tgewehr':
+      // The anti-tank rifle: a heavy single shot with a pistol grip and bipod.
+      stocked(m, -1.2, walnut, walnut)
+      m.box(0.22, 0.36, -0.42, 0.05, 0.14, 0.05, walnut, 0.3)
+      barrel(m, -1.72, 0.036, -0.45, 0.515, blued)
+      m.box(0.223, 0.51, -0.56, 0.09, 0.09, 0.3, steel)
+      sight(m, -1.72)
+      bipod(m, -1.0, 0.16, 0.34)
+      break
+    default:
+      stocked(m, -1.41)
+      barrel(m, -1.41)
+  }
+  const geometry = m.finish(),
+    count = geometry.attributes.position.count
+  // Every vertex follows the shoulder pivot like the arms that hold it.
+  const weights = new Float32Array(2 * count)
+  for (let i = 0; i < count; i++) weights[2 * i] = 1
+  geometry.setAttribute('uv', new T.BufferAttribute(weights, 2))
+  const pose = new T.InstancedBufferAttribute(new Float32Array(capacity * 4), 4)
+  geometry.setAttribute('pose', pose.setUsage(T.DynamicDrawUsage))
+  return geometry
+}
 export function thigh(side) {
   const m = new Model()
-  m.bar(0, 0.007, 0, 0, -0.465, 0, 0.129, side ? 0x524738 : 0x344452, 0.73, 7)
+  m.bar(0, 0.007, 0, 0, -0.465, 0, 0.129, cloth[side].leg, 0.73, 7)
   return m.finish()
 }
 export function boot() {

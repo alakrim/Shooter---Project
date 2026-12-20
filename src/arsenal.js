@@ -324,7 +324,6 @@ export const weapons = [
     origin: 'Germany',
     kind: 'Anti-tank rifle',
     model: 3,
-    scope: true,
     magazine: 1,
     reload: 'single',
     perRound: 2.3,

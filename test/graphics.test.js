@@ -3,16 +3,17 @@ import { firingLanes } from '../src/recon.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import { body, thigh, boot } from '../src/infantry.js'
+import { body, thigh, boot, gun } from '../src/infantry.js'
+import { weapons, issue } from '../src/arsenal.js'
 import { landscape } from '../src/landscape.js'
 import { advance, create, plan, roles, sight, visible } from '../src/battle.js'
 import { height } from '../src/ground.js'
 
 test('both infantry detail levels carry the right pose capacity and valid arm and cloth weights', () => {
-  for (const side of [0, 1]) {
+  for (const side of [0, 1, 2]) {
     const distant = body(side)
     assert.equal(distant.attributes.pose.count, 25)
-    for (const role of roles.keys()) {
+    for (const role of side < 2 ? roles.keys() : [0]) {
       const near = body(side, role)
       const { position, normal, color, uv, pose } = near.attributes
       assert.equal(pose.count, 5)
@@ -22,8 +23,17 @@ test('both infantry detail levels carry the right pose capacity and valid arm an
       assert.ok(uv.array.some((v, i) => i % 2 === 1 && v > 0.9))
       assert.equal(normal.count, position.count)
       assert.equal(color.count, position.count)
-      assert.ok(distant.attributes.position.count < position.count * 0.2)
+      // Close soldiers carry their gun as a separate mesh on the same pose.
+      const carried = side < 2 ? gun(weapons.find((w) => w.id === issue[side][role])) : near
+      assert.ok(distant.attributes.position.count < (position.count + carried.attributes.position.count) * 0.2)
     }
+  }
+  for (const w of weapons) {
+    const { position, uv, pose } = gun(w, 8).attributes
+    assert.ok(position.count > 50, w.id)
+    assert.ok(position.array.every(Number.isFinite), w.id)
+    assert.ok(uv.array.every((v, i) => v === (i % 2 ? 0 : 1)), w.id)
+    assert.equal(pose.count, 8)
   }
   for (const part of [thigh(0), boot()]) {
     const normal = part.attributes.normal
