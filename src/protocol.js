@@ -19,6 +19,10 @@ export const fields = [
   'frag',
   'recoil',
   'moveYaw',
+  'jam',
+  'heat',
+  'overheat',
+  'dormant',
 ]
 export function snapshot(s) {
   const round = (n) => (typeof n === 'number' ? Math.round(n * 1000) / 1000 : n)
@@ -38,7 +42,7 @@ export function snapshot(s) {
     destroyed: s.destroyed,
     // Orders are shared at join. Only the current destination and the
     // number of outstanding turns can change. Red routes stay private.
-    routes: s.units.slice(0, s.units.length / 2).map((u) => ['ABC'.indexOf(u.order), u.waypoints.length]),
+    routes: s.units.slice(0, s.counts[0]).map((u) => ['ABC'.indexOf(u.order), u.waypoints.length]),
     units: s.units.map((u) => fields.map((k) => round(u[k]))),
   }
 }

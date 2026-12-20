@@ -1,6 +1,7 @@
 import { clamp, distance, fuze, sight, wall } from './battle.js'
 import { height } from './ground.js'
 import { foley } from './foley.js'
+import { weapons } from './arsenal.js'
 import { flareAge, flareX, rainfall } from './conditions.js'
 import cues from './sounds.json' with { type: 'json' }
 
@@ -347,7 +348,10 @@ export const audio = {
       if (this.bank) {
         const { mid, gain, delay, hz } = reportMix(e, p, obstacles)
         const variant = mid ? 2 : me ? this.shots++ % 2 : Math.floor(Math.random() * 2)
-        const rate = [0.98, 1.02, 0.92, 0.89, 1.09][e.role] + (Math.random() - 0.5) * 0.064
+        const gun = weapons[e.gun]
+        const rate =
+          [0.98, 1.02, 0.92, 0.89, 1.09][e.role] * (gun?.pellets ? 0.8 : gun?.pierce ? 0.72 : 1) +
+          (Math.random() - 0.5) * 0.064
         const cue = 'fire' + e.role + variant
         this.sample(cue, gain, pan, rate, false, delay, hz)
         if (me && t >= this.casingAt) {
@@ -388,6 +392,34 @@ export const audio = {
         this.voice(4200, 480, 0.14, 0.27, 0.25, 'noise', 0.22)
         this.voice(2670, 760, 0.11, 0.21, 0.23, 'noise', 0.37)
       }
+    } else if (e.kind === 'jam') {
+      // A dead trigger and the rattle of a working action.
+      if (me) {
+        this.voice(3100, 1900, 0.05, 0.3, 0.2, 'square')
+        this.sample('bolt', 0.36, 0.25, 0.82, false, 0.32)
+      }
+    } else if (e.kind === 'rise' || e.kind === 'moan') {
+      // The dead make one sound: low, wet and too slow for a living throat.
+      if (d < (e.kind === 'rise' ? 34 : 24) && t >= (this.moanAt ?? 0)) {
+        this.moanAt = t + 0.7
+        const v = (e.kind === 'rise' ? 0.62 : 0.44) / (1 + d * 0.11)
+        if (this.bank) this.sample(Math.random() < 0.5 ? 'cry1' : 'fall2', v, pan, 0.42 + Math.random() * 0.08)
+        this.voice(170, 62, 1.6, v * 0.55, pan, 'sawtooth', 0.05)
+        this.voice(420, 120, 1.2, v * 0.4, pan, 'noise', 0.12)
+      }
+    } else if (e.kind === 'claw') {
+      const v = 0.7 / (1 + d * 0.2)
+      this.voice(900, 70, 0.18, v, pan, 'noise')
+      this.voice(140, 50, 0.3, v * 0.6, pan, 'sine', 0.02)
+    } else if (e.kind === 'bell') {
+      // A hand bell carried on the wind from the enemy line.
+      const v = 0.32 / (1 + d * 0.035)
+      for (const [f, k] of [
+        [523, 1],
+        [1318, 0.45],
+        [2093, 0.22],
+      ])
+        this.voice(f, f * 0.995, 3.2, v * k, pan, 'sine', d / 343)
     } else if (e.kind === 'throw') {
       if (me) {
         this.sample('bolt', 0.29, -0.25, 1.4)

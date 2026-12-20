@@ -18,6 +18,8 @@ import {
   sight,
   trace,
   smokeRadius,
+  weapons,
+  lead,
 } from './battle.js'
 import { footfall } from './stride.js'
 import { height } from './ground.js'
@@ -54,9 +56,10 @@ let threat = 0,
   hitBearing = 0,
   insideSmoke = 0
 let net,
-  ally = -1
-const footsteps = new Int32Array(100),
-  confirmed = new Float32Array(100),
+  ally = -1,
+  debrief = null
+const footsteps = new Int32Array(200),
+  confirmed = new Float32Array(200),
   mud = new Mud()
 let left,
   right,
@@ -102,7 +105,8 @@ function take(id) {
   confirmed.fill(0)
   for (const u of s.units) footsteps[u.id] = footfall(u)
   $('#insignia').innerHTML = icon(symbols[p.role])
-  $('#identity b').textContent = roles[p.role].name + '  #' + String(p.id + 1).padStart(2, '0')
+  $('#identity b').textContent =
+    (p.name || roles[p.role].name + '  #' + String(p.id + 1).padStart(2, '0')) + (p.gift ? '  ✦' : '')
   for (const id of ['#aim', '#duck']) {
     $(id).classList.remove('on')
     $(id).setAttribute('aria-pressed', 'false')
@@ -148,7 +152,7 @@ function pause() {
       ? 'Left thumb to move. Drag on the right to look. Hold the bullet button to fire. Tap the canister for smoke or the round grenade for a timed explosion.'
       : 'WASD to move. Click the field for mouse look, or drag to aim. Fire with left click or Space. Right click to zoom. C crouches, R reloads, G throws smoke, F throws a grenade, Q swaps.') +
     '</p><p>' +
-    roles[p.role].gun +
+    weapons[p.weapon].name +
     ' · ' +
     roles[p.role].task +
     ' · ' +
@@ -184,6 +188,14 @@ function end() {
   clear()
   document.exitPointerLock?.()
   audio.mix(false)
+  if (debrief) {
+    const show = debrief
+    active = false
+    $('#plan').hidden = false
+    $('#live').hidden = $('#portrait').hidden = true
+    show(s, frags)
+    return
+  }
   modal.innerHTML = report(s, frags, !orders)
   modal.querySelector('.primary').onclick = () => {
     exit()
@@ -380,7 +392,10 @@ function events(list) {
       splash(e)
     }
     if (e.kind === 'shot' && e.id === p.id) {
-      const kick = [0.014, 0.007, 0.012, 0.026, 0.011][p.role] * (input.crouch ? 0.65 : 1)
+      const kick =
+        [0.014, 0.007, 0.012, 0.026, 0.011][weapons[p.weapon].model] *
+        (weapons[p.weapon].pellets ? 1.9 : 1) *
+        (input.crouch ? 0.65 : 1)
       const next = Math.min(0.62, input.pitch + kick)
       aimReturn += (next - input.pitch) * 0.77
       input.pitch = next
@@ -586,7 +601,7 @@ function paint(dt) {
     ctx.drawImage(world.blood.material.map.image, -size * 0.5, -size * 0.5, size, size)
     ctx.restore()
   }
-  const scoped = input.zoom && p.role === 3 && p.hp && !p.load
+  const scoped = input.zoom && weapons[p.weapon].scope && p.hp && !p.load
   if (scoped) {
     const lens = h * 0.435
     ctx.save()
@@ -645,7 +660,7 @@ function paint(dt) {
     if (loc) {
       if (!u.side) dot(loc.x, loc.y, (u.id === ally ? 6 : 3) * k, u.id === ally ? '#ffbb40' : cyan)
       else if (confirmed[u.id] >= 0.32) {
-        ctx.fillStyle = coral
+        ctx.fillStyle = u.kind === 'risen' ? '#c9d6a0' : u.gift ? '#ffd27a' : coral
         ctx.beginPath()
         ctx.moveTo(loc.x - 4 * k, loc.y - 3 * k)
         ctx.lineTo(loc.x + 4 * k, loc.y - 3 * k)
@@ -716,10 +731,10 @@ function paint(dt) {
   }
   if ($('#frag').disabled === !!p.frag) $('#frag').disabled = !p.frag
   if ($('#smoke').disabled === !!p.smoke) $('#smoke').disabled = !p.smoke
-  const remain = Math.max(0, 180 - Math.floor(s.tick * step))
+  const remain = Math.max(0, s.limits.time - Math.floor(s.tick * step))
   text($('#timer'), Math.floor(remain / 60) + ':' + String(remain % 60).padStart(2, '0'))
-  $('#identity i').style.width = p.hp + '%'
-  text($('#identity span'), s.alive[0] + ' / ' + s.size + '  ALIVE')
+  $('#identity i').style.width = (100 * p.hp) / p.maxHp + '%'
+  text($('#identity span'), s.alive[0] + ' / ' + s.counts[0] + '  ALIVE')
   const board =
     '<b>' +
     Math.min(100, Math.floor(s.score[0])) +
@@ -734,7 +749,17 @@ function paint(dt) {
     $('#score').innerHTML = board
     $('#score').dataset.board = board
   }
-  text($('#reload b'), p.load ? 'RELOADING' : p.ammo + ' / ' + roles[p.role].magazine)
+  const gun = weapons[p.weapon]
+  text(
+    $('#reload b'),
+    p.jam > 0
+      ? 'JAMMED'
+      : p.overheat
+        ? 'OVERHEATED'
+        : p.load && gun.reload !== 'single'
+          ? 'RELOADING'
+          : p.ammo + ' / ' + gun.magazine,
+  )
   const disabled = s.tick < swapAt || s.alive[0] < 2 || !p.hp
   if ($('#swap').disabled !== disabled) $('#swap').disabled = disabled
   text($('#swap span'), s.tick < swapAt ? Math.ceil((swapAt - s.tick) / 30) + 's' : 'SWAP')
@@ -753,6 +778,10 @@ function paint(dt) {
             ? 'MUZZLE BLOCKED'
             : s.grenades.some((g) => distance(g, p) < 6)
               ? 'GRENADE / TAKE COVER'
+              : p.jam > 0
+                ? 'STOPPAGE  /  CLEARING'
+                : p.overheat
+                  ? 'BARREL OVERHEATED  /  LET IT COOL'
               : p.suppression > 0.7
                 ? 'SUPPRESSED'
                 : capture
@@ -765,7 +794,7 @@ function paint(dt) {
   const hint = status.startsWith('LEFT') || status.startsWith('WASD')
   $('#status').classList.toggle('hint', hint)
   text($('#status'), hint && (input.fire || input.zoom || p.walking) ? '' : status)
-  $('#reload').classList.toggle('low', !p.load && p.ammo <= roles[p.role].magazine * 0.24)
+  $('#reload').classList.toggle('low', (!p.load && p.ammo <= gun.magazine * 0.24) || p.jam > 0 || p.overheat)
   $('#identity').classList.toggle('low', p.hp < 36)
 }
 
@@ -843,9 +872,12 @@ export function prepareWorld(warm = false) {
     return false
   }
 }
-export function start(plan, updateSound, connection = null, size = 25) {
+// A campaign passes a muster object as the plan and options with the
+// soldier to lead and a debrief callback that replaces the skirmish report.
+export function start(plan, updateSound, connection = null, size = 25, options = {}) {
   orders = plan
   drawSound = updateSound
+  debrief = options.debrief ?? null
   if (!prepareWorld()) {
     if (connection) {
       connection.socket.onclose = null
@@ -860,7 +892,10 @@ export function start(plan, updateSound, connection = null, size = 25) {
   bank = hit = swapAt = frags = 0
   ally = -1
   if (connection) online(connection)
-  else take(assign(s))
+  else {
+    const chosen = options.lead === undefined ? -1 : s.units.findIndex((u) => u.ref === options.lead)
+    take(chosen >= 0 ? lead(s, chosen) : assign(s))
+  }
   world.reset()
   resize()
   resume()
