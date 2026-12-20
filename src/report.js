@@ -6,23 +6,27 @@ import { icon, symbols } from './icons.js'
 export function report(s, frags, online) {
   const seconds = Math.floor(s.tick * step)
   const score = s.score.map((v) => Math.min(100, Math.floor(v)))
+  const enemies = s.units.filter((u) => u.side === 1 && u.hp > 0 && u.kind !== 'risen').length
   const result = !s.alive[0]
     ? 'YOUR PLATOON ELIMINATED'
-    : !s.alive[1]
+    : !enemies
       ? 'ENEMY PLATOON ELIMINATED'
       : Math.max(...score) >= 100
         ? 'OBJECTIVES SECURED'
         : 'TIME LIMIT'
-  const count = s.size / roles.length
-  const rows = roles
-    .map((role, i) => {
-      const squad = s.units.slice(i * count, (i + 1) * count)
+  // Squads can be any size now, so group the platoon by squad, not by slice.
+  const platoon = s.units.slice(0, s.counts?.[0] ?? s.size)
+  const squads = []
+  for (const u of platoon) (squads[u.squad ?? 0] ??= []).push(u)
+  const rows = squads
+    .map((squad, i) => {
+      if (!squad?.length) return ''
       const { tactic, order } = squad[0]
       const alive = squad.filter((u) => u.hp > 0).length
       return (
         '<tr><td>' +
-        icon(symbols[i]) +
-        role.name +
+        icon(symbols[i % symbols.length]) +
+        (roles[i]?.name ?? 'Section ' + (i + 1)) +
         '</td><td>' +
         (tactic === 'Hold' ? 'Hold' : tactic + ' → ' + order) +
         '</td><td>' +
@@ -32,13 +36,15 @@ export function report(s, frags, online) {
         '">' +
         alive +
         ' / ' +
-        count +
+        squad.length +
         '</td></tr>'
       )
     })
     .join('')
   return (
-    '<section id="report"><label>AFTER ACTION / BLACK RIDGE</label><div class="outcome"><h2>' +
+    '<section id="report"><label>AFTER ACTION / ' +
+    (s.mission?.name ?? 'BLACK RIDGE').toUpperCase() +
+    '</label><div class="outcome"><h2>' +
     ['VICTORY', 'DEFEAT', 'STALEMATE'][s.winner] +
     '</h2><b>' +
     score[0] +

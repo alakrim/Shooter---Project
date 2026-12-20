@@ -127,8 +127,8 @@ export class World {
       ...(s < 2 ? roles : [0]).map((_, role) => pool(scene, body(s, role, 50), infantry, 10)),
     ])
     this.guns = weapons.map((w) => pool(scene, gun(w, 24), infantry, 24))
-    this.boots = pool(scene, boot(), solid, 200)
-    this.shoes = pool(scene, shoe(), solid, 200)
+    this.boots = pool(scene, boot(), solid, 240)
+    this.shoes = pool(scene, shoe(), solid, 240)
     this.shoes.receiveShadow = true
     this.boots.receiveShadow = true
     this.units.flat().forEach((m) => (m.receiveShadow = true))
@@ -238,7 +238,7 @@ export class World {
         opacity: 0.91,
         depthWrite: false,
       }),
-      200,
+      240,
     )
     this.blood.renderOrder = 1
     this.pools = [
