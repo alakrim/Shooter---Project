@@ -66,7 +66,7 @@ export function match(orders, size = 25) {
     )
     if (id < 0) return false
     peer.id = id
-    peer.input = controls({ yaw: s.units[id].yaw, pitch: -0.152 })
+    peer.input = controls({ yaw: s.units[id].yaw, pitch: -0.152, crouch: s.units[id].crouch })
     peer.spawn = 0
     return true
   }

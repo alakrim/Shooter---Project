@@ -1,9 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { create, plan, advance, weapons, distance } from '../src/battle.js'
+import { create, lead, plan, advance, weapons, distance } from '../src/battle.js'
 import { valid } from '../src/match.js'
 import { sprintFactor } from '../src/arsenal.js'
 import { watchAt } from '../src/watch.js'
+import { firingLanes, pixel, groundPoint, mapTilt } from '../src/recon.js'
+import { newCampaign, currentPlan, setup } from '../src/campaign.js'
 
 function runCourse() {
   const s = create(plan(), 17, 5),
@@ -69,4 +71,51 @@ test('individual orders override a squad route and hold the specified stance and
   }
   orders[0].slots = [{ dx: 0, dz: -30 }]
   assert.ok(!valid(orders))
+})
+
+test('the 3D projection round-trips taps on crater floors, ridges and trench walls', () => {
+  const view = { x: 0, z: 0, w: 144, h: 132, tilt: mapTilt }
+  for (let z = -49; z < 52; z += 0.89)
+    for (let x = -66; x < 66; x += 1.67) {
+      const pos = { x, z }
+      const picked = groundPoint(view, ...pixel(view, pos))
+      assert.ok(distance(picked, pos) < 0.004, JSON.stringify({ pos, picked }))
+    }
+})
+test('live acquisition and the guard overlay agree about a parapet and a rear approach', () => {
+  const watch = { x: 22, z: -14.12, yaw: 0, low: false }
+  const view = { x: 22, z: -19, w: 4, h: 4, tilt: 0 }
+  for (const [yaw, low, seen] of [
+    [0, false, true],
+    [0, true, false],
+    [Math.PI, false, false],
+  ]) {
+    const point = { ...watch, yaw, low }
+    const lane = firingLanes(point, 0, 9, view, 0)
+    assert.equal(!!lane.cells[40], seen)
+    const orders = plan()
+    orders[0].slots = [{ dx: 0, dz: 0, watch: point }]
+    const s = create(orders, 91, 5)
+    const [guard] = s.units,
+      enemy = s.units[5]
+    Object.assign(guard, { ...point, crouch: low })
+    Object.assign(enemy, { x: 22, z: -19 })
+    s.tick = 7
+    advance(s, { 5: { x: 0, z: 0, pitch: 0, yaw: Math.PI } })
+    assert.equal(guard.target, seen ? 5 : -1)
+    lead(s, 0)
+    assert.equal(guard.crouch, low)
+    assert.equal(guard.yaw, yaw)
+  }
+})
+test('campaign muster keeps a named soldier’s post even when the squad has a different destination', () => {
+  const c = newCampaign(441)
+  const plan = currentPlan(c)
+  const [id, post] = Object.entries(plan.posts)[0]
+  post.watch = watchAt({ x: -36, z: 22 }, -0.45, true)
+  const copy = JSON.parse(JSON.stringify(c))
+  const s = create(setup(copy), 34)
+  const guard = s.units.find((u) => u.ref === Number(id))
+  assert.deepEqual(guard.watch, post.watch)
+  assert.equal(guard.tactic, 'Hold')
 })

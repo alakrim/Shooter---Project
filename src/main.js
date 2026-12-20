@@ -1,6 +1,7 @@
 import './style.css'
 import { benchmark } from './benchmark.js'
-import { surveys, trenchPlate } from './recon.js'
+import { overviewFrame, projectZ, groundPoint, shade, mapTilt } from './recon.js'
+import { makeTable } from './table.js'
 import { phoneRoom } from './lan.js'
 import { formations } from './formations.js'
 import { field, preview, move } from './navigation.js'
@@ -11,7 +12,7 @@ import { campaignHub } from './hub.js'
 import { sections, duties, ranks, dutyOf, deployed, currentPlan, setup, mission } from './campaign.js'
 import { weapon, issue, weaponIndex } from './arsenal.js'
 import { icon, symbols } from './icons.js'
-import { prepareWorld, start } from './play.js'
+import { prepareWorld, start, benchmarkWorld } from './play.js'
 import { audio } from './sound.js'
 
 audio.prepare()
@@ -34,7 +35,7 @@ $('#sound').onclick = () => {
 }
 $('#help').onclick = () => {
   modal.innerHTML =
-    '<label>FIELD MANUAL / 01</label><h2>TAKE BLACK RIDGE</h2><p><strong>Deploy.</strong> Drag a squad in the blue zone, or select a role and tap the map. Tap a flag to pin it. Tap it again to restore automatic targeting. Advance moves in, Flank goes around. Tap Route and place up to two stops. Hold defends your last stop or your starting position. Pinned and routed squads stay on mission. Arrange opens the ground around a squad: drag each soldier into place or pick a drill formation. Plans replaces all orders or saves your own with every position. Your radar points to the next stop, covering position or flag. Medics heal within 5 m.</p><p><strong>Binoculars.</strong> Amber shows firing lanes. The blue ring estimates where a moving soldier becomes visible in the opening fog. The dashed ring marks weapon range.</p><p><strong>Control.</strong> Stand within 7 m of a flag with more soldiers than the enemy. Each captured flag earns 1 point per second. Reach 100, eliminate the enemy, or lead after 3 minutes.</p><p><strong>Fight.</strong> Move on the left, drag right to look and hold fire to shoot. Crouch to stay hidden. Flares expose both sides. The canister lays smoke. The round grenade has a short fuse and can hurt you. Aim and crouch toggle while moving. An amber reticle warns of a blocked shot. Duck behind cover when shells whistle. On death you switch soldiers.</p><button class="primary">RETURN TO MAP</button><button id="credits">SOUND CREDITS</button>'
+    '<label>FIELD MANUAL / 01</label><h2>TAKE BLACK RIDGE</h2><p><strong>Deploy.</strong> Drag a squad in the blue zone, or select a role and tap the map. Tap a flag to pin it. Tap it again to restore automatic targeting. Advance moves in, Flank goes around. Tap Route and place up to two stops. Hold defends your last stop or your starting position. Pinned and routed squads stay on mission. Open Soldiers to place each man. Tap Post and pick ground to defend. Face sets a watch direction. Crouch holds low. Rejoin returns him to his squad. Plans replaces all orders or saves your own with every position. Your radar points to the next stop, covering position or flag. Medics heal within 5 m.</p><p><strong>Binoculars.</strong> Teal shows where you can identify a moving enemy at dawn. Amber shows clear lanes beyond the fog limit. Dark ground is blind. The dashed ring marks weapon range.</p><p><strong>Control.</strong> Stand within 7 m of a flag with more soldiers than the enemy. Each captured flag earns 1 point per second. Reach 100, eliminate the enemy, or lead after 3 minutes.</p><p><strong>Fight.</strong> Move on the left, drag right to look and hold fire to shoot. Push past the stick or hold Shift to sprint with a light weapon. Aim or crouch to slow down. Rest to regain breath. Flares expose both sides. The canister lays smoke. The round grenade has a short fuse and can hurt you. Aim and crouch toggle while moving. An amber reticle warns of a blocked shot. Duck behind cover when shells whistle. On death you switch soldiers.</p><button class="primary">RETURN TO MAP</button><button id="credits">SOUND CREDITS</button>'
   modal.querySelector('button').onclick = () => modal.close()
   $('#credits').onclick = () => {
     modal.innerHTML =
@@ -47,12 +48,15 @@ $('#help').onclick = () => {
   }
   modal.showModal()
 }
+const boardView = { ...overviewFrame, tilt: mapTilt }
+const markersOnMap = []
+const screenZ = (p) => mz(projectZ(p.x, p.z, boardView.tilt))
 const mx = (x) => 50 + (100 * x) / field.width,
   mz = (z) => 50 + (100 * z) / field.depth
 $('.home').style.top = $('.hostile').style.bottom = mz(field.front) + '%'
 function place(el, p) {
   el.style.left = mx(p.x) + '%'
-  el.style.top = mz(p.z) + '%'
+  el.style.top = screenZ(p) + '%'
 }
 for (const p of [...opposing(), ...objectives]) {
   const el = document.createElement(p.name ? 'button' : 'div')
@@ -71,6 +75,7 @@ for (const p of [...opposing(), ...objectives]) {
     }
   }
   markers.append(el)
+  markersOnMap.push([el, p])
   place(el, p)
 }
 const dotLayer = document.createElement('div')
@@ -180,8 +185,37 @@ function select(i) {
   selected = i
   draw()
 }
-trenchPlate(map)
-const survey = surveys(map, $('#terrain'))
+let table,
+  surveyFrame = 0
+function renderBoard() {
+  if (!$('#live').hidden) return
+  if (!table) {
+    const world = benchmarkWorld()
+    if (!world) return
+    table = makeTable(world)
+  }
+  table($('#model'), boardView)
+  $('#model').hidden = false
+  for (const [el, p] of markersOnMap) place(el, p)
+  draw()
+}
+$('#tilt').onclick = () => {
+  boardView.tilt = boardView.tilt ? 0 : mapTilt
+  $('#tilt').setAttribute('aria-pressed', String(!!boardView.tilt))
+  renderBoard()
+}
+function survey(on, p, role, dragging) {
+  const canvas = $('#terrain')
+  map.classList.toggle('survey', on)
+  canvas.hidden = !on || !p
+  cancelAnimationFrame(surveyFrame)
+  if (canvas.hidden) return
+  surveyFrame = requestAnimationFrame(() => {
+    const ctx = canvas.getContext('2d')
+    ctx.clearRect(0, 0, canvas.width, canvas.height)
+    shade(ctx, boardView, p, role, undefined, dragging)
+  })
+}
 let inspecting = false
 $('#sight').onclick = () => {
   inspecting = !inspecting
@@ -211,15 +245,7 @@ function describe(k, m) {
   if (!campaign) {
     const n = perSide / roles.length
     return (
-      '<strong>' +
-      roles[k].name +
-      ' ' +
-      (m.key + 1) +
-      ' / ' +
-      n +
-      '</strong> · ' +
-      weapon(issue[0][k]).name +
-      ' · Drag a soldier, or tap the ground to move the highlighted one.'
+      '<strong>' + roles[k].name + ' ' + (m.key + 1) + ' / ' + n + '</strong> · ' + weapon(issue[0][k]).name
     )
   }
   const v = m.soldier
@@ -258,8 +284,11 @@ function openArrange(k) {
   orders.forEach((p, j) => {
     if (j !== k) for (const m of members(j)) others.push({ x: p.x + m.dx, z: p.z + m.dz })
   })
+  if (!table) renderBoard()
+  if (!table) return
   const opts = {
-    title: (campaign ? sections[k] : roles[k].name).toUpperCase() + ' · PLACE EACH SOLDIER',
+    table,
+    title: (campaign ? sections[k] : roles[k].name).toUpperCase() + '   /   ORDERS',
     anchor: orders[k],
     members: list(),
     others,
@@ -389,11 +418,44 @@ function draw() {
           : roles[i].task
     if (!show || (!overview && !focus)) return
     const hue = focus ? '#ffba52' : '#79d7ff'
+    const soldiers = members(i)
+    const guards = soldiers.filter((m) => m.watch).length
+    if (guards)
+      cards[i].querySelector('small').textContent =
+        guards + ' on guard · ' + (soldiers.length - guards) + ' with squad'
+    for (const m of soldiers)
+      if (m.watch) {
+        const w = m.watch
+        const x = mx(w.x),
+          z = screenZ(w)
+        lines.push(
+          '<g stroke="#ffd28c"><path stroke-dasharray="4 4" d="M' +
+            mx(p.x + m.dx) +
+            ' ' +
+            screenZ({ x: p.x + m.dx, z: p.z + m.dz }) +
+            ' L' +
+            x +
+            ' ' +
+            z +
+            '"/><path transform="translate(' +
+            x +
+            ' ' +
+            z +
+            ') scale(.75 1) rotate(' +
+            (w.yaw * 180) / Math.PI +
+            ')" d="M-1 0L0 -2L1 0" /><circle cx="' +
+            x +
+            '" cy="' +
+            z +
+            '" r=".55" fill="#ffb053"/></g>',
+        )
+      }
+    if (!soldiers.some((m) => !m.watch)) return
     const points = preview(p, roles[i].hold)
-    const coords = points.map((v) => mx(v.x) + ',' + mz(v.z)).join(' ')
+    const coords = points.map((v) => mx(v.x) + ',' + screenZ(v)).join(' ')
     const end = points.at(-1)
     const tx = mx(end.x),
-      ty = mz(end.z)
+      ty = screenZ(end)
     if (hold) lines.push('<circle cx="' + tx + '" cy="' + ty + '" r="4" stroke="' + hue + '" />')
     if (focus)
       p.via?.forEach((v, j) => {
@@ -401,7 +463,7 @@ function draw() {
           '<g transform="translate(' +
             mx(v.x) +
             ' ' +
-            mz(v.z) +
+            screenZ(v) +
             ') scale(.67 1)"><circle r="2.15" fill="#141b1f" stroke="' +
             hue +
             '"/><text y=".95" font-size="2.8" font-weight="bold" text-anchor="middle" fill="' +
@@ -442,7 +504,7 @@ function draw() {
           '" style="left:' +
           mx(p.x + m.dx) +
           '%;top:' +
-          mz(p.z + m.dz) +
+          screenZ({ x: p.x + m.dx, z: p.z + m.dz }) +
           '%"></i>',
       )
     }
@@ -455,10 +517,8 @@ $('#paths').setAttribute('viewBox', '0 0 100 100')
 $('#paths').setAttribute('preserveAspectRatio', 'none')
 function mapPoint(e, low) {
   const r = map.getBoundingClientRect()
-  return {
-    x: clamp(((e.clientX - r.left) / r.width - 0.5) * field.width, -field.deployX, field.deployX),
-    z: clamp(((e.clientY - r.top) / r.height - 0.5) * field.depth, low, field.rear),
-  }
+  const point = groundPoint(boardView, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height)
+  return { x: clamp(point.x, -field.deployX, field.deployX), z: clamp(point.z, low, field.rear) }
 }
 function relocate(e) {
   const p = mapPoint(e, field.front)
@@ -626,6 +686,11 @@ for (const b of document.querySelectorAll('[data-mode]'))
 $('#company').onclick = () => hub.open()
 updateStrength()
 draw()
+requestAnimationFrame(() =>
+  requestAnimationFrame(() => {
+    if (!table) renderBoard()
+  }),
+)
 $('#start').onclick = () => {
   select(-1)
   audio.init()

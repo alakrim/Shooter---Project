@@ -283,7 +283,8 @@ export function lead(s, id) {
   }
   p.cd = Math.min(0.14, p.cd)
   p.path = []
-  p.crouch = false
+  p.crouch = !!(onPost(p) && p.watch.low)
+  if (onPost(p)) p.yaw = p.watch.yaw
   return p.id
 }
 // Sightings and the direction of incoming fire are shared along the line.

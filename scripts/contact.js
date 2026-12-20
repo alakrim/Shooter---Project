@@ -13,9 +13,10 @@ function run(approach) {
     const orders = plan()
     if (approach === 'Front line') for (const p of orders) p.z = 27
     const s = create(orders, trialSeed(i))
-    const sprint = approach === 'Push forward'
-    const p = sprint || approach === 'Stay crouched' ? s.units[assign(s)] : null
-    const inputs = p ? { [p.id]: { x: 0, z: sprint ? 1 : 0, crouch: !sprint, yaw: p.yaw, pitch: 0 } } : {}
+    const sprint = approach === 'Sprint forward'
+    const moving = sprint || approach === 'Push forward'
+    const p = moving || approach === 'Stay crouched' ? s.units[assign(s)] : null
+    const inputs = p ? { [p.id]: { x: 0, z: moving ? 1 : 0, sprint, crouch: !moving, yaw: p.yaw, pitch: 0 } } : {}
     let shot, hit, wound
     while (s.winner < 0 && s.tick < seconds / step) {
       advance(s, inputs)
@@ -46,4 +47,4 @@ function run(approach) {
   }
 }
 console.log(trials, 'matches per approach. Times in seconds. First two rows are bot-only.')
-console.table(['Default', 'Front line', 'Push forward', 'Stay crouched'].map(run))
+console.table(['Default', 'Front line', 'Push forward', 'Sprint forward', 'Stay crouched'].map(run))

@@ -100,7 +100,8 @@ function take(id) {
   p = s.units[id]
   input.yaw = p.yaw
   input.pitch = -0.152
-  input.zoom = input.crouch = false
+  input.zoom = false
+  input.crouch = !!(p.watch?.low && distance(p, p.watch) < 0.55)
   hurt = respawn = aimReturn = threat = flash = 0
   audio.reset()
   mud.reset()
@@ -109,8 +110,9 @@ function take(id) {
   $('#insignia').innerHTML = icon(symbols[p.role])
   $('#identity b').textContent = p.name || roles[p.role].name + '  #' + String(p.id + 1).padStart(2, '0')
   for (const id of ['#aim', '#duck']) {
-    $(id).classList.remove('on')
-    $(id).setAttribute('aria-pressed', 'false')
+    const on = id === '#duck' && input.crouch
+    $(id).classList.toggle('on', on)
+    $(id).setAttribute('aria-pressed', String(on))
   }
   clear()
 }
@@ -476,9 +478,29 @@ function guidance(scale, r, k) {
         ? 'COVER ' + p.order
         : p.order + ' · ' + flag.site.toUpperCase()
   const guide = $('#guide')
-  text(guide, label + '   ' + Math.round(meters) + ' M')
+  const onWatch = p.watch && meters < 1.6
+  const heading = onWatch ? Math.round((p.watch.yaw * 180) / Math.PI + 360) % 360 : 0
+  text(
+    guide,
+    onWatch
+      ? 'GUARD  ' + String(heading).padStart(3, '0') + '°' + (p.watch.low ? '  LOW' : '')
+      : label + '   ' + Math.round(meters) + ' M',
+  )
   guide.classList.toggle('directed', !!turn || holding || covering)
   const color = turn || holding || covering ? '#ffbd61' : '#9ddfff'
+  if (onWatch) {
+    ctx.save()
+    ctx.rotate(p.watch.yaw)
+    ctx.beginPath()
+    ctx.moveTo(-4 * k, -r + 11 * k)
+    ctx.lineTo(0, -r + 4 * k)
+    ctx.lineTo(4 * k, -r + 11 * k)
+    ctx.strokeStyle = color
+    ctx.lineWidth = 2 * k
+    ctx.stroke()
+    ctx.restore()
+    return
+  }
   if (meters < 2) return
   const factor = Math.min((r - 5 * k) / meters, scale)
   const x = (next.x - p.x) * factor,
@@ -877,9 +899,9 @@ function frame(now) {
 // A phone room starts its socket read timeout as soon as the peer joins.
 // Prepare geometry and submit the first frame before the handshake.
 export function prepareWorld(warm = false) {
-  if (world) return true
+  if (world && !warm) return true
   try {
-    world = new World($('#view'))
+    world ??= new World($('#view'))
     if (warm) {
       const preview = create(undefined, 17),
         unit = preview.units[12]

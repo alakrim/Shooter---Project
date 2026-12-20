@@ -114,7 +114,9 @@ export class World {
     this.weather = weather
     this.sky = sky
     this.time = time
+    const firstTile = scene.children.length
     this.field = landscape(scene, solid)
+    this.terrain = scene.children.slice(firstTile)
     scene.children.forEach((m) => {
       if (m.material === solid) m.receiveShadow = m.castShadow = true
     })
@@ -981,6 +983,8 @@ export class World {
         weight: +u.walking,
         crouch: +u.crouch,
         legs: u.yaw,
+        pivot: 0,
+        pivotWeight: 0,
         sprint: 0,
         turn: 0,
         side: 0,
@@ -1007,10 +1011,20 @@ export class World {
       pose.cycle += (u.cycle - pose.cycle) * amount
       pose.weight += ((u.walking && u.hp ? 1 : 0) - pose.weight) * (1 - Math.exp(-dt * 13))
       pose.crouch += (Number(u.crouch) - pose.crouch) * (1 - Math.exp(-dt * 16))
-      const direction = u.walking && u.hp ? u.moveYaw : u.yaw
-      // Backpedal instead of turning the hips through the chest.
-      const delta = direction - pose.legs + (Math.cos(direction - u.yaw) < -0.1 ? Math.PI : 0)
-      pose.legs += Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-dt * 17))
+      // Small looks rotate the shoulders over planted boots. A larger
+      // turn steps the hips around. Keep the pelvis between aim and travel
+      // so strafing and backing up never twist the waist through 180°.
+      const offset = u.moveYaw - u.yaw
+      const relative = Math.atan2(Math.sin(offset), Math.cos(offset))
+      const gaitYaw = relative - Math.round(relative / Math.PI) * Math.PI
+      const delta = u.yaw - pose.legs + (u.walking ? gaitYaw * 0.48 : 0)
+      const error = Math.atan2(Math.sin(delta), Math.cos(delta))
+      const correction = u.walking ? error : error - clamp(error, -0.38, 0.38)
+      const pivot = correction * (1 - Math.exp(-dt * (u.walking ? 14 : 10)))
+      pose.legs += pivot
+      if (!u.walking) pose.pivot += Math.abs(pivot) * 4
+      pose.pivotWeight +=
+        ((!u.walking && u.hp ? Math.min(1, Math.abs(correction) * 2) : 0) - pose.pivotWeight) * transfer
     }
     const playerPose = this.poses[p.id]
     const { cam } = this,
@@ -1179,7 +1193,7 @@ export class World {
         (1 - fall) *
           (pitch * (1 - 0.8 * rest) +
             0.151 * rest -
-            0.54 * sprint -
+            0.54 * sprint * (1 - steady) -
             loading +
             0.106 * u.recoil +
             run * (0.074 + 0.092 * sprint) +
@@ -1190,32 +1204,58 @@ export class World {
           -facing +
           run * (0.14 + 0.087 * sprint) * (1 - 0.75 * steady) -
           rest * 0.43 -
-          0.28 * sprint -
+          0.28 * sprint * (1 - steady) -
           0.098 * side * (1 - steady),
-        roll = fall * 0.13 + loading * 0.7 + run * 0.083 + breath + 0.17 * sprint - 0.088 * side - 0.14 * bank
+        roll =
+          fall * 0.13 +
+          loading * 0.7 +
+          run * 0.083 +
+          breath +
+          0.17 * sprint * (1 - steady) -
+          0.088 * side -
+          0.14 * bank
       poseMesh(torso, x, y, z, torsoAngle, turn, roll, aimAngle, run, lift)
       if (arm && arm.count < arm.instanceMatrix.count)
         poseMesh(arm, x, y, z, torsoAngle, turn, roll, aimAngle, run, lift)
-      const step = strideLength(u.crouch, sprint) * (Math.cos(angle - u.moveYaw) < 0 ? -1 : 1)
+      const step = strideLength(u.crouch, sprint)
+      const sideStep = Math.sin(u.moveYaw - angle) * weight,
+        forwardStep = Math.cos(u.moveYaw - angle)
+      const pivotLift = Math.sin(this.poses[u.id].pivot) * this.poses[u.id].pivotWeight
       for (let sign = -1; sign <= 1; sign += 2) {
         const hx = x + sign * 0.129 * cs,
           hz = z + sign * 0.129 * sn
         stepPose(cycle, sign, step, weight, leg, sprint)
-        const fx = hx + sn * leg.forward,
-          fz = hz - cs * leg.forward
+        const across = clamp(sideStep * leg.forward, -0.31, 0.31)
+        const forward = leg.forward * (1 + weight * (forwardStep - 1))
+        const fx = hx + sn * forward + cs * across,
+          fz = hz - cs * forward + sn * across
         const ground = height(fx, fz) + Math.max(0, -this.field.surface(fx, fz)) * 0.01
-        solveLeg(y - ground - 0.095 - leg.lift, leg.forward, leg)
+        // Both links lean into the lateral step. Project their remaining
+        // lengths into the sagittal plane before solving for knee flexion.
+        const lateral = ((1 - fall) * across) / 0.765
+        const rollLeg = Math.asin(lateral)
+        const reach = Math.sqrt(1 - lateral * lateral)
+        const liftFoot = leg.lift + 0.064 * Math.max(0, sign * pivotLift)
+        solveLeg((y - ground - 0.095 - liftFoot) / reach, forward / reach, leg)
         const upper = leg.upper * (1 - fall) + fall * (1.51 + sign * 0.09)
         const lower = leg.lower * (1 - fall) + fall * (1.41 + sign * 0.11)
-        put(legs, hx, y, hz, upper, -angle, 0)
-        const thigh = 0.425 * Math.sin(upper)
-        const kx = hx + sn * thigh,
-          ky = y - 0.425 * Math.cos(upper),
-          kz = hz - cs * thigh
-        put(this.boots, kx, ky, kz, lower, -angle, 0)
-        const shin = 0.34 * Math.sin(lower)
+        put(legs, hx, y, hz, upper, -angle, rollLeg)
+        const thigh = 0.425 * Math.sin(upper) * reach
+        const kx = hx + sn * thigh + cs * 0.425 * lateral,
+          ky = y - 0.425 * Math.cos(upper) * reach,
+          kz = hz - cs * thigh + sn * 0.425 * lateral
+        put(this.boots, kx, ky, kz, lower, -angle, rollLeg)
+        const shin = 0.34 * Math.sin(lower) * reach
         const toe = (leg.toe + cs * tiltX + sn * tiltZ) * (1 - fall) + fall * 1.46
-        put(this.shoes, kx + sn * shin, ky - 0.34 * Math.cos(lower), kz - cs * shin, toe, -angle, 0)
+        put(
+          this.shoes,
+          kx + sn * shin + cs * 0.34 * lateral,
+          ky - 0.34 * Math.cos(lower) * reach,
+          kz - cs * shin + sn * 0.34 * lateral,
+          toe,
+          -angle,
+          0,
+        )
       }
     }
     const fabric = this.flags.geometry.attributes.position

@@ -43,7 +43,8 @@ export function host() {
   const sockets = new WebSocketServer({
     server,
     path: '/battle',
-    maxPayload: 2048,
+    // The opening plan may include fifty positions, stances and bearings.
+    maxPayload: 16384,
     verifyClient: ({ origin, req }) =>
       !origin || origin === 'http://' + req.headers.host || origin === 'https://' + req.headers.host,
   })
@@ -73,6 +74,7 @@ export function host() {
     const timeout = setTimeout(() => peer.close(), 15000)
     peer.on('error', () => peer.terminate())
     peer.on('message', (raw) => {
+      if (room && raw.length > 2048) return peer.close(1009)
       let msg
       try {
         msg = JSON.parse(raw)

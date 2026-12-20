@@ -108,7 +108,7 @@ test('survey colors match the center soldier’s range and cover checks after de
   orders[3] = { x: 23, z: 21 }
   const deployment = create(orders, 3)
   for (const role of [1, 3]) {
-    const { cells, columns, rows, origin, range } = firingLanes(orders[role], role)
+    const { cells, columns, rows, origin, range, mist } = firingLanes(orders[role], role)
     const center = deployment.units[role * 5 + 2]
     assert.equal(origin.x, center.x)
     assert.equal(origin.z, center.z)
@@ -122,7 +122,7 @@ test('survey colors match the center soldier’s range and cover checks after de
       const inReach =
         Math.abs(x) <= 72 && Math.abs(z) <= field.z && Math.hypot(x - center.x, z - center.z) < range
       const expected = inReach && visible(center, target, deployment)
-      assert.equal(cells[i], Number(expected))
+      assert.equal(cells[i], expected ? (Math.hypot(x - center.x, z - center.z) < mist ? 1 : 2) : 0)
       if (inReach) expected ? clear++ : blocked++
     }
     assert.ok(blocked > 0 && clear > 0)

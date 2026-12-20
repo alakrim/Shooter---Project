@@ -31,6 +31,7 @@
         </section>
       </aside>
       <div id="map">
+        <canvas id="model" width="1344" height="896" aria-hidden="true" hidden></canvas>
         <canvas id="terrain" aria-hidden="true" width="1080" height="720" hidden></canvas>
         <div class="grid"></div>
         <div class="location">
@@ -38,6 +39,7 @@
           <h2>BLACK RIDGE</h2>
         </div>
         <div class="tools">
+          <button id="tilt" aria-label="Toggle angled 3D terrain" aria-pressed="true" title="Toggle angled terrain">3D</button>
           <button
             id="routes"
             aria-label="Show all routes"
@@ -67,7 +69,7 @@
             <button data-tactic="Flank">Flank</button>
             <button data-tactic="Hold">Hold</button>
             <button id="plot">Route</button>
-            <button id="arrange">Arrange</button>
+            <button id="arrange">Soldiers</button>
             <button id="done" aria-label="Confirm orders" data-icon="check"></button>
           </div>
           <div id="tip"><i data-icon="hand"></i>Drag squads to position them</div>
