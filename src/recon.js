@@ -1,5 +1,5 @@
 import { cover, move, roles, visible } from './battle.js'
-import { height, random } from './ground.js'
+import { height, random, reserveLine, links, linkX } from './ground.js'
 import { recognition } from './conditions.js'
 
 import { field } from './navigation.js'
@@ -138,4 +138,41 @@ export function surveys(map, canvas) {
       render(order, role, dragging)
     })
   }
+}
+
+// Ink the real trench network over the aerial photograph once. The survey
+// replaces this plate when a commander asks for precise sight lines.
+export function trenchPlate(map) {
+  const page = document.createElement('canvas')
+  page.width = 1152
+  page.height = 768
+  page.className = 'earthworks'
+  page.setAttribute('aria-hidden', 'true')
+  const g = page.getContext('2d')
+  g.translate(page.width / 2, page.height / 2)
+  g.scale(page.width / w, page.height / h)
+  const cuts = new Path2D()
+  function line(a, b, point) {
+    cuts.moveTo(...point(a))
+    for (let i = a + 0.34; i < b; i += 0.34) cuts.lineTo(...point(i))
+  }
+  for (const s of [-1, 1]) {
+    line(-67, 67, (x) => [x * s, reserveLine(x) * s])
+    line(-67, 67, (x) => [x, (19 + Math.sin(x * 0.5)) * s])
+    for (const base of links) line(17, 49, (d) => [s * linkX(base, d), s * d])
+  }
+  for (const [color, width] of [
+    ['#bca97c70', 3.3],
+    ['#251e1ada', 2.93],
+    ['#080e13bb', 1.9],
+  ]) {
+    g.strokeStyle = color
+    g.lineWidth = width
+    g.stroke(cuts)
+  }
+  g.strokeStyle = '#c2b9a268'
+  g.lineWidth = 1.28
+  g.setLineDash([0.38, 0.29])
+  g.stroke(cuts)
+  map.insertBefore(page, map.querySelector('.grid'))
 }

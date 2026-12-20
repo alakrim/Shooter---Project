@@ -231,6 +231,15 @@ function rifle(m, role) {
   if (role < 0) return
   m.box(0.229, 0.369, -0.166, 0.08, 0.137, 0.03, steel, 0.19)
   m.box(0.223, 0.5, -0.555, 0.074, 0.073, 0.23, steel)
+  // Tang, bands and a raised rear sight. Keep the top edges legible
+  // along the bore from the shoulder camera.
+  m.box(0.227, 0.482, -0.411, 0.066, 0.059, 0.113, walnut, 0.13)
+  m.box(0.208, 0.547, -0.589, 0.069, 0.021, 0.091, 0x444442)
+  m.box(0.235, 0.438, -0.524, 0.028, 0.074, 0.028, 0x39362d, 0.12)
+  if (tip < -0.72) {
+    m.box(bore(tip + 0.031), 0.482, tip + 0.031, 0.079, 0.106, 0.031, 0x3c3934, 0, 0.065)
+    m.box(bore(-0.699), 0.48, -0.699, 0.076, 0.109, 0.026, steel, 0, 0.066)
+  }
   m.box(0.219, 0.414, -0.599, 0.054, 0.119, 0.109, steel)
   m.bar(0.242, 0.525, -0.479, 0.32, 0.49, -0.443, 0.011, 0x64615c)
   m.add(shard, 0.321, 0.489, -0.443, 0.018, 0.018, 0.018, steel)
@@ -256,8 +265,27 @@ function stocked(m, end, butt = walnut, fore = wood) {
   m.box(0.232, 0.401, -0.332, 0.073, 0.12, 0.348, butt, 0.2)
   m.box(0.229, 0.369, -0.166, 0.08, 0.137, 0.03, steel, 0.19)
   const tip = Math.max(end + 0.25, -1.2)
-  m.box(bore(-0.42 + (tip + 0.42) / 2), 0.469, (tip - 0.42) / 2, 0.064, 0.074, -0.42 - tip, fore, 0.014, 0.068)
+  m.box(
+    bore(-0.42 + (tip + 0.42) / 2),
+    0.469,
+    (tip - 0.42) / 2,
+    0.064,
+    0.074,
+    -0.42 - tip,
+    fore,
+    0.014,
+    0.068,
+  )
   m.box(0.223, 0.5, -0.555, 0.074, 0.073, 0.23, steel)
+  // Tang, bands and a raised rear sight. Keep the top edges legible
+  // along the bore from the shoulder camera.
+  m.box(0.227, 0.482, -0.411, 0.066, 0.059, 0.113, walnut, 0.13)
+  m.box(0.208, 0.547, -0.589, 0.069, 0.021, 0.091, 0x444442)
+  m.box(0.235, 0.438, -0.524, 0.028, 0.074, 0.028, 0x39362d, 0.12)
+  if (tip < -0.72) {
+    m.box(bore(tip + 0.031), 0.482, tip + 0.031, 0.079, 0.106, 0.031, 0x3c3934, 0, 0.065)
+    m.box(bore(-0.699), 0.48, -0.699, 0.076, 0.109, 0.026, steel, 0, 0.066)
+  }
   m.bar(0.242, 0.525, -0.479, 0.32, 0.49, -0.443, 0.011, 0x64615c)
   m.add(shard, 0.321, 0.489, -0.443, 0.018, 0.018, 0.018, steel)
 }
@@ -270,13 +298,18 @@ function sight(m, end) {
 }
 function scope(m, x, y, from, to, w = 0.042) {
   m.bar(x, y, from, x, y, to, w, blued, 1, 8)
-  m.bar(x, y, from + 0.02, x, y, from + 0.09, w * 1.25, blued, 1, 8)
-  m.bar(x, y, to - 0.07, x, y, to, w * 1.3, blued, 1, 8)
-  m.box(x, (y + 0.52) / 2, from + 0.12, 0.02, y - 0.52, 0.03, steel)
-  m.box(x, (y + 0.52) / 2, to - 0.14, 0.02, y - 0.52, 0.03, steel)
+  m.bar(x, y, from + 0.024, x, y, from - 0.084, w * 1.25, blued, 1, 8)
+  m.bar(x, y, to + 0.078, x, y, to, w * 1.3, blued, 1, 8)
+  for (const z of [from - 0.15, to + 0.127]) {
+    m.bar(x, y, z + 0.013, x, y, z - 0.013, w * 1.14, 0x4e5050, 1, 7)
+    m.box(x, (y + 0.5) / 2, z, 0.031, y - 0.49, 0.044, steel)
+    m.box((x + bore(z)) * 0.5, 0.496, z, Math.abs(bore(z) - x) + 0.041, 0.035, 0.048, steel)
+  }
+  m.bar(x, y, from + 0.024, x, y, from + 0.028, w * 0.95, 0x4c6769, 1, 8)
 }
 function bipod(m, z, span = 0.11, drop = 0.3) {
-  for (const s of [-1, 1]) m.bar(bore(z), 0.49, z, bore(z) + s * span, 0.49 - drop, z - 0.06, 0.016, steel, 1, 5)
+  for (const s of [-1, 1])
+    m.bar(bore(z), 0.49, z, bore(z) + s * span, 0.49 - drop, z - 0.06, 0.016, steel, 1, 5)
 }
 // One instanced mesh per weapon. Silhouette first: a long rifle, a stubby
 // carbine, a jacketed gun or a drum must read at a glance through mist.
@@ -326,7 +359,8 @@ export function gun(w, capacity = 40) {
       barrel(m, -1.06, 0.032, -0.45, 0.517, blued)
       // Ventilated heat shield over the bore and a ribbed slide underneath.
       m.box(bore(-0.82), 0.53, -0.82, 0.05, 0.04, 0.42, steel)
-      for (let i = 0; i < 4; i++) m.box(bore(-0.66 - i * 0.1), 0.555, -0.66 - i * 0.1, 0.052, 0.012, 0.03, 0x111315)
+      for (let i = 0; i < 4; i++)
+        m.box(bore(-0.66 - i * 0.1), 0.555, -0.66 - i * 0.1, 0.052, 0.012, 0.03, 0x111315)
       m.bar(bore(-0.66), 0.468, -0.66, bore(-0.92), 0.468, -0.92, 0.05, walnut, 1, 8)
       m.bar(bore(-1.06), 0.495, -1.06, bore(-1.42), 0.495, -1.42, 0.012, 0xa3a6a0, 0.2, 4)
       break
@@ -335,7 +369,8 @@ export function gun(w, capacity = 40) {
       barrel(m, -1.0, 0.016)
       // Perforated jacket and the snail drum standing out on the left.
       m.bar(bore(-0.56), 0.515, -0.56, bore(-0.98), 0.515, -0.98, 0.048, blued, 1, 8)
-      for (let i = 0; i < 5; i++) m.box(bore(-0.62 - i * 0.07), 0.541, -0.62 - i * 0.07, 0.02, 0.006, 0.02, 0x0c0d0e)
+      for (let i = 0; i < 5; i++)
+        m.box(bore(-0.62 - i * 0.07), 0.541, -0.62 - i * 0.07, 0.02, 0.006, 0.02, 0x0c0d0e)
       m.bar(0.12, 0.47, -0.55, 0.19, 0.47, -0.55, 0.15, steel, 1, 10)
       m.bar(0.07, 0.47, -0.55, 0.12, 0.47, -0.55, 0.12, blued, 1, 10)
       break
@@ -345,15 +380,29 @@ export function gun(w, capacity = 40) {
       stocked(m, -0.84)
       barrel(m, -0.98, 0.022, -0.45, 0.505, blued)
       m.box(0.223, 0.505, -0.5, 0.075, 0.085, 0.22, steel)
-      for (let i = 0; i < 4; i++) m.box(0.223, 0.57 + i * 0.045, -0.52 + i * i * 0.012, 0.028, 0.052, 0.075, steel, 0.25 * i)
+      for (let i = 0; i < 4; i++)
+        m.box(0.223, 0.57 + i * 0.045, -0.52 + i * i * 0.012, 0.028, 0.052, 0.075, steel, 0.25 * i)
       break
     case 'chauchat':
       stocked(m, -0.9, walnut, steel)
       barrel(m, -1.36)
       // Finned barrel sleeve and the open half-moon magazine below.
       m.bar(bore(-0.6), 0.515, -0.6, bore(-1.12), 0.515, -1.12, 0.06, 0x3a3d3e, 1, 8)
-      for (let i = 0; i < 6; i++) m.bar(bore(-0.66 - i * 0.08), 0.515, -0.66 - i * 0.08, bore(-0.67 - i * 0.08), 0.515, -0.67 - i * 0.08, 0.08, steel, 1, 8)
-      for (let i = 0; i < 4; i++) m.box(0.22, 0.4 - i * 0.045, -0.6 - i * i * 0.022, 0.03, 0.06, 0.1, steel, -0.35 * i)
+      for (let i = 0; i < 6; i++)
+        m.bar(
+          bore(-0.66 - i * 0.08),
+          0.515,
+          -0.66 - i * 0.08,
+          bore(-0.67 - i * 0.08),
+          0.515,
+          -0.67 - i * 0.08,
+          0.08,
+          steel,
+          1,
+          8,
+        )
+      for (let i = 0; i < 4; i++)
+        m.box(0.22, 0.4 - i * 0.045, -0.6 - i * i * 0.022, 0.03, 0.06, 0.1, steel, -0.35 * i)
       bipod(m, -1.2)
       break
     case 'lewis':
@@ -369,7 +418,18 @@ export function gun(w, capacity = 40) {
     case 'vickers':
       stocked(m, -0.68, w.id === 'vickers' ? steel : walnut, steel)
       // Water jacket, muzzle booster, feed block and a trailing belt.
-      m.bar(bore(-0.52), 0.51, -0.52, bore(-1.28), 0.51, -1.28, 0.12, w.id === 'vickers' ? 0x5a5f52 : 0x3d4239, 1, 10)
+      m.bar(
+        bore(-0.52),
+        0.51,
+        -0.52,
+        bore(-1.28),
+        0.51,
+        -1.28,
+        0.12,
+        w.id === 'vickers' ? 0x5a5f52 : 0x3d4239,
+        1,
+        10,
+      )
       m.bar(bore(-1.28), 0.51, -1.28, bore(-1.4), 0.51, -1.4, 0.045, blued, 0.8, 6)
       m.box(0.205, 0.47, -0.5, 0.16, 0.16, 0.2, steel)
       m.box(0.09, 0.44, -0.48, 0.12, 0.03, 0.08, 0x6b5a39, 0, 0, 0.6)

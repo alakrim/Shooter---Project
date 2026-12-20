@@ -48,22 +48,22 @@ function weathering() {
 
 export function lighting(scene, renderer) {
   const tile = weathering()
-  const cold = new T.Color(0x718997),
+  const cold = new T.Color(0x81949d),
     amber = new T.Color(0xb9a391)
   scene.background = cold
   scene.fog = new T.FogExp2(cold, 0.035)
-  const sun = new T.DirectionalLight(0xe4eaff, 3.35)
-  sun.position.set(-62, 41, -38)
+  const sun = new T.DirectionalLight(0xffe6c6, 3.35)
+  sun.position.set(-42, 37, -71)
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFSoftShadowMap
   renderer.shadowMap.autoUpdate = false
   renderer.shadowMap.needsUpdate = true
   sun.castShadow = true
   sun.shadow.mapSize.set(2048, 2048)
-  Object.assign(sun.shadow.camera, { left: -90, right: 90, bottom: -69, top: 69, near: 1, far: 210 })
+  Object.assign(sun.shadow.camera, { left: -98, right: 98, bottom: -60, top: 60, near: 1, far: 210 })
   sun.shadow.normalBias = 0.044
   sun.shadow.bias = -0.00015
-  const fill = new T.HemisphereLight(0xc0ddff, 0x837678, 1.29)
+  const fill = new T.HemisphereLight(0xbfdeff, 0x837067, 1.49)
   scene.add(sun, fill)
   const time = { value: 0 },
     wet = { value: 0 }
@@ -76,8 +76,8 @@ export function lighting(scene, renderer) {
     const power = flareLight(tick) * Math.max(0, 1 - Math.abs(x - flareX(tick)) / 54)
     const flicker = power * (0.95 + 0.05 * Math.sin(tick * 0.74))
     sun.color.copy(coolSun).lerp(hotSun, flicker)
-    sun.intensity = 3.65 - wet.value * 0.84 + flicker * 2.8
-    fill.intensity = 1.29 + power * 0.35
+    sun.intensity = 4.38 - wet.value * 0.94 + flicker * 2.8
+    fill.intensity = 1.47 + power * 0.35
     scene.fog.color.copy(cold).lerp(amber, power * 0.81)
     haze.value.copy(scene.fog.color).convertLinearToSRGB()
   }
@@ -99,11 +99,18 @@ export function lighting(scene, renderer) {
       vec3 n=normalize(v);
       vec2 uv=n.xz/(max(.0,n.y)+.42)*.51;
       float cloud=.69*texture2D(tile,uv+vec2(time*.004,0.)).r+.31*texture2D(tile,uv*3.7+vec2(time*.009,0.)).r;
-      float sun=pow(max(0.,dot(n,normalize(vec3(-.59,.377,-1.)))),12.);
-      vec3 sky=mix(vec3(.126,.19,.261),vec3(.564,.659,.733),smoothstep(.24,.79,cloud));
-      sky+=vec3(.46,.305,.154)*sun*smoothstep(.35,.8,cloud);
-      sky*=1.-wet*(.16+.24*(1.-cloud));
-      sky=mix(haze,sky,smoothstep(.015,.315,n.y));
+      // A low break in the overcast. The disc and its halo use the
+      // cloud field already sampled for the sky, including its rain darkening.
+      float sun=max(0.,dot(n,normalize(vec3(-.57,.196,-1.))));
+      float opening=smoothstep(.22,.7,cloud);
+      float halo=pow(sun,18.);
+      vec3 sky=mix(vec3(.108,.151,.208),vec3(.69,.736,.764),smoothstep(.24,.74,cloud));
+      sky*=1.-wet*(.21+.18*(1.-cloud));
+      sky+=vec3(.72,.457,.211)*halo*(.19+opening*.65);
+      sky=mix(haze,sky,smoothstep(.012,.328,n.y));
+      sky+=vec3(.172,.092,.047)*halo;
+      sky+=vec3(.65,.48,.29)*(.21+.65*opening)*
+           (smoothstep(.996,1.,sun)*.58+smoothstep(.99966,.99988,sun));
       gl_FragColor=vec4(sky,1.);
     }`,
     }),
@@ -130,7 +137,7 @@ export function lighting(scene, renderer) {
           // Mist settles into the folds below the skyline. Let the tops of
           // trees and snapped telegraph poles break through the cloud layer.
           float altitude = cameraPosition.y + (vec4(mvPosition.xyz,0.) * viewMatrix).y;
-          vFogDepth *= 1. - .43*smoothstep(1.7,6.8,altitude);
+          vFogDepth *= 1. - .68*smoothstep(1.7,7.2,altitude);
           `,
         )
         .replace(
@@ -160,23 +167,24 @@ export function lighting(scene, renderer) {
         )
     shader.fragmentShader =
       'varying vec4 vField; uniform sampler2D tile;uniform float time,wet;\n' +
-      shader.fragmentShader.replace(
-        '#include <opaque_fragment>',
-        `
+      shader.fragmentShader
+        .replace(
+          '#include <opaque_fragment>',
+          `
         vec3 viewDir=normalize(vViewPosition);
         vec3 worldN=inverseTransformDirection(normal,viewMatrix);
         float skyN=max(worldN.y,0.);
         float edge=1.-abs(dot(normal,viewDir));
         float rim=edge*edge*edge;
-        float sunward=max(dot(worldN,vec3(-.682,.619,-.39)),0.);
+        float sunward=max(dot(worldN,vec3(-.471,.421,-.776)),0.);
         #ifdef INFANTRY
           vec3 grain=texture2D(tile,vField.xy*1.6).rgb;
           outgoingLight*=.59+.42*grain.g+.28*grain.r+.32*grain.b;
-          float glint=max(0.,dot(normal,normalize(viewDir+mat3(viewMatrix)*vec3(-.742,.49,-.455))));
+          float glint=max(0.,dot(normal,normalize(viewDir+mat3(viewMatrix)*vec3(-.471,.421,-.776))));
           outgoingLight+=pow(glint,32.)*vec3(.11,.099,.085)*(.62+grain.g);
-          outgoingLight+=rim*(vec3(.042,.065,.09)*(.28+skyN)+vec3(.39,.258,.141)*sunward);
+          outgoingLight+=rim*(vec3(.042,.065,.09)*(.28+skyN)+vec3(.59,.362,.171)*sunward);
           outgoingLight+=.063*pow(skyN,8.)*vec3(.73,.85,1.);
-          outgoingLight*=vec3(.82,.88,.94);
+          outgoingLight*=vec3(.86,.913,.983);
           outgoingLight+=smoothstep(.72,.93,grain.b)*skyN*.12*wet;
         #else
           vec3 grain=texture2D(tile,vField.xy*.305).rgb;
@@ -185,9 +193,14 @@ export function lighting(scene, renderer) {
           outgoingLight*=.28+.67*grain.r+.55*grain.g+.46*grain.b;
           // Low sun picks up the wet patches and leaves a cooler tone in shadow.
           float gloss=smoothstep(.53,.74,grain.r*.74+grain.g*.26);
-          outgoingLight*=vec3(.61,.69,.78);
+          outgoingLight*=vec3(.72,.745,.79);
           float slick = gloss*skyN*mud;
-          outgoingLight+=slick*(.13+rim)*vec3(.092,.135,.17);
+          outgoingLight+=slick*(.077+rim)*vec3(.117,.18,.243);
+          // Broken reflections across churned mud. Break the specular
+          // stripe with wetness from the same soil sample.
+          vec3 reflected=reflect(-viewDir,normal);
+          float glint=max(0.,dot(reflected,mat3(viewMatrix)*vec3(-.478,.26,-.839)));
+          outgoingLight+=vec3(.73,.501,.311)*pow(glint,18.)*slick*(wet+.11);
           outgoingLight+=rim*vec3(.023,.037,.058)*skyN*(.17+mud*grain.g);
           if(water>.2 && water<.6){
             // Streaks across timber end grain, damp knots and split ends.
@@ -220,7 +233,17 @@ export function lighting(scene, renderer) {
           #endif
         #endif
         #include <opaque_fragment>`,
-      )
+        )
+        .replace(
+          '#include <fog_fragment>',
+          `
+        #include <fog_fragment>
+        // Warm forward scattering only on the sun-facing horizon. Keep
+        // contrast in the foreground and preserve the original sight ranges.
+        float scatter=max(0.,dot(-viewDir,mat3(viewMatrix)*vec3(-.488,.166,-.855)));
+        gl_FragColor.rgb+=vec3(.172,.092,.047)*fogFactor*pow(scatter,18.);
+        `,
+        )
   }
   const infantry = solid.clone()
   infantry.defines = { ...solid.defines, INFANTRY: 1 }

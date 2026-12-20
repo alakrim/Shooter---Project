@@ -1,6 +1,6 @@
 import './style.css'
 import { benchmark } from './benchmark.js'
-import { surveys } from './recon.js'
+import { surveys, trenchPlate } from './recon.js'
 import { phoneRoom } from './lan.js'
 import { formations } from './formations.js'
 import { field, preview, move } from './navigation.js'
@@ -174,6 +174,7 @@ function select(i) {
   selected = i
   draw()
 }
+trenchPlate(map)
 const survey = surveys(map, $('#terrain'))
 let inspecting = false
 $('#sight').onclick = () => {
@@ -204,13 +205,27 @@ function describe(k, m) {
   if (!campaign) {
     const n = perSide / roles.length
     return (
-      '<strong>' + roles[k].name + ' ' + (m.key + 1) + ' / ' + n + '</strong> · ' + weapon(issue[0][k]).name +
+      '<strong>' +
+      roles[k].name +
+      ' ' +
+      (m.key + 1) +
+      ' / ' +
+      n +
+      '</strong> · ' +
+      weapon(issue[0][k]).name +
       ' · Drag a soldier, or tap the ground to move the highlighted one.'
     )
   }
   const v = m.soldier
   return (
-    '<strong>' + ranks[v.rank].short + ' ' + v.name + '</strong> · ' + duties[dutyOf(v)] + ' · ' + weapon(v.weapon).name +
+    '<strong>' +
+    ranks[v.rank].short +
+    ' ' +
+    v.name +
+    '</strong> · ' +
+    duties[dutyOf(v)] +
+    ' · ' +
+    weapon(v.weapon).name +
     (campaign.lead === v.id ? ' · <b>You lead</b>' : '')
   )
 }
@@ -251,7 +266,10 @@ function openArrange(k) {
         b.title = 'Move to ' + name
         b.onclick = () => {
           const taken = members(j).length
-          plan.posts[key] = { squad: j, ...settle(orders[j], ((taken % 6) - 2.5) * 1.8, 2 + Math.floor(taken / 6) * 2) }
+          plan.posts[key] = {
+            squad: j,
+            ...settle(orders[j], ((taken % 6) - 2.5) * 1.8, 2 + Math.floor(taken / 6) * 2),
+          }
           hub.save()
           opts.members = list()
           refresh()
@@ -405,7 +423,10 @@ function draw() {
   $('#paths').innerHTML = lines.join('')
   const dots = []
   orders.forEach((p, k) => {
-    for (const m of members(k))
+    // Unit symbols show the count. Reveal the exact formation on selection
+    // and keep outlying custom placements visible even in the overview.
+    for (const m of members(k)) {
+      if (k !== selected && Math.abs(m.dx) < 4.4 && Math.abs(m.dz) < 5.4) continue
       dots.push(
         '<i class="' +
           (k === selected ? 'active' : '') +
@@ -415,6 +436,7 @@ function draw() {
           mz(p.z + m.dz) +
           '%"></i>',
       )
+    }
   })
   $('#dots').innerHTML = dots.join('')
   updateStrength()
@@ -471,7 +493,11 @@ function adopt(next) {
 }
 $('#plans').onclick = () => {
   modal.innerHTML =
-    '<label>BLACK RIDGE / 144 × 132 M</label><h2>BATTLE PLANS</h2><p>' + (perSide<=10 ? 'With few troops, concentrate on two flags. A plan replaces your orders.' : 'Choose a plan to replace your orders, or save your own with every soldier’s position.') + '</p>'
+    '<label>BLACK RIDGE / 144 × 132 M</label><h2>BATTLE PLANS</h2><p>' +
+    (perSide <= 10
+      ? 'With few troops, concentrate on two flags. A plan replaces your orders.'
+      : 'Choose a plan to replace your orders, or save your own with every soldier’s position.') +
+    '</p>'
   for (const f of formations) {
     const b = document.createElement('button')
     b.className = 'formation'
@@ -494,8 +520,12 @@ $('#plans').onclick = () => {
     const b = document.createElement('button')
     b.className = 'formation'
     b.innerHTML =
-      '<strong>' + saved.name.replace(/[<>&]/g, '') + '</strong><span>' +
-      saved.orders.map((o) => (o.tactic === 'Hold' ? 'Hold' : (o.tactic ?? 'Advance') + (o.flag ? ' ' + o.flag : ''))).join(' · ') +
+      '<strong>' +
+      saved.name.replace(/[<>&]/g, '') +
+      '</strong><span>' +
+      saved.orders
+        .map((o) => (o.tactic === 'Hold' ? 'Hold' : (o.tactic ?? 'Advance') + (o.flag ? ' ' + o.flag : '')))
+        .join(' · ') +
       '</span>'
     b.onclick = () => {
       adopt(JSON.parse(JSON.stringify(saved.orders)))
@@ -575,7 +605,9 @@ function lottery() {
 }
 function leader() {
   const ready = deployed(campaign)
-  return ready.find((v) => v.id === campaign.lead) ?? [...ready].sort((a, b) => b.rank - a.rank || b.xp - a.xp)[0]
+  return (
+    ready.find((v) => v.id === campaign.lead) ?? [...ready].sort((a, b) => b.rank - a.rank || b.xp - a.xp)[0]
+  )
 }
 for (const b of document.querySelectorAll('[data-mode]'))
   b.onclick = () => {

@@ -1,3 +1,4 @@
+import { landmark, telegraph, positionKit } from './landmarks.js'
 import { fires } from './fires.js'
 import * as T from 'three'
 import { random, cover, objectives, clamp } from './battle.js'
@@ -493,14 +494,16 @@ function barriers(scene, material, r, pick) {
           }
         } else if (bag) {
           const col = pick([0x74664a, 0x6c614a, 0x958263, 0x817455])
+          const fold = 0.025 * Math.sin(i * 37.91 + j * 11.87 + c.id)
+          const stuffed = 1 + 0.064 * Math.sin(j * 31.7 + i * 47.83 + c.z)
           // Soft chamfered shoulders and a pinched seam between courses.
           m.loft(
             8,
             [
               [mid - 0.163, w * 0.422, 0.31, z, 0x4a3e2e, x],
-              [mid - 0.027, w * 0.584, 0.508, z, 0x554937, x],
-              [mid + 0.079, w * 0.552, 0.49, z + 0.023, col, x + 0.029],
-              [mid + 0.143, w * 0.411, 0.361, z + 0.023, col, x + 0.034],
+              [mid - 0.027 + fold, w * 0.584, 0.508 * stuffed, z, 0x554937, x],
+              [mid + 0.079 + fold, w * 0.552, 0.49 * stuffed, z + 0.023, col, x + 0.029],
+              [mid + 0.143 + fold, w * 0.411, 0.361 * stuffed, z + 0.023, col, x + 0.034],
             ],
             0,
             0.49,
@@ -520,6 +523,8 @@ function barriers(scene, material, r, pick) {
           m.box(x, c.top - 0.203, c.z + k * (c.d * 0.5 + 0.088), 0.204, 0.112, 0.033, iron)
       }
     }
+    landmark(m, c)
+    telegraph(m, c)
     const rubble = m.p.length / 3
     for (let i = 0; i < 18; i++) {
       const x = c.x + (r() - 0.5) * (c.w + 1),
@@ -614,6 +619,7 @@ export function landscape(scene, material) {
   }
   for (const m of tiles.values()) m.base = m.p.length / 3
   scatter(tile, r, pick)
+  positionKit(tile, cover, height)
   const chunks = []
   for (const m of tiles.values()) {
     const geo = m.finish()

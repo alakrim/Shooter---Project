@@ -28,7 +28,27 @@ import { icon, symbols } from './icons.js'
 const store = 'ashline.campaign.v1'
 const $ = (q) => document.querySelector(q)
 const money = (v) => v + ' fr'
-const esc = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch])
+const esc = (t) =>
+  String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch])
+
+// Two pre-rendered sheets made from the combat meshes in scripts/kit.html.
+// A stable plate number keeps the same portrait through wounds and promotion.
+function portrait(s) {
+  const i = (s.id * 3) % 8
+  return (
+    '<span class="portrait" aria-hidden="true" style="--column:' +
+    ((i % 4) * 100) / 3 +
+    '%;--row:' +
+    (i >= 4 ? 100 : 0) +
+    '%">' +
+    icon(symbols[dutyOf(s)]) +
+    '</span>'
+  )
+}
+function profile(w) {
+  const row = (weapons.indexOf(w) * 100) / (weapons.length - 1)
+  return '<div class="profile" aria-hidden="true"><i style="background-position:0 ' + row + '%"></i></div>'
+}
 
 export function loadCampaign() {
   try {
@@ -79,7 +99,13 @@ function stat(label, value, max, min = 0.8, text) {
   )
 }
 const gunStats = (w) =>
-  stat('Damage', w.damage * (w.pellets ?? 1), 160, 0, String(w.pellets ? w.pellets + '×' + w.damage : w.damage)) +
+  stat(
+    'Damage',
+    w.damage * (w.pellets ?? 1),
+    160,
+    0,
+    String(w.pellets ? w.pellets + '×' + w.damage : w.damage),
+  ) +
   stat('Range', w.range, 70, 0, w.range + ' m') +
   stat('Magazine', w.magazine, 100, 0, String(w.magazine)) +
   stat('Handling', w.speed ?? 1, 1.05, 0.7, Math.round((w.speed ?? 1) * 100) + '%')
@@ -93,7 +119,8 @@ export function campaignHub({ onDeploy, onLeave, modal }) {
   }
   function header() {
     const m = mission(c)
-    const chapter = c.chapter < missions.length ? 'MISSION ' + (c.chapter + 1) + ' / ' + missions.length : 'THE LONG WAR'
+    const chapter =
+      c.chapter < missions.length ? 'MISSION ' + (c.chapter + 1) + ' / ' + missions.length : 'THE LONG WAR'
     root.querySelector('.bar').innerHTML =
       '<h1><i class="brand"></i>ASHLINE COMPANY</h1><span class="funds">' +
       money(c.money) +
@@ -109,7 +136,7 @@ export function campaignHub({ onDeploy, onLeave, modal }) {
     const count = deployed(c).length
     const spec = setup(c)
     root.querySelector('.brief').innerHTML =
-      '<div><label>' +
+      '<button class="read-brief" aria-label="Read the full mission briefing"><label>' +
       chapter +
       '</label><h2>' +
       esc(m.name) +
@@ -122,11 +149,25 @@ export function campaignHub({ onDeploy, onLeave, modal }) {
       ' enemy' +
       ' · pays ' +
       money(m.reward) +
-      '</small></div><button class="primary" id="deploy"' +
+      '</small><span>BRIEFING ' +
+      icon('next') +
+      '</span></button><button class="primary" id="deploy"' +
       (count ? '' : ' disabled') +
       '>PLAN DEPLOYMENT ' +
       icon('next') +
       '</button>'
+    root.querySelector('.read-brief').onclick = () => {
+      modal.innerHTML =
+        '<label>' +
+        chapter +
+        '</label><h2>' +
+        esc(m.name) +
+        '</h2><p>' +
+        esc(m.brief) +
+        '</p><button class="primary">BACK TO COMPANY</button>'
+      modal.querySelector('button').onclick = () => modal.close()
+      modal.showModal()
+    }
     $('#deploy').onclick = () => {
       root.hidden = true
       onDeploy(c)
@@ -161,7 +202,7 @@ export function campaignHub({ onDeploy, onLeave, modal }) {
       '<button class="soldier" data-id="' +
       s.id +
       '">' +
-      icon(symbols[dutyOf(s)]) +
+      portrait(s) +
       '<div><strong>' +
       ranks[s.rank].short +
       ' ' +
@@ -185,8 +226,10 @@ export function campaignHub({ onDeploy, onLeave, modal }) {
   }
   function company(pane) {
     pane.innerHTML =
-      '<div class="cards">' +
-      c.roster.map((s) => card(s, '<span class="record">' + s.kills + ' K · ' + s.battles + ' B</span>')).join('') +
+      '<div class="cards roll">' +
+      c.roster
+        .map((s) => card(s, '<span class="record">' + s.kills + ' K · ' + s.battles + ' B</span>'))
+        .join('') +
       '</div>'
     for (const el of pane.querySelectorAll('.soldier')) el.onclick = () => soldierSheet(Number(el.dataset.id))
   }
@@ -203,6 +246,7 @@ export function campaignHub({ onDeploy, onLeave, modal }) {
       '</label><h2>' +
       esc(s.name) +
       '</h2>' +
+      profile(w) +
       '<div class="stats">' +
       stat('Aim', s.aim, 1.35) +
       stat('Nerve', s.nerve, 1.45) +
@@ -225,7 +269,8 @@ export function campaignHub({ onDeploy, onLeave, modal }) {
       '</p><div class="choices" id="arms"></div><h3>Kit</h3><div class="choices" id="kit"></div><div class="choices" id="duty"></div><button class="primary">BACK</button>'
     const arms = $('#arms')
     const racks = Object.entries(c.armoury).filter(([gid, n]) => n > 0 && gid !== s.weapon)
-    if (!racks.length) arms.innerHTML = '<small>No spare guns in the armoury. Buy them from the quartermaster.</small>'
+    if (!racks.length)
+      arms.innerHTML = '<small>No spare guns in the armoury. Buy them from the quartermaster.</small>'
     for (const [gid, n] of racks) {
       const b = document.createElement('button')
       b.textContent = 'Take ' + weapon(gid).name + ' (' + n + ')'
@@ -308,7 +353,9 @@ export function campaignHub({ onDeploy, onLeave, modal }) {
         ' · ' +
         w.kind +
         (owned ? ' · ' + owned + ' in armoury' : '') +
-        '</small><p>' +
+        '</small>' +
+        profile(w) +
+        '<p>' +
         w.detail +
         '</p><div class="stats">' +
         gunStats(w) +
@@ -333,7 +380,8 @@ export function campaignHub({ onDeploy, onLeave, modal }) {
     pane.innerHTML =
       '<p class="lead">Volunteers waiting at the depot. A new group arrives after every battle. Later on, the odd corporal back from hospital asks to join, and he knows his worth.</p><div class="cards"></div>'
     const list = pane.querySelector('.cards')
-    if (!c.recruits.length) list.innerHTML = '<p class="lead">No one is waiting. Check after the next battle.</p>'
+    if (!c.recruits.length)
+      list.innerHTML = '<p class="lead">No one is waiting. Check after the next battle.</p>'
     for (const r of c.recruits) {
       const el = document.createElement('div')
       el.className = 'recruit'
@@ -362,20 +410,48 @@ export function campaignHub({ onDeploy, onLeave, modal }) {
   }
   function archive(pane) {
     pane.innerHTML =
-      codex.map((e) => '<article><h3>' + e.title + '</h3>' + e.text.map((t) => '<p>' + t + '</p>').join('') + '</article>').join('') +
+      codex
+        .map(
+          (e) =>
+            '<article><h3>' +
+            e.title +
+            '</h3>' +
+            e.text.map((t) => '<p>' + t + '</p>').join('') +
+            '</article>',
+        )
+        .join('') +
       '<article><h3>Roll of Honour</h3>' +
       (c.fallen.length
         ? c.fallen
             .map(
               (f) =>
-                '<p>' + ranks[f.rank].short + ' ' + esc(f.name) + ' · ' + f.kills + ' kills · fell at ' + esc(f.mission) + '</p>',
+                '<p>' +
+                ranks[f.rank].short +
+                ' ' +
+                esc(f.name) +
+                ' · ' +
+                f.kills +
+                ' kills · fell at ' +
+                esc(f.mission) +
+                '</p>',
             )
             .join('')
         : '<p>No names yet.</p>') +
       '</article><article><h3>War Diary</h3>' +
       (c.log.length
         ? c.log
-            .map((l) => '<p>' + esc(l.mission) + ' · ' + (l.won ? 'Victory' : 'Repulsed') + ' · ' + money(l.pay) + ' · ' + l.lost + ' lost</p>')
+            .map(
+              (l) =>
+                '<p>' +
+                esc(l.mission) +
+                ' · ' +
+                (l.won ? 'Victory' : 'Repulsed') +
+                ' · ' +
+                money(l.pay) +
+                ' · ' +
+                l.lost +
+                ' lost</p>',
+            )
             .join('')
         : '<p>The diary is empty.</p>') +
       '</article><button id="restart">START A NEW CAMPAIGN</button>'
@@ -447,10 +523,16 @@ export function campaignHub({ onDeploy, onLeave, modal }) {
         ' · <strong>' +
         money(report.pay.total) +
         '</strong></p>' +
-        (report.soldiers.length ? '<h3>Came back</h3><ul>' + report.soldiers.map(line).join('') + '</ul>' : '') +
+        (report.soldiers.length
+          ? '<h3>Came back</h3><ul>' + report.soldiers.map(line).join('') + '</ul>'
+          : '') +
         (report.wounded.length ? '<h3>Wounded</h3><ul>' + report.wounded.map(line).join('') + '</ul>' : '') +
-        (report.fallen.length ? '<h3>Killed in action</h3><ul class="fallen">' + report.fallen.map(line).join('') + '</ul>' : '') +
-        (report.replacements ? '<p>The depot sent ' + report.replacements + ' conscripts to keep the company alive.</p>' : '') +
+        (report.fallen.length
+          ? '<h3>Killed in action</h3><ul class="fallen">' + report.fallen.map(line).join('') + '</ul>'
+          : '') +
+        (report.replacements
+          ? '<p>The depot sent ' + report.replacements + ' conscripts to keep the company alive.</p>'
+          : '') +
         '<button class="primary">RETURN TO COMPANY</button>'
       modal.classList.add('debrief')
       modal.addEventListener('close', () => modal.classList.remove('debrief'), { once: true })

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Ashline field check</title>
+  <link rel="icon" href="/insignia.svg" />
+  <style>
+    body {
+      background: #121c22;
+      color: white;
+      font: 14px monospace;
+    }
+    img {
+      width: 100%;
+      display: block;
+    }
+    main {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+    }
+  </style>
+  <main></main>
+  <script type="module">
+    import { create, advance } from '../src/battle.js'
+    import { random } from '../src/ground.js'
+    Math.random = random(99)
+    const { World } = await import('../src/world.js')
+    const world = new World(document.createElement('canvas'))
+    // Use staged sight lines to check the skyline, lighting on the wet ground
+    // and destruction. The last two shots use the live simulation.
+    function photo(label, s, p, yaw, dt = 0.05) {
+      world.render(s, p, { yaw, pitch: -0.112 }, dt)
+      if (!label) return
+      const im = document.createElement('img'),
+        fig = document.createElement('figure')
+      im.src = world.renderer.domElement.toDataURL('image/webp', 0.94)
+      const { calls, triangles } = world.renderer.info.render
+      fig.textContent = label + ' · ' + calls + ' calls · ' + triangles + ' triangles'
+      fig.append(im)
+      document.querySelector('main').append(fig)
+    }
+    for (const [label, x, z, yaw] of [
+      ['Quarry', -48, 36, -0.03],
+      ['Mill', 46, 17, 0.03],
+      ['Relay', -1, 24, 0.01],
+      ['Crossing', -11, 25, 0.23],
+    ]) {
+      world.reset()
+      const s = create(undefined, 17),
+        p = s.units[2]
+      s.tick = 865
+      Object.assign(p, { x, z, yaw })
+      photo('', s, p, yaw)
+      photo(label, s, p, yaw)
+    }
+    const s = create(undefined, 17)
+    for (let i = 0; i < 520; i++) {
+      advance(s)
+      if (i === 342 || i === 486) {
+        const u = s.units[7]
+        world.reset()
+        photo('', s, u, u.yaw)
+        photo('Assault · ' + s.tick, s, u, u.yaw)
+      }
+    }
+    document.title = 'Complete'
+  </script>
+</html>

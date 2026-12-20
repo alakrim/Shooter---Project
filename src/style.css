@@ -1548,7 +1548,8 @@ dialog.debrief {
   display: grid;
   grid-template-rows: auto auto 1fr auto;
   background:
-    linear-gradient(180deg, #0d1215f2, #11181cf7),
+    linear-gradient(115deg, #0d1418ee 12%, #11191eba 56%, #131c22a8),
+    linear-gradient(180deg, #0b1318bc, transparent 58%, #0b1216bd),
     url(/line.webp) center / cover;
   padding: max(1.2vh, env(safe-area-inset-top)) max(2vw, env(safe-area-inset-right)) 1.2vh
     max(2vw, env(safe-area-inset-left));
@@ -1606,7 +1607,7 @@ dialog.debrief {
 }
 #hub .cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(17em, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(21em, 1fr));
   gap: 0.6em;
 }
 #hub .cards.wide {
@@ -1616,15 +1617,52 @@ dialog.debrief {
   justify-content: flex-start;
   text-align: left;
   gap: 0.8em;
-  padding: 0.65em 0.8em;
-  background: linear-gradient(110deg, #2b3236, #1f2427);
+  padding: 0 0.9em 0 0;
+  background: linear-gradient(110deg, #344149f2, #151e23eb);
   border: 1px solid #fff2;
   border-radius: 3px;
   width: 100%;
 }
-.soldier > svg {
-  font-size: 1.6em;
+.portrait {
+  position: relative;
   flex: none;
+  width: 5.2em;
+  aspect-ratio: 144 / 176;
+  background:
+    url(/portraits.webp) var(--column) var(--row) / 400% 200%,
+    linear-gradient(124deg, #aba492 2%, #485962 56%, #16222c);
+  box-shadow: inset -1px 0 #ffffff17;
+}
+.portrait svg {
+  position: absolute;
+  right: 0.16em;
+  bottom: 0.18em;
+  padding: 0.21em;
+  width: 1.55em;
+  height: 1.55em;
+  background: #101a20df;
+  border: 1px solid #d6e5ec70;
+  border-radius: 50%;
+  color: #e4edf1;
+}
+.profile {
+  position: relative;
+  margin: 0.6em 0;
+  border-block: 1px solid #fff2;
+  background:
+    linear-gradient(#e9faff0b 1px, transparent 1px) center / 1.55em 1.55em,
+    linear-gradient(90deg, #e9faff0b 1px, transparent 1px) center / 1.55em 1.55em,
+    radial-gradient(ellipse at center, #647780 0%, #475962 50%, #28353b);
+}
+.profile i {
+  display: block;
+  width: 96%;
+  max-width: 32em;
+  margin: auto;
+  aspect-ratio: 512 / 112;
+  background: url(/armoury.webp) no-repeat;
+  background-size: 100% 1600%;
+  filter: drop-shadow(0 0.21em 0.12em #0008);
 }
 .soldier > div {
   flex: 1;
@@ -1773,14 +1811,35 @@ dialog button:disabled {
   gap: 1.5em;
   align-items: center;
   padding: 0.9em 1.1em;
-  background: linear-gradient(110deg, #2a2418, #171b1d 70%);
+  background:
+    linear-gradient(99deg, #1b1b19 4%, #202326f5 54%, #13181b66 86%),
+    url(/line.webp) center 30% / cover;
   border: 1px solid #ffaf4655;
   border-left: 3px solid var(--amber);
   border-radius: 3px;
 }
-#hub .brief > div {
-  flex: 1;
+#hub .read-brief {
+  display: block;
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: left;
   min-width: 0;
+  flex: 1;
+  font: inherit;
+}
+.read-brief span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  margin-left: 1.6em;
+  color: var(--amber);
+  font: 700 0.88em var(--head);
+  letter-spacing: 0.11em;
+}
+.read-brief svg {
+  width: 0.9em;
+  height: 0.9em;
 }
 #hub .brief label {
   font: 700 0.9em var(--head);
@@ -1822,4 +1881,15 @@ dialog button:disabled {
   .plate {
     max-height: 52vh;
   }
+}
+.earthworks {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0.75;
+  pointer-events: none;
+}
+.survey .earthworks {
+  display: none;
 }

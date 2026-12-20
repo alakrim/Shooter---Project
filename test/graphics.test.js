@@ -1,4 +1,4 @@
-import { field } from '../src/navigation.js'
+import { cover, field } from '../src/navigation.js'
 import { firingLanes } from '../src/recon.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -25,14 +25,19 @@ test('both infantry detail levels carry the right pose capacity and valid arm an
       assert.equal(color.count, position.count)
       // Close soldiers carry their gun as a separate mesh on the same pose.
       const carried = gun(weapons.find((w) => w.id === issue[side][role]))
-      assert.ok(distant.attributes.position.count < (position.count + carried.attributes.position.count) * 0.2)
+      assert.ok(
+        distant.attributes.position.count < (position.count + carried.attributes.position.count) * 0.2,
+      )
     }
   }
   for (const w of weapons) {
     const { position, uv, pose } = gun(w, 8).attributes
     assert.ok(position.count > 50, w.id)
     assert.ok(position.array.every(Number.isFinite), w.id)
-    assert.ok(uv.array.every((v, i) => v === (i % 2 ? 0 : 1)), w.id)
+    assert.ok(
+      uv.array.every((v, i) => v === (i % 2 ? 0 : 1)),
+      w.id,
+    )
     assert.equal(pose.count, 8)
   }
   for (const part of [thigh(0), boot()]) {
@@ -138,4 +143,38 @@ test('all flame layers share a bounded batch and empty frames skip the draw', as
   fire.begin()
   fire.finish()
   assert.equal(mesh.visible, false)
+})
+
+test('breaching each landmark removes its skyline while leaving the others intact', () => {
+  const scene = new T.Scene()
+  const field = landscape(scene, new T.MeshLambertMaterial())
+  const cam = new T.PerspectiveCamera(57, 16 / 9, 0.055, 76)
+  cam.updateMatrixWorld()
+  const mesh = scene.children.find((m) => m.geometry.index).geometry
+  const p = mesh.attributes.position
+  const anchors = [
+    [-51, 14],
+    [51, -14],
+    [-5.8, -2.8],
+  ]
+  function standing(destroyed) {
+    field.cull(cam, true, destroyed)
+    const result = anchors.map(() => false)
+    for (let i = 0; i < mesh.drawRange.count; i++) {
+      const n = mesh.index.getX(i)
+      if (p.getY(n) < 7.8) continue
+      anchors.forEach(([x, z], k) => {
+        if (Math.hypot(p.getX(n) - x, p.getZ(n) - z) < 3) result[k] = true
+      })
+    }
+    return result
+  }
+  assert.deepEqual(standing([]), [true, true, true])
+  anchors.forEach(([x, z], k) => {
+    const part = cover.find((c) => c.x === x && c.z === z)
+    assert.deepEqual(
+      standing([part.id]),
+      anchors.map((_, j) => j !== k),
+    )
+  })
 })

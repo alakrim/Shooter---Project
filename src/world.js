@@ -84,6 +84,10 @@ function pool(scene, geo, mat, n) {
   scene.add(mesh)
   return mesh
 }
+function poseMesh(mesh, x, y, z, tilt, turn, roll, aim, run, lift) {
+  mesh.geometry.attributes.pose.setXYZW(mesh.count, Math.cos(aim), Math.sin(aim), run, lift)
+  put(mesh, x, y, z, tilt, turn, roll)
+}
 function put(mesh, x, y, z, rx, ry, rz, w = 1, h = 1, d = 1, tint) {
   if (mesh.count >= mesh.instanceMatrix.count) return
   obj.position.set(x, y, z)
@@ -119,7 +123,8 @@ export class World {
       pool(scene, thigh(s), solid, 100),
       ...roles.map((_, role) => pool(scene, body(s, role, 50), infantry, 10)),
     ])
-    this.guns = weapons.map((w) => pool(scene, gun(w, 24), infantry, 24))
+    this.guns = weapons.map((w) => pool(scene, gun(w, 50), infantry, 50))
+    for (const mesh of this.guns) mesh.receiveShadow = true
     this.boots = pool(scene, boot(), solid, 240)
     this.shoes = pool(scene, shoe(), solid, 240)
     this.shoes.receiveShadow = true
@@ -1089,7 +1094,13 @@ export class World {
       const group = this.units[u.side]
       const near = u === p || forward < (zoom ? 16 : 10)
       let torso = near ? group[u.role + 2] : group[0]
-      if (torso.count >= torso.instanceMatrix.count) torso = group[0]
+      // A campaign can field more than ten identical roles. Always
+      // reserve a full-detail slot for the controlled soldier.
+      if (
+        near &&
+        torso.count >= torso.instanceMatrix.count - (u.id < p.id && !u.side && u.role === p.role ? 1 : 0)
+      )
+        torso = group[0]
       const legs = group[1]
       const arm = torso !== group[0] ? this.guns[u.weapon] : null
       const facing = u === p ? yaw : poseYaw
@@ -1130,10 +1141,9 @@ export class World {
       const lift = (1 - fall) * (1 - rest) * (0.092 - crouch * 0.058)
       const turn = -facing + run * 0.12 - rest * 0.43,
         roll = fall * 0.13 + loading * 0.7 + run * 0.089 + breath
-      for (const mesh of arm && arm.count < arm.instanceMatrix.count ? [torso, arm] : [torso]) {
-        mesh.geometry.attributes.pose.setXYZW(mesh.count, Math.cos(aimAngle), Math.sin(aimAngle), run, lift)
-        put(mesh, x, y, z, torsoAngle, turn, roll)
-      }
+      poseMesh(torso, x, y, z, torsoAngle, turn, roll, aimAngle, run, lift)
+      if (arm && arm.count < arm.instanceMatrix.count)
+        poseMesh(arm, x, y, z, torsoAngle, turn, roll, aimAngle, run, lift)
       const step = strideLength(u.crouch) * (Math.cos(angle - u.moveYaw) < 0 ? -1 : 1)
       for (let sign = -1; sign <= 1; sign += 2) {
         const hx = x + sign * 0.129 * cs,
