@@ -2,7 +2,9 @@ import { command, opening, shelter } from './command.js'
 import { strideLength } from './stride.js'
 import { height, random, terrainHit } from './ground.js'
 import { recognition } from './conditions.js'
+import { weapons, weaponIndex, issue, enemyIssue, reloadTime } from './arsenal.js'
 export { random } from './ground.js'
+export { weapons } from './arsenal.js'
 // Fixed 30 Hz world, metres, +z south. No rendering, DOM or timer dependencies.
 export const step = 1 / 30
 export const sizes = Array.from({ length: 10 }, (_, i) => (i + 1) * 5)
@@ -13,68 +15,27 @@ export const fuze = (tick) => {
   const phase = tick - firstShell
   return (phase < 0 ? -phase : (shellInterval - (phase % shellInterval)) % shellInterval) * step
 }
-export const roles = [
-  {
-    name: 'Riflemen',
-    task: 'Balanced advance',
-    gun: 'Service rifle',
-    speed: 3.3,
-    range: 45,
-    damage: 48,
-    magazine: 8,
-    delay: 0.52,
-    spread: 0.024,
-    hold: 2,
-  },
-  {
-    name: 'Assault',
-    task: 'Close quarters',
-    gun: 'Trench SMG',
-    speed: 4.3,
-    range: 27,
-    damage: 20,
-    magazine: 30,
-    delay: 0.095,
-    spread: 0.059,
-    hold: 0,
-  },
-  {
-    name: 'Support',
-    task: 'Suppressive fire',
-    gun: 'Light MG',
-    speed: 2.9,
-    range: 49,
-    damage: 24,
-    magazine: 45,
-    delay: 0.13,
-    spread: 0.045,
-    hold: 9,
-  },
-  {
-    name: 'Marksmen',
-    task: 'Long range',
-    gun: 'Scoped rifle',
-    speed: 3,
-    range: 65,
-    damage: 89,
-    magazine: 5,
-    delay: 1.25,
-    spread: 0.012,
-    hold: 15,
-  },
-  {
-    name: 'Medics',
-    task: 'Heal nearby troops',
-    gun: 'Carbine',
-    speed: 3.65,
-    range: 34,
-    damage: 33,
-    magazine: 12,
-    delay: 0.34,
-    spread: 0.035,
-    hold: 4,
-  },
+// Squad roles set behaviour. The weapon each soldier carries sets the gun.
+// Gun fields here describe the standard issue on the planning board.
+const duties = [
+  { name: 'Riflemen', task: 'Balanced advance', speed: 3.3, hold: 2 },
+  { name: 'Assault', task: 'Close quarters', speed: 4.3, hold: 0 },
+  { name: 'Support', task: 'Suppressive fire', speed: 2.9, hold: 9 },
+  { name: 'Marksmen', task: 'Long range', speed: 3, hold: 15 },
+  { name: 'Medics', task: 'Heal nearby troops', speed: 3.65, hold: 4 },
 ]
+export const roles = duties.map((duty, i) => {
+  const w = weapons[weaponIndex(issue[0][i])]
+  return {
+    ...duty,
+    gun: w.name,
+    range: w.range,
+    damage: w.damage,
+    magazine: w.magazine,
+    delay: w.delay,
+    spread: w.spread,
+  }
+})
 import {
   clamp,
   distance,
@@ -92,20 +53,44 @@ import {
   walkable,
 } from './navigation.js'
 export { clamp, distance, objectives, plan, opposing, route, cover, wall, move } from './navigation.js'
-function soldier(id, p, role, side, slot, rng) {
+
+// A drawn formation keeps its exact shape on a hold. On the move it is
+// compressed so the whole squad still fits inside a capture ring.
+function formationPost(p, hold, side, spec) {
+  const centre = post(p, hold, side, 2)
+  let dx = spec.dx,
+    dz = spec.dz
+  const spanned = Math.hypot(dx, dz)
+  if (p.tactic !== 'Hold' && spanned > 6) {
+    dx *= 6 / spanned
+    dz *= 6 / spanned
+  }
+  const goal = { x: centre.x + dx, z: centre.z + dz }
+  move(goal, 0, 0)
+  return goal
+}
+function soldier(id, p, role, side, slot, rng, spec = {}) {
   const target = route(p)
-  const goal = post(p, roles[role].hold, side, slot)
+  const formed = spec.dx !== undefined
+  const goal = formed ? formationPost(p, roles[role].hold, side, spec) : post(p, roles[role].hold, side, slot)
+  const gun = spec.weapon ?? weaponIndex(issue[side][role])
+  const maxHp = spec.maxHp ?? 100
   const unit = {
     id,
     role,
     side,
-    x: p.x + (slot - 2) * 1.45,
-    z: p.z + (slot % 2) * 1.5 * (side ? -1 : 1),
+    x: formed ? p.x + spec.dx : p.x + (slot - 2) * 1.45,
+    z: formed ? p.z + spec.dz : p.z + (slot % 2) * 1.5 * (side ? -1 : 1),
     yaw: side ? Math.PI : 0,
     pitch: 0,
-    hp: 100,
-    ammo: roles[role].magazine,
+    hp: maxHp,
+    maxHp,
+    weapon: gun,
+    ammo: weapons[gun].magazine,
     load: 0,
+    jam: 0,
+    heat: 0,
+    overheat: false,
     cd: rng(),
     crouch: false,
     walking: false,
@@ -120,16 +105,41 @@ function soldier(id, p, role, side, slot, rng) {
     target: -1,
     readyAt: 0,
     alertUntil: 0,
+    settleAt: 0,
     death: 0,
     tactic: p.tactic || 'Advance',
     locked: !!p.flag || !!p.via?.length,
-    waypoints: approach(p, side, slot),
+    waypoints: approach(p, side, slot, formed ? spec.dx : undefined),
     path: [],
     breachCount: 0,
-    smoke: 1,
-    frag: 1,
+    smoke: spec.smoke ?? 1,
+    frag: spec.frag ?? 1,
     recoil: 0,
     moveYaw: side ? Math.PI : 0,
+    // Identity, training and record. Campaign soldiers carry these between battles.
+    kind: spec.kind ?? 'soldier',
+    gift: spec.gift ?? '',
+    name: spec.name ?? '',
+    ref: spec.ref,
+    squad: spec.squad ?? role,
+    rank: spec.rank ?? 0,
+    squadSize: spec.squadSize ?? 5,
+    aim: spec.aim ?? 1,
+    nerve: spec.nerve ?? 1,
+    pace: spec.pace ?? 1,
+    handling: spec.handling ?? 1,
+    helmet: !!spec.helmet,
+    armour: !!spec.armour,
+    dormant: !!spec.dormant,
+    lying: !!spec.dormant,
+    wakeAt: spec.wakeAt ?? 0,
+    waitUntil: spec.waitUntil ?? 0,
+    rally: 0,
+    shots: 0,
+    hits: 0,
+    dealt: 0,
+    healed: 0,
+    flagTime: 0,
   }
   move(unit, 0, 0)
   if (unit.tactic === 'Hold') {
@@ -140,34 +150,17 @@ function soldier(id, p, role, side, slot, rng) {
   for (const wp of unit.waypoints) move(wp, 0, 0)
   return unit
 }
-export function create(orders = plan(), seed = Math.floor(Math.random() * 2 ** 32), size = 25) {
-  if (!sizes.includes(size)) throw new RangeError('Use 5 to 50 troops in steps of five')
-  const rng = random(seed)
-  const units = []
-  const strategy = opening(rng)
-  const enemy = strategy.orders
-  for (const [side, army] of [orders, enemy].entries()) {
-    army.forEach((p, r) => {
-      for (let i = 0; i < size / 5; i++) {
-        const slot = size === 25 ? i : [2, 1, 3, 0, 4][i % 5]
-        const spawn = i < 5 ? p : { ...p, z: p.z + (side ? -1 : 1) * 3.2 }
-        const u = soldier(units.length, spawn, r, side, slot, rng)
-        if (i >= 5 && (u.tactic !== 'Hold' || p.via?.length)) {
-          u.gz += (side ? -1 : 1) * 2.34
-        }
-        units.push(u)
-      }
-    })
-  }
+function assemble(rng, units, strategy, counts, extra = {}) {
   return {
     rng,
-    size,
+    size: counts[0],
+    counts,
     command: strategy,
     units,
     flags: objectives.map((o) => ({ ...o, meter: 0, owner: -1, held: [0, 0] })),
     tick: 0,
     score: [0, 0],
-    alive: [size, size],
+    alive: [...counts],
     events: [],
     winner: -1,
     impact: null,
@@ -176,12 +169,128 @@ export function create(orders = plan(), seed = Math.floor(Math.random() * 2 ** 3
     destroyed: [],
     screens: [],
     grenades: [],
+    intel: [[], []],
+    limits: { time: 180, score: 100 },
+    sleepers: 0,
+    ...extra,
   }
+}
+// Skirmish: five squad orders and an equal number of troops per side.
+// A campaign passes an object with explicit squads instead (see muster).
+export function create(orders = plan(), seed = Math.floor(Math.random() * 2 ** 32), size = 25) {
+  const rng = random(seed)
+  if (orders && !Array.isArray(orders)) return muster(orders, rng)
+  if (!sizes.includes(size)) throw new RangeError('Use 5 to 50 troops in steps of five')
+  const units = []
+  const strategy = opening(rng)
+  const enemy = strategy.orders
+  for (const [side, army] of [orders, enemy].entries()) {
+    army.forEach((p, r) => {
+      for (let i = 0; i < size / 5; i++) {
+        const slot = size === 25 ? i : [2, 1, 3, 0, 4][i % 5]
+        const drawn = !side && p.slots?.[i]
+        const spawn = i < 5 || drawn ? p : { ...p, z: p.z + (side ? -1 : 1) * 3.2 }
+        const u = soldier(units.length, spawn, r, side, slot, rng, drawn ? { dx: drawn.dx, dz: drawn.dz } : {})
+        if (i >= 5 && !drawn && (u.tactic !== 'Hold' || p.via?.length)) {
+          u.gz += (side ? -1 : 1) * 2.34
+        }
+        u.squad = r
+        u.rank = i
+        u.squadSize = size / 5
+        units.push(u)
+      }
+    })
+  }
+  return assemble(rng, units, strategy, [size, size])
+}
+
+// Fill the five enemy teams of an operation with any number of troops.
+// Riflemen first, then assault, guns, the reserve and marksmen.
+const levyOrder = [0, 1, 0, 2, 4, 3, 1, 0, 2, 4]
+export function levy(orders, { count = 25, tier = 3, gifts = [] } = {}) {
+  const squads = orders.map((order) => ({ order, members: [] }))
+  const kit = enemyIssue[clamp(tier, 0, enemyIssue.length - 1)]
+  for (let i = 0; i < count; i++) {
+    const r = levyOrder[i % levyOrder.length]
+    squads[r].members.push({ role: r, weapon: weaponIndex(kit[r]) })
+  }
+  gifts.forEach((gift, j) => {
+    const squad = squads.find((q, k) => q.members.length && k === [0, 2, 1, 4, 3][j % 5]) ?? squads[0]
+    const m = squad.members.find((m) => !m.gift) ?? squad.members[0]
+    if (!m) return
+    m.gift = gift
+    m.maxHp = 160
+    m.aim = 1.2
+  })
+  return squads.filter((q) => q.members.length)
+}
+
+// Campaign battle. setup = { blue: [{ order, members: [spec] }], enemy:
+// { count, tier, gifts, risen, lying }, red?: squads, limits?: { time, score } }.
+function muster(setup, rng) {
+  const units = []
+  const strategy = opening(rng)
+  function enlist(side, squads) {
+    squads.forEach((squad, k) =>
+      squad.members.forEach((m, i) => {
+        const spec = { ...m, squad: k, rank: i, squadSize: squad.members.length }
+        const shift = spec.dx === undefined ? Math.floor(i / 5) : 0
+        const spawn = shift ? { ...squad.order, z: squad.order.z + (side ? -1 : 1) * 3.2 * shift } : squad.order
+        units.push(soldier(units.length, spawn, m.role, side, [2, 1, 3, 0, 4][i % 5], rng, spec))
+      }),
+    )
+  }
+  enlist(0, setup.blue)
+  const blue = units.length
+  const enemy = setup.enemy ?? {}
+  enlist(1, setup.red ?? levy(strategy.orders, enemy))
+  const risen = enemy.risen ?? 0,
+    lying = Math.min(risen, enemy.lying ?? risen)
+  for (let i = 0; i < risen; i++) units.push(corpse(units.length, rng, i, i < lying, risen))
+  const s = assemble(rng, units, strategy, [blue, units.length - blue], {
+    limits: { time: 180, score: 100, ...setup.limits },
+    mission: setup.mission,
+    risen,
+  })
+  s.sleepers = lying
+  return s
+}
+// The dead lie in no man's land until something disturbs them. A column
+// can also come over the enemy parapet later in the fight.
+function corpse(id, rng, i, lying, total) {
+  const x = rng() * 116 - 58,
+    z = lying ? rng() * 36 - 24 : -46 - rng() * 12
+  const u = soldier(id, { x, z, tactic: 'Advance' }, 0, 1, 2, rng, {
+    kind: 'risen',
+    maxHp: 150,
+    dormant: lying,
+    waitUntil: lying ? 0 : 420 + Math.floor(i * 37 + rng() * 300),
+    pace: 0.8 + rng() * 0.45,
+    squad: 99,
+    rank: i,
+    squadSize: total,
+    smoke: 0,
+    frag: 0,
+  })
+  u.x = x
+  u.z = z
+  move(u, 0, 0)
+  u.waypoints = []
+  u.gx = u.x
+  u.gz = u.z
+  u.yaw = rng() * 6.28
+  return u
 }
 export function assign(s, excluded = []) {
   const choices = s.units.filter((u) => !u.side && u.hp > 0 && !excluded.includes(u.id))
   const p = choices[Math.floor(s.rng() * choices.length)]
   if (!p) return -1
+  return lead(s, p.id)
+}
+// Hand a soldier to a player. Used by random swaps and a chosen lead.
+export function lead(s, id) {
+  const p = s.units[id]
+  if (!p || p.side || !p.hp) return -1
   p.target = -1
   p.pitch = 0
   if (distance(p, { x: p.gx, z: p.gz }) > 0.2) {
@@ -193,8 +302,54 @@ export function assign(s, excluded = []) {
   p.crouch = false
   return p.id
 }
-function damage(s, u, hp, killer) {
-  u.hp = s.drill ? 100 : Math.max(0, u.hp - hp)
+// Sightings and the direction of incoming fire are shared along the line.
+function remember(s, side, x, z) {
+  const list = s.intel[side]
+  for (const c of list)
+    if (Math.abs(c.x - x) < 4 && Math.abs(c.z - z) < 4) {
+      c.x = x
+      c.z = z
+      c.tick = s.tick
+      return
+    }
+  list.push({ x, z, tick: s.tick })
+  if (list.length > 16) list.shift()
+}
+function recall(s, u, w) {
+  let best = w.range + 15,
+    found = null
+  for (const c of s.intel[u.side]) {
+    if (s.tick - c.tick > 150) continue
+    const d = distance(c, u)
+    if (d < best) {
+      best = d
+      found = c
+    }
+  }
+  return found
+}
+function wake(s, u) {
+  if (!u.dormant) return
+  u.dormant = false
+  if (u.lying) s.sleepers--
+  u.lying = false
+  u.alertUntil = s.tick + 300
+  s.events.push({ kind: 'rise', id: u.id, x: u.x, z: u.z })
+  // One body getting up stirs the others around it.
+  for (const t of s.units)
+    if (t.dormant && t.lying && distance(t, u) < 9) t.wakeAt = Math.min(t.wakeAt || 1e9, s.tick + 18 + (t.id % 40))
+}
+function damage(s, u, hp, killer, head = false) {
+  if (u.kind === 'risen') hp *= head ? 1.5 : 0.62
+  else {
+    if (head && u.helmet) hp *= 0.75
+    if (!head && u.armour) hp *= 0.8
+  }
+  if (u.gift === 'ironhide') hp *= 0.5
+  if (u.dormant) wake(s, u)
+  const before = u.hp
+  u.hp = s.drill ? u.maxHp : Math.max(0, u.hp - hp)
+  if (killer) killer.dealt += before - u.hp
   s.events.push({
     kind: 'hit',
     x: u.x,
@@ -208,7 +363,7 @@ function damage(s, u, hp, killer) {
     s.alive[u.side]--
     u.death = s.tick
     if (killer) killer.kills++
-  }
+  } else if (killer && killer.side !== u.side) remember(s, u.side, killer.x, killer.z)
 }
 // One camera rig for the rendered reticle and the host's manual shot calculation.
 export const sight = {
@@ -276,78 +431,119 @@ export function visible(u, t, s, y = eye(u)) {
 
 // Fog limits identification, not the physical flight of a round. Both the
 // assistance on a phone and bot perception must first identify a silhouette.
+// A body lying in the mud is not a target. A Shade blurs into the murk.
 export function identified(u, t, s, d = distance(u, t)) {
-  return d < Math.min(roles[u.role].range, recognition(u.role, s.tick, t)) && visible(u, t, s)
+  if (t.dormant) return false
+  if (t.gift === 'shade' && d > 9 && !(t.recoil > 0.06)) return false
+  const sight = recognition(u.role, s.tick, t) * (u.gift === 'farsight' ? 2 : 1)
+  return d < Math.min(weapons[u.weapon].range, sight) && visible(u, t, s)
 }
-function shoot(s, u, yaw, slope, manual) {
-  const r = roles[u.role],
+// A bipod or sled gun needs a second to settle after moving.
+export const unsteady = (u, w, tick) => (w.brace && (u.walking || tick < u.settleAt) ? w.brace : 1)
+function shoot(s, u, yaw, slope, manual, loose = 0) {
+  const w = weapons[u.weapon],
     rng = s.rng
   const spread =
-    r.spread * (manual ? (u.zoom ? 0.09 : 0.38) : 2.35) * (u.walking ? 1.5 : 1) * (u.crouch ? 0.65 : 1) +
+    (w.spread *
+      (manual ? (u.zoom ? 0.09 : 0.38) : 2.35) *
+      (u.walking ? 1.5 : 1) *
+      (u.crouch ? 0.65 : 1) *
+      unsteady(u, w, s.tick)) /
+      (u.aim * (u.rally > s.tick ? 1.15 : 1)) +
     u.suppression * (manual ? 0.008 : 0.048) +
-    (manual ? u.recoil * 0.021 : 0)
-  yaw += (rng() + rng() - 1) * spread * 2
-  slope += (rng() + rng() - 1) * spread
-  const dx = Math.sin(yaw),
-    dz = -Math.cos(yaw),
-    y = eye(u)
-  u.recoil = Math.min(1, u.recoil + [0.6, 0.24, 0.31, 0.9, 0.42][u.role] * (u.crouch ? 0.65 : 1))
+    (manual ? u.recoil * 0.021 : 0) +
+    loose
+  const rays = []
+  for (let k = 0; k < (w.pellets || 1); k++)
+    rays.push([yaw + (rng() + rng() - 1) * spread * 2, slope + (rng() + rng() - 1) * spread])
+  u.recoil = Math.min(1, u.recoil + w.recoil * (u.crouch ? 0.65 : 1))
   u.ammo--
-  u.cd = r.delay
+  u.cd = w.delay
+  u.shots++
   if (!manual) {
-    if (++u.burst >= (r.delay < 0.2 ? 5 : 1)) {
+    if (++u.burst >= (w.auto ? 5 : 1)) {
       u.cd += 1.06 + rng() * 1.48
       u.burst = 0
     }
   }
-  let end = trace(u.x, y, u.z, dx, slope, dz, Math.min(r.range * 1.35, 76), s.obstacles),
-    victim
-  for (const t of s.units) {
-    if (t.hp <= 0 || t.side === u.side) continue
-    const x = t.x - u.x,
-      z = t.z - u.z,
-      l = dx * x + dz * z
-    if (l < 0 || l > end) continue
-    const miss = Math.abs(x * dz - z * dx),
-      impact = y + l * slope
-    if (miss >= 2 || impact > eye(t) + 1) continue
-    // A round passing the outside of a corner can come within the body's
-    // tolerance on the other side. The hit and suppression must not wrap it.
-    const along = Math.hypot(x, z)
-    if (along && trace(u.x, y, u.z, x / along, (impact - y) / along, z / along, along, s.obstacles) < along)
-      continue
-    t.suppression = Math.min(1, t.suppression + (u.role === 2 ? 0.55 : 0.18))
-    if (miss < (manual ? 0.46 : 0.34) && impact > height(t.x, t.z) && impact < eye(t) + 0.32) {
-      end = l
-      victim = t
+  if (w.heat) {
+    u.heat = Math.min(1, u.heat + w.heat)
+    if (u.heat >= 1) u.overheat = true
+  }
+  if (w.jam && rng() < w.jam) {
+    u.jam = w.clear / u.handling
+    s.events.push({ kind: 'jam', id: u.id, x: u.x, z: u.z })
+  }
+  // Armour-piercing rounds only stop on stone and earth.
+  const walls = w.pierce ? s.obstacles.filter((c) => c.kind === 'stone') : s.obstacles
+  const reach = Math.min(w.range * 1.35, 76),
+    y = eye(u)
+  let struck = false
+  rays.forEach(([yaw, slope], k) => {
+    const dx = Math.sin(yaw),
+      dz = -Math.cos(yaw)
+    let end = trace(u.x, y, u.z, dx, slope, dz, reach, walls),
+      victim
+    for (const t of s.units) {
+      if (t.hp <= 0 || t.side === u.side || t.dormant) continue
+      const x = t.x - u.x,
+        z = t.z - u.z,
+        l = dx * x + dz * z
+      if (l < 0 || l > end) continue
+      const miss = Math.abs(x * dz - z * dx),
+        impact = y + l * slope
+      if (miss >= 2 || impact > eye(t) + 1) continue
+      // A round passing the outside of a corner can come within the body's
+      // tolerance on the other side. The hit and suppression must not wrap it.
+      const along = Math.hypot(x, z)
+      if (along && trace(u.x, y, u.z, x / along, (impact - y) / along, z / along, along, walls) < along)
+        continue
+      if (!k) {
+        t.suppression = Math.min(1, t.suppression + (w.model === 2 ? 0.55 : 0.18) / t.nerve)
+        // The crack tells the target roughly where the shooter is.
+        const fuzz = ((u.id * 7919 + s.tick * 31) % 1000) / 1000 - 0.5
+        remember(s, t.side, u.x + fuzz * along * 0.2, u.z - fuzz * along * 0.15)
+      }
+      if (miss < (manual ? 0.46 : 0.34) && impact > height(t.x, t.z) && impact < eye(t) + 0.32) {
+        end = l
+        victim = t
+      }
     }
-  }
-  s.events.push({
-    kind: 'shot',
-    role: u.role,
-    stopped: !victim && end < Math.min(r.range * 1.35, 76),
-    id: u.id,
-    x: u.x,
-    y,
-    z: u.z,
-    dx,
-    dz,
-    ex: u.x + dx * end,
-    ey: y + slope * end,
-    ez: u.z + dz * end,
+    if (!k)
+      s.events.push({
+        kind: 'shot',
+        role: w.model,
+        gun: u.weapon,
+        stopped: !victim && end < reach,
+        id: u.id,
+        x: u.x,
+        y,
+        z: u.z,
+        dx,
+        dz,
+        ex: u.x + dx * end,
+        ey: y + slope * end,
+        ez: u.z + dz * end,
+      })
+    if (victim) {
+      struck = true
+      const head = y + slope * end > eye(victim) + 0.02
+      damage(s, victim, w.damage * (head ? 1.65 : 1) * (manual ? 1.28 : 0.76), u, head)
+    }
   })
-  if (victim) {
-    const head = y + slope * end > eye(victim) + 0.02
-    damage(s, victim, r.damage * (head ? 1.65 : 1) * (manual ? 1.28 : 0.76), u)
-  }
+  if (struck) u.hits++
+  // Gunfire carries. Bodies close by begin to stir.
+  if (s.sleepers)
+    for (const t of s.units)
+      if (t.lying && distance(t, u) < 24) t.wakeAt = Math.min(t.wakeAt || 1e9, s.tick + 24 + (t.id % 45))
 }
 function seek(s, u) {
-  let near = roles[u.role].range
+  let near = weapons[u.weapon].range
   let chosen = null
   const dx = Math.sin(u.yaw),
     dz = -Math.cos(u.yaw)
   for (const t of s.units) {
-    if (t.side === u.side || t.hp <= 0) continue
+    if (t.side === u.side || t.hp <= 0 || t.dormant) continue
     const d = distance(t, u)
     if (d >= near || !d) continue
     // A close footstep or a nearby weapon can draw a turn. Neither reveals
@@ -361,11 +557,54 @@ function seek(s, u) {
   if (chosen) {
     u.target = chosen.id
     u.readyAt = s.tick + 9 + ((u.id * 7) % 11) + Math.round(near * 0.92) + (chosen.crouch ? 6 : 0)
+    remember(s, u.side, chosen.x, chosen.z)
   }
   return chosen
 }
+// Follow a cached route, rebuild it when cover falls, and step around a
+// soldier who has stalled against a corner or another man.
+function walk(s, u, goal, speed) {
+  const path = u.path
+  while (path.length > 1 && (distance(u, path[0]) < 0.17 || walkable(u, path[1], s.obstacles))) path.shift()
+  if (
+    !path.length ||
+    u.breachCount !== s.destroyed.length ||
+    distance(goal, path[path.length - 1]) > 1.3 ||
+    ((s.tick + u.id) % 18 === 0 && !walkable(u, path[0], s.obstacles))
+  ) {
+    u.path = pathTo(u, goal, s.obstacles)
+    u.breachCount = s.destroyed.length
+  }
+  const wp = u.path.length === 1 ? goal : u.path[0]
+  const len = Math.max(0.08, distance(wp, u))
+  const dx = (wp.x - u.x) / len,
+    dz = (wp.z - u.z) / len
+  move(u, dx * speed, dz * speed, s.obstacles)
+  u.walking = true
+  u.moveYaw = Math.atan2(dx, -dz)
+  if (!u.stuck || distance(u, u.stuck) > 0.6) u.stuck = { x: u.x, z: u.z, tick: s.tick }
+  else if (s.tick - u.stuck.tick > 75) {
+    const a = u.moveYaw + (u.id % 2 ? 1.57 : -1.57)
+    u.detour = { x: u.x + Math.sin(a) * 2.6, z: u.z - Math.cos(a) * 2.6, until: s.tick + 36 }
+    u.path = []
+    u.stuck = null
+  }
+  return { dx, dz }
+}
+function turnTo(u, yaw, rate) {
+  const turn = Math.atan2(Math.sin(yaw - u.yaw), Math.cos(yaw - u.yaw))
+  u.yaw += clamp(turn, -rate, rate)
+  return turn
+}
+function lob(s, u, target) {
+  const d = distance(u, target)
+  const pitch = 0.5 * Math.asin(clamp((9.81 * d * 0.93) / 225, 0, 1))
+  const yaw = Math.atan2(target.x - u.x, u.z - target.z)
+  throwFrag(s, u, Math.sin(yaw), Math.cos(yaw), pitch)
+}
 function bot(s, u) {
-  const r = roles[u.role]
+  const r = roles[u.role],
+    w = weapons[u.weapon]
   // Scan intermittently, but never track a cached target through cover.
   let target = s.units[u.target]
   if (target && (!target.hp || !identified(u, target, s))) {
@@ -375,6 +614,10 @@ function bot(s, u) {
   }
   if (!target && (s.tick + u.id) % 8 === 0) target = seek(s, u)
   if (target || u.suppression > 0.1) u.alertUntil = s.tick + 120
+  // Without a target of his own, a soldier still reacts to what the
+  // squad has seen and to the direction of incoming fire.
+  const threat = target || s.drill ? null : recall(s, u, w)
+  if (target && u.load > 0 && w.reload === 'single' && u.ammo >= 2) u.load = 0
   let x = u.gx,
     z = u.gz
   const holding = u.tactic === 'Hold'
@@ -388,7 +631,7 @@ function bot(s, u) {
     (s.tick + u.id) % 90 === 0 &&
     u.role !== 2 &&
     u.role !== 3 &&
-    u.id % (s.size / 5) >= Math.ceil((s.size / 5) * 0.4) &&
+    u.rank >= Math.ceil(u.squadSize * 0.4) &&
     s.flags.find((f) => f.name === u.order)?.owner === u.side
   ) {
     const choices = s.flags.filter((f) => f.owner !== u.side)
@@ -407,7 +650,7 @@ function bot(s, u) {
   if (!holding && !staging && u.role === 4) {
     let best = 16
     for (const t of s.units) {
-      if (t === u || t.side !== u.side || !t.hp || t.hp >= 80) continue
+      if (t === u || t.side !== u.side || !t.hp || t.hp >= t.maxHp * 0.8 || t.kind === 'risen') continue
       const d = distance(u, t)
       if (d < best) {
         best = d
@@ -423,7 +666,7 @@ function bot(s, u) {
     target &&
     !s.command.screen &&
     u.smoke &&
-    (u.suppression > 0.1 || u.hp < 100) &&
+    (u.suppression > 0.1 || u.hp < u.maxHp) &&
     distance(u, target) > 8 &&
     distance(u, target) < 21 &&
     !holding
@@ -433,16 +676,25 @@ function bot(s, u) {
     throwSmoke(s, u, Math.sin(yaw), Math.cos(yaw), Math.min(10, distance(u, target) * 0.65))
     s.command.screen = true
   }
+  // Riflemen and assault troops bomb a man dug in behind a parapet.
+  if (!s.drill && target && u.frag && u.role < 2 && target.crouch && s.tick >= (u.lobAt ?? 600)) {
+    const d = distance(u, target)
+    if (d > 9 && d < 22 && (s.tick + u.id) % 30 === 0) {
+      u.lobAt = s.tick + 240
+      if (s.rng() < 0.45) lob(s, u, target)
+    }
+  }
+  const danger = target ?? threat
   if (
     !s.drill &&
-    target &&
+    danger &&
     !holding &&
     !staging &&
-    (u.load > 0 || u.suppression > 0.46) &&
+    (u.load > 0 || u.suppression > 0.46 || u.hp < u.maxHp * 0.35) &&
     (s.tick + u.id) % 12 === 0 &&
     s.tick >= (u.coverUntil ?? 0)
   ) {
-    u.shelter = shelter(u, target, s.obstacles)
+    u.shelter = shelter(u, danger, s.obstacles)
     u.coverUntil = s.tick + 48
   }
   const diving = u.shelter && s.tick < u.coverUntil && !holding
@@ -450,9 +702,45 @@ function bot(s, u) {
     x = u.shelter.x
     z = u.shelter.z
   }
+  // Get clear of a live grenade.
+  let dodging = false
+  for (const g of s.grenades) {
+    const gd = distance(g, u)
+    if (g.fuse - s.tick < 50 && gd < 5.5) {
+      const k = 7 / Math.max(0.3, gd)
+      x = u.x + (u.x - g.x) * k
+      z = u.z + (u.z - g.z) * k
+      dodging = true
+      break
+    }
+  }
+  // At the post, find a firing position behind cover that faces the threat.
+  let settled = false
+  if (!s.drill && !staging && !diving && !dodging && !target && u.role !== 4) {
+    const site = { x: u.gx, z: u.gz }
+    if (distance(u, site) < 7) {
+      settled = true
+      const key = Math.round(u.gx * 8) * 100000 + Math.round(u.gz * 8) + s.destroyed.length * 1e9
+      if (u.nestKey !== key && (s.tick + u.id) % 15 === 0) {
+        u.nestKey = key
+        const front = threat ?? { x: u.gx, z: u.gz + (u.side ? 30 : -30) }
+        const spot = shelter(site, front, s.obstacles)
+        u.nest = spot && distance(spot, site) < 5 ? spot : null
+      }
+      if (u.nest) {
+        x = u.nest.x
+        z = u.nest.z
+      }
+    }
+  }
+  if (u.detour && s.tick < u.detour.until && !diving && !dodging) {
+    x = u.detour.x
+    z = u.detour.z
+  }
   const goal = { x, z }
   move(goal, 0, 0, s.obstacles)
   const d = distance(goal, u)
+  u.remaining = d + u.waypoints.length * 14
   // Alternate overwatch in short bounds. Men already beside a parapet
   // can stay put to cover the crossing while their squadmates move up.
   const overwatch =
@@ -463,54 +751,55 @@ function bot(s, u) {
     (Math.floor((s.tick + u.role * 25) / 88) + (u.id % 5)) % 2 === 0
   const stop =
     !diving &&
+    !dodging &&
     target &&
     (overwatch ||
-      (!staging && !holding && (u.role === 3 || (u.role === 2 && d < 8))) ||
+      (!staging && !holding && (u.role === 3 || w.scope || ((u.role === 2 || w.brace) && d < 8))) ||
       distance(target, u) < 5)
   const brace = s.impact && fuze(s.tick) < 0.58 && distance(s.impact, u) < 9
+  // Men at rest keep their heads down and look over the top now and then.
+  // A guard on a hold watches more. Any alarm brings everyone up to look.
+  const watch = holding ? 95 : 60
+  const peek = (s.tick + u.id * 23) % 160 < watch || (threat && (s.tick + u.id * 7) % 70 < 45)
+  const resting = settled && d < 1 && !peek && !dodging
   u.crouch =
     !!brace ||
     !!(diving && d < 1.6) ||
-    (!!target && (u.suppression > 0.54 || ((stop || holding) && u.cd > 0.4)))
+    (!!target && (u.suppression > 0.54 || ((stop || holding) && u.cd > 0.4))) ||
+    (!target && (resting || (u.hp < u.maxHp * 0.35 && settled)))
   if (d > 0.8 && !stop) {
-    // Reuse a route until its destination changes, the unit is displaced or cover falls.
-    const path = u.path
-    while (path.length > 1 && (distance(u, path[0]) < 0.17 || walkable(u, path[1], s.obstacles))) path.shift()
-    if (
-      !path.length ||
-      u.breachCount !== s.destroyed.length ||
-      distance(goal, path[path.length - 1]) > 1.3 ||
-      ((s.tick + u.id) % 18 === 0 && !walkable(u, path[0], s.obstacles))
-    ) {
-      u.path = pathTo(u, goal, s.obstacles)
-      u.breachCount = s.destroyed.length
-    }
-    const wp = u.path.length === 1 ? goal : u.path[0]
-    const len = Math.max(0.08, distance(wp, u))
-    const dx = (wp.x - u.x) / len,
-      dz = (wp.z - u.z) / len
     const patrol = !holding && u.alertUntil < s.tick && Math.abs(u.z) > 8 && s.tick < 750
     const pace = u.crouch
       ? 0.39
-      : diving
+      : diving || dodging
         ? 0.98
         : patrol
           ? (Math.abs(u.z) > 28 ? 0.61 : 0.36) + (u.id % 5) * 0.012
           : target
             ? 0.62
             : 0.83
-    const speed = r.speed * step * pace * (1 - 0.4 * u.suppression)
-    move(u, dx * speed, dz * speed, s.obstacles)
-    u.walking = true
-    u.moveYaw = Math.atan2(dx, -dz)
+    let speed =
+      r.speed * (w.speed ?? 1) * u.pace * (u.armour ? 0.9 : 1) * step * pace * (1 - 0.4 * u.suppression)
+    // Keep the squad together. A man well ahead of the rest slows to let them close up.
+    if (!target && !diving && !dodging && u.squadSize > 1) {
+      const mean = s.cohesion?.get(u.side * 1000 + u.squad)
+      if (mean !== undefined && u.remaining + 8 < mean) speed *= 0.35
+    }
+    walk(s, u, goal, speed)
     if (!target) u.yaw = u.moveYaw
-  }
-  if (!target && !u.walking && u.side && !s.drill && s.tick > 60 && s.tick > u.alertUntil) {
+  } else u.stuck = null
+  if (!target && !u.walking && !s.drill && s.tick > 60) {
     // Scan the approach after reaching a post, including after a turn
     // around a sandbag that would otherwise leave the guard facing away.
-    const yaw = Math.PI + 0.78 * Math.sin(s.tick * 0.022 + u.id)
-    u.yaw += clamp(Math.atan2(Math.sin(yaw - u.yaw), Math.cos(yaw - u.yaw)), -0.074, 0.074)
+    // Turn toward reported contacts and shots fired from the fog.
+    if (threat) {
+      const yaw = Math.atan2(threat.x - u.x, u.z - threat.z) + 0.22 * Math.sin(s.tick * 0.05 + u.id)
+      turnTo(u, yaw, 0.1)
+    } else if (s.tick > u.alertUntil && (u.side || settled)) {
+      turnTo(u, (u.side ? Math.PI : 0) + 0.78 * Math.sin(s.tick * 0.022 + u.id), 0.074)
+    }
   }
+  if (threat && !target && !s.drill) suppress(s, u, w, threat)
   if (target) {
     // Movement and bracing can put a wall between the eyes and the target
     // on the actual trigger tick. Recheck from the final stance and position.
@@ -519,16 +808,78 @@ function bot(s, u) {
       u.burst = 0
       return
     }
-    const turn = Math.atan2(target.x - u.x, u.z - target.z) - u.yaw
-    const angle = Math.atan2(Math.sin(turn), Math.cos(turn))
-    u.yaw += clamp(angle, -0.126, 0.126)
-    if (Math.abs(angle) < 0.127 && u.cd <= 0 && !u.load && u.ammo && s.tick >= u.readyAt) {
+    const angle = turnTo(u, Math.atan2(target.x - u.x, u.z - target.z), 0.126)
+    if (Math.abs(angle) < 0.127 && ready(u) && s.tick >= u.readyAt) {
       shoot(s, u, u.yaw, (eye(target) - 0.22 - eye(u)) / Math.max(0.5, distance(u, target)), false)
     }
   }
 }
+const ready = (u) => u.cd <= 0 && !u.load && u.ammo > 0 && !u.jam && !u.overheat
+// Fire into the area of a reported contact to keep heads down, if the
+// muzzle is clear of the parapet. Bolt rifles fire slow aimed rounds.
+function suppress(s, u, w, threat) {
+  if (u.crouch || u.suppression > 0.6 || !ready(u) || s.tick < u.readyAt) return
+  // Rifles answer incoming fire. Automatic weapons also sweep a reported position.
+  if (!w.auto && (u.suppression < 0.05 || (u.role !== 0 && u.role !== 3))) return
+  const td = distance(u, threat)
+  if (td < 5 || td > w.range) return
+  const yaw = Math.atan2(threat.x - u.x, u.z - threat.z)
+  if (Math.abs(Math.atan2(Math.sin(yaw - u.yaw), Math.cos(yaw - u.yaw))) > 0.2) return
+  const y = eye(u),
+    slope = (height(threat.x, threat.z) + 1.05 - y) / td
+  if (trace(u.x, y, u.z, Math.sin(yaw), slope, -Math.cos(yaw), td, s.obstacles) < td - 2.5) return
+  shoot(s, u, yaw, slope, false, 0.035)
+  if (!w.auto) u.cd += 1.8 + s.rng() * 2.4
+}
+// The dead do not take cover, feel fear or carry a working rifle. They
+// hunt by noise and movement, shamble, then lunge over the last metres.
+function ghoul(s, u) {
+  u.crouch = false
+  u.suppression = 0
+  if (s.tick < u.waitUntil) return
+  let prey = s.units[u.target]
+  if (!prey?.hp || prey.side === u.side || (s.tick + u.id) % 10 === 0) {
+    let best = 40
+    prey = null
+    for (const t of s.units) {
+      if (!t.hp || t.side === u.side || t.dormant) continue
+      const d = distance(t, u)
+      const reach = t.recoil > 0.06 ? 40 : t.walking && !t.crouch ? 24 : 12
+      if (d < Math.min(best, reach)) {
+        best = d
+        prey = t
+      }
+    }
+    u.target = prey ? prey.id : -1
+  }
+  let goal
+  if (prey) goal = { x: prey.x, z: prey.z }
+  else {
+    const open = s.flags.filter((f) => f.owner !== u.side)
+    const f = open.length ? open.reduce((a, b) => (distance(a, u) < distance(b, u) ? a : b)) : null
+    goal = f ? { x: f.x + ((u.id * 13) % 9) - 4, z: f.z + ((u.id * 7) % 5) - 2 } : { x: u.x, z: 44 }
+  }
+  move(goal, 0, 0, s.obstacles)
+  const d = distance(goal, u)
+  if (prey && d < 1.3) {
+    turnTo(u, Math.atan2(prey.x - u.x, u.z - prey.z), 0.3)
+    if (u.cd <= 0) {
+      u.cd = 1.05
+      u.recoil = 0.5
+      s.events.push({ kind: 'claw', id: u.id, x: u.x, z: u.z })
+      damage(s, prey, 23, u)
+      prey.suppression = Math.max(prey.suppression, prey.gift === 'ironhide' ? 0 : 1)
+    }
+    return
+  }
+  if ((s.tick + u.id * 17) % 170 === 0) s.events.push({ kind: 'moan', id: u.id, x: u.x, z: u.z })
+  if (d < 0.6) return
+  const speed = (prey && d < 9 ? 4.3 : 1.5) * u.pace * step
+  walk(s, u, goal, speed)
+  u.yaw = u.moveYaw
+}
 function throwSmoke(s, u, a, b, range) {
-  u.smoke = 0
+  u.smoke--
   const length = wall(u.x, eye(u) + 0.8, u.z, a, 0, -b, range, s.obstacles)
   const cloud = {
     x: clamp(u.x + a * length, -field.x, field.x),
@@ -541,8 +892,24 @@ function throwSmoke(s, u, a, b, range) {
   s.screens.push(cloud)
   s.events.push({ kind: 'throw', id: u.id, x: u.x, z: u.z })
 }
+function throwFrag(s, u, a, b, pitch) {
+  u.frag--
+  const speed = 15 * Math.cos(pitch)
+  s.grenades.push({
+    id: u.id,
+    x: u.x,
+    y: eye(u),
+    z: u.z,
+    vx: a * speed,
+    vy: 15 * Math.sin(pitch),
+    vz: -b * speed,
+    fuse: s.tick + 51,
+  })
+  s.events.push({ kind: 'throw', id: u.id, x: u.x, z: u.z })
+}
 function player(s, u, input) {
-  const r = roles[u.role]
+  const r = roles[u.role],
+    w = weapons[u.weapon]
   u.yaw = input.yaw
   u.pitch = input.pitch
   u.zoom = input.zoom
@@ -550,31 +917,19 @@ function player(s, u, input) {
   const a = Math.sin(u.yaw),
     b = Math.cos(u.yaw)
   const v =
-    (step * r.speed * (u.crouch ? 0.44 : u.zoom ? 0.58 : 0.94)) / Math.max(1, Math.hypot(input.x, input.z))
+    (step * r.speed * (w.speed ?? 1) * u.pace * (u.armour ? 0.9 : 1) * (u.crouch ? 0.44 : u.zoom ? 0.58 : 0.94)) /
+    Math.max(1, Math.hypot(input.x, input.z))
   const forward = (input.x * b + input.z * a) * v,
     across = (input.x * a - input.z * b) * v
   move(u, forward, across, s.obstacles)
   if (forward || across) u.moveYaw = Math.atan2(forward, -across)
-  if (input.frag && u.frag) {
-    u.frag = 0
-    const pitch = clamp(input.pitch + 0.49, -0.28, 1.08)
-    const speed = 15 * Math.cos(pitch)
-    s.grenades.push({
-      id: u.id,
-      x: u.x,
-      y: eye(u),
-      z: u.z,
-      vx: a * speed,
-      vy: 15 * Math.sin(pitch),
-      vz: -b * speed,
-      fuse: s.tick + 51,
-    })
-    s.events.push({ kind: 'throw', id: u.id, x: u.x, z: u.z })
-  }
-  if (input.smoke && u.smoke) throwSmoke(s, u, a, b, clamp(13 + input.pitch * 11, 5, 19))
+  if (input.frag && u.frag > 0) throwFrag(s, u, a, b, clamp(input.pitch + 0.49, -0.28, 1.08))
+  if (input.smoke && u.smoke > 0) throwSmoke(s, u, a, b, clamp(13 + input.pitch * 11, 5, 19))
   u.walking = !!(input.x || input.z)
-  if (input.reload && !u.load && u.ammo < r.magazine) u.load = 1.85
-  if (input.fire && !u.load && u.cd <= 0 && u.ammo) {
+  if (input.reload && !u.load && !u.jam && u.ammo < w.magazine) u.load = reloadTime(w, u.ammo) / u.handling
+  // A tube or a shotgun can be fired between cartridges.
+  if (input.fire && u.load > 0 && w.reload === 'single' && u.ammo > 0) u.load = 0
+  if (input.fire && ready(u)) {
     // Align muzzle with the over-shoulder camera. Soft aim assist inside a narrow cone.
     const aim = u.zoom ? 1 : 0,
       offset = sight.offset(aim),
@@ -585,11 +940,11 @@ function player(s, u, input) {
       slope = Math.tan(u.pitch) + rise / zero,
       best = u.zoom ? 0.04 : 0.066
     for (const t of s.units) {
-      if (!t.hp || t.side === u.side) continue
+      if (!t.hp || t.side === u.side || t.dormant) continue
       const x = t.x - u.x,
         z = t.z - u.z,
         l = a * x - b * z
-      if (l <= 0 || l > r.range * 1.35) continue
+      if (l <= 0 || l > w.range * 1.35) continue
       const h = eye(t) - 0.17 - eye(u),
         off = x * b + z * a
       const delta = Math.hypot(off - offset, h - rise - l * Math.tan(u.pitch)) / (l + back)
@@ -615,7 +970,7 @@ function grenades(s) {
         if (!u.hp || (u.side === owner.side && u !== owner)) continue
         const d = distance(g, u)
         if (d > 6 || blastShielded(g, u, s.obstacles)) continue
-        u.suppression = 1
+        if (u.kind !== 'risen' && u.gift !== 'ironhide') u.suppression = 1
         damage(s, u, (6 - d) * (u.crouch ? 18 : 27), u === owner ? undefined : owner)
       }
       continue
@@ -646,7 +1001,11 @@ function grenades(s) {
 function control(s) {
   for (const f of s.flags) {
     let diff = 0
-    for (const u of s.units) if (u.hp && distance(u, f) < 7) diff += u.side ? -1 : 1
+    for (const u of s.units)
+      if (u.hp && !u.dormant && distance(u, f) < 7) {
+        diff += u.side ? -1 : 1
+        u.flagTime += step
+      }
     f.meter = clamp(f.meter + clamp(diff, -3, 3) * step * 0.27, -1, 1)
     if (f.meter === 1) f.owner = 0
     if (f.meter === -1) f.owner = 1
@@ -656,9 +1015,33 @@ function control(s) {
       f.held[f.owner]++
     }
   }
-  if (!s.alive[0] || !s.alive[1] || Math.max(...s.score) >= 100 || s.tick >= 30 * 180) {
-    const diff = s.score[0] - s.score[1] || s.alive[0] - s.alive[1]
-    s.winner = !s.alive[0] ? 1 : !s.alive[1] ? 0 : diff > 0 ? 0 : diff < 0 ? 1 : 2
+  // Bodies still lying in the mud do not hold the line.
+  const red = s.alive[1] - s.sleepers
+  if (!s.alive[0] || red <= 0 || Math.max(...s.score) >= s.limits.score || s.tick >= 30 * s.limits.time) {
+    const diff = s.score[0] - s.score[1] || s.alive[0] - red
+    s.winner = !s.alive[0] ? 1 : red <= 0 ? 0 : diff > 0 ? 0 : diff < 0 ? 1 : 2
+  }
+}
+// Heal, rally and ring. Called once a second for each living soldier.
+function presence(s, u) {
+  const mender = u.gift === 'mender'
+  if ((u.role === 4 && u.kind !== 'risen') || mender) {
+    const reach = mender ? 7 : 5
+    for (const t of s.units) {
+      if (!t.hp || t.side !== u.side || t.kind === 'risen' || t.hp >= t.maxHp || t.aid === s.tick) continue
+      if (distance(u, t) >= reach) continue
+      const gain = Math.min(t.maxHp, t.hp + (mender ? 9 : 10)) - t.hp
+      t.hp += gain
+      t.aid = s.tick
+      u.healed += gain
+    }
+  }
+  if (u.gift === 'bugle')
+    for (const t of s.units) if (t.hp && t.side === u.side && distance(u, t) < 15) t.rally = s.tick + 36
+  if (u.gift === 'bell' && s.tick >= 300 && s.tick % 360 === 0) {
+    s.events.push({ kind: 'bell', id: u.id, x: u.x, z: u.z })
+    for (const t of s.units)
+      if (t.lying && distance(t, u) < 48) t.wakeAt = Math.min(t.wakeAt || 1e9, s.tick + 12 + (t.id % 80))
   }
 }
 export function advance(s, inputs = {}) {
@@ -666,39 +1049,73 @@ export function advance(s, inputs = {}) {
   if (s.winner !== -1) return
   s.tick++
   if (!s.drill && s.tick >= 480 && s.tick % 60 === 0) command(s)
+  if (s.tick % 15 === 0) {
+    const sums = new Map()
+    for (const u of s.units) {
+      if (!u.hp || u.dormant || u.kind === 'risen' || inputs[u.id] || u.remaining === undefined) continue
+      const key = u.side * 1000 + u.squad,
+        v = sums.get(key) ?? [0, 0]
+      v[0] += u.remaining
+      v[1]++
+      sums.set(key, v)
+    }
+    s.cohesion = new Map([...sums].map(([k, [sum, n]]) => [k, sum / n]))
+  }
   for (const u of s.units) {
     if (!u.hp) continue
+    if (u.dormant) {
+      // A body lies still until the living come close, or a noise or bell wakes it.
+      if ((s.tick + u.id) % 6 === 0) {
+        if (u.wakeAt && s.tick >= u.wakeAt) wake(s, u)
+        else
+          for (const t of s.units)
+            if (t.hp && t.side !== u.side && distance(t, u) < (t.crouch ? 5.5 : 10)) {
+              wake(s, u)
+              break
+            }
+      }
+      continue
+    }
+    const w = weapons[u.weapon]
     u.cd -= step
     u.recoil = Math.max(0, u.recoil - step * 1.65)
-    u.suppression = Math.max(0, u.suppression - step * 0.6)
+    u.suppression = Math.max(0, u.suppression - step * 0.6 * u.nerve * (u.rally > s.tick ? 3 : 1))
+    if (u.gift === 'ironhide') u.suppression = 0
+    if (u.jam > 0) u.jam = Math.max(0, u.jam - step)
+    if (u.heat > 0) {
+      u.heat = Math.max(0, u.heat - step * (w.cool ?? 0.3))
+      if (u.overheat && u.heat < 0.35) u.overheat = false
+    }
     if (u.load > 0) {
       u.load = Math.max(0, u.load - step)
-      if (!u.load) u.ammo = roles[u.role].magazine
-    } else if (!u.ammo) u.load = 2
-    if (u.role === 4 && s.tick % 30 === 0) {
-      for (const t of s.units) {
-        if (t.hp && t.side === u.side && t.hp < 100 && t.aid !== s.tick && distance(u, t) < 5) {
-          t.hp = Math.min(100, t.hp + 10)
-          t.aid = s.tick
-        }
+      if (!u.load) {
+        if (w.reload === 'single') {
+          u.ammo++
+          if (u.ammo < w.magazine) u.load = w.perRound / u.handling
+        } else u.ammo = w.magazine
       }
-    }
+    } else if (!u.ammo && !u.jam && u.kind !== 'risen') u.load = reloadTime(w, 0) / u.handling
+    if (s.tick % 30 === 0 && u.kind !== 'risen') presence(s, u)
     const oldX = u.x,
       oldZ = u.z
     u.walking = false
     // Taking control should still count toward this soldier's route.
     if (u.waypoints.length && distance(u, u.waypoints[0]) < (inputs[u.id] ? 3 : 1.6)) u.waypoints.shift()
     if (inputs[u.id]) player(s, u, inputs[u.id])
+    else if (u.kind === 'risen') ghoul(s, u)
     else bot(s, u)
     if (u.walking) {
       // One half-cycle per footfall, measured after collision resolution.
       const travelled = Math.hypot(u.x - oldX, u.z - oldZ)
       u.walking = travelled > 0.002
-      if (u.walking) u.cycle += (Math.PI * travelled) / strideLength(u.crouch)
+      if (u.walking) {
+        u.cycle += (Math.PI * travelled) / strideLength(u.crouch)
+        u.settleAt = s.tick + 30
+      }
     }
     for (let i = 0; i < u.id; i++) {
       const t = s.units[i]
-      if (!t.hp || Math.abs(t.x - u.x) > 0.85 || Math.abs(t.z - u.z) > 0.85) continue
+      if (!t.hp || t.dormant || Math.abs(t.x - u.x) > 0.85 || Math.abs(t.z - u.z) > 0.85) continue
       const d = distance(t, u)
       if (d < 0.85) {
         const scale = ((0.85 - d) * 0.5) / (d || 1)
@@ -735,7 +1152,8 @@ export function advance(s, inputs = {}) {
       const d = distance(p, u)
       if (u.hp && d < 9) {
         const sheltered = blastShielded(p, u, s.obstacles)
-        u.suppression = Math.max(u.suppression, sheltered ? 0.38 : 1)
+        if (u.kind !== 'risen' && u.gift !== 'ironhide')
+          u.suppression = Math.max(u.suppression, sheltered ? 0.38 : 1)
         damage(s, u, (9 - d) * (u.crouch ? 6 : 14) * (sheltered ? 0.24 : 1))
       }
     }

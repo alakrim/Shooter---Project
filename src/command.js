@@ -76,7 +76,7 @@ export function opening(rng) {
 export function command(s) {
   const cmd = s.command,
     priority = operations[cmd.index].priority
-  const red = s.units.slice(s.size).filter((u) => u.hp)
+  const red = s.units.filter((u) => u.side === 1 && u.hp && u.kind !== 'risen')
   const held = s.flags.filter((f) => f.owner === 1)
   const field = s.flags.filter((f) => f.owner !== 1)
   if (!field.length || !red.length) return
@@ -91,7 +91,7 @@ export function command(s) {
     })
   }
   if (cmd.reserve === -1) {
-    const pressured = s.flags.some((f) => f.meter > 0.1) || red.length < s.size
+    const pressured = s.flags.some((f) => f.meter > 0.1) || red.length < s.counts[1] - (s.risen ?? 0)
     if (!pressured && s.tick < 720) return
     const reserve = red.filter((u) => u.role === 4)
     if (!reserve.length) return

@@ -46,9 +46,10 @@ test('manual trigger hits an enemy, respects fire delay and reloads', () => {
   assert.equal(p.kills, 1)
   advance(s, control)
   assert.equal(p.ammo, 7)
+  // The Lebel's tube takes one cartridge at a time.
   Object.assign(control[0], { fire: false, reload: true })
   advance(s, control)
-  assert.ok(p.load > 1)
+  assert.ok(p.load > 0.25)
   control[0].reload = false
   for (let i = 0; i < 60; i++) advance(s, control)
   assert.equal(p.ammo, 8)
