@@ -54,33 +54,3 @@ test('bots keep the orders given on the map', () => {
   }
   for (const u of pinned) assert.equal(u.order, 'C')
 })
-
-// The dead hunt by sound: a rifle shot nearby wakes a lying body and draws it.
-test('gunfire wakes the dead lying nearby and they come for the living', () => {
-  const s = create(
-    {
-      blue: [{ order: { x: 0, z: 40, tactic: 'Hold' }, members: [{ role: 0 }, { role: 0 }] }, ...Array.from({ length: 4 }, () => ({ order: { x: 0, z: 45, tactic: 'Hold' }, members: [] }))],
-      enemy: { count: 2, risen: 3, lying: 3 },
-    },
-    9,
-  )
-  const dead = s.units.filter((u) => u.kind === 'risen')
-  const shooter = s.units[0]
-  dead.forEach((u, i) => {
-    u.x = shooter.x - 4 + i * 4
-    u.z = shooter.z - 18
-    u.gx = u.x
-    u.gz = u.z
-  })
-  assert.ok(dead.every((u) => u.dormant))
-  for (let i = 0; i < 20; i++) advance(s)
-  assert.ok(dead.every((u) => u.dormant), 'quiet soldiers 18 m away do not wake them')
-  shooter.target = -1
-  const input = { fire: true, yaw: Math.PI, pitch: 0, x: 0, z: 0 }
-  for (let i = 0; i < 100; i++) advance(s, { [shooter.id]: input })
-  assert.ok(dead.some((u) => !u.dormant), 'gunfire woke the dead')
-  const woke = dead.filter((u) => !u.dormant)
-  const before = woke.map((u) => distance(u, shooter))
-  for (let i = 0; i < 120; i++) advance(s, { [shooter.id]: { x: 0, z: 0, yaw: Math.PI, pitch: 0 } })
-  woke.forEach((u, i) => assert.ok(!u.hp || distance(u, shooter) < before[i], 'risen closed in'))
-})

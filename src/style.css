@@ -1658,10 +1658,6 @@ dialog.debrief {
 .tags .hurt {
   color: var(--red);
 }
-.tags .gift,
-dialog .gift {
-  color: #ffd27a;
-}
 .xp {
   display: block;
   height: 3px;

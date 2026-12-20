@@ -22,7 +22,6 @@ export const fields = [
   'jam',
   'heat',
   'overheat',
-  'dormant',
 ]
 export function snapshot(s) {
   const round = (n) => (typeof n === 'number' ? Math.round(n * 1000) / 1000 : n)

@@ -27,7 +27,7 @@
       color: #ffcb86;
     }
   </style>
-  <h1>Arms and the Risen</h1>
+  <h1>Arms</h1>
   <p id="status">Rendering…</p>
   <main></main>
   <script type="module">
@@ -35,16 +35,15 @@
     import { create } from '../src/battle.js'
     import { weapons } from '../src/arsenal.js'
 
-    // Dev server only. Lines every weapon up in front of the camera, then the
-    // Risen: standing, reaching and still lying in the mud.
+    // Dev server only. Lines every weapon up in front of the camera.
     const world = new World(document.createElement('canvas'))
     const order = { x: 20, z: 34, tactic: 'Hold' }
     const members = weapons.map((w, i) => ({ role: [0, 1, 2, 3, 4][w.model] ?? 0, weapon: i }))
     const groups = [members.slice(0, 6), members.slice(6, 11), members.slice(11)]
-    function shot(label, pick, place, risen = 0) {
+    function shot(label, pick, place) {
       const state = create({
         blue: [{ order, members: [{ role: 0, weapon: 0 }] }, ...groups.map((m) => ({ order, members: m }))],
-        enemy: { count: 0, risen, lying: 1 },
+        enemy: { count: 1 },
       })
       const eye = state.units[0]
       eye.x = 20
@@ -75,17 +74,6 @@
           u.crouch = false
         },
       )
-    shot(
-      'Risen: two walking, one lying dormant',
-      (s) => s.units.filter((u) => u.kind === 'risen'),
-      (u, i) => {
-        u.x = 20.8 + i * 1.5
-        u.z = 30.6 - (i % 2) * 0.8
-        u.yaw = Math.PI
-        u.dormant = i === 0
-      },
-      3,
-    )
     document.querySelector('#status').textContent = 'done'
   </script>
 </html>

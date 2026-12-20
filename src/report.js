@@ -6,10 +6,9 @@ import { icon, symbols } from './icons.js'
 export function report(s, frags, online) {
   const seconds = Math.floor(s.tick * step)
   const score = s.score.map((v) => Math.min(100, Math.floor(v)))
-  const enemies = s.units.filter((u) => u.side === 1 && u.hp > 0 && u.kind !== 'risen').length
   const result = !s.alive[0]
     ? 'YOUR PLATOON ELIMINATED'
-    : !enemies
+    : !s.alive[1]
       ? 'ENEMY PLATOON ELIMINATED'
       : Math.max(...score) >= 100
         ? 'OBJECTIVES SECURED'

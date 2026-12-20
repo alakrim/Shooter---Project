@@ -73,8 +73,8 @@ test('a campaign battle fields exactly the deployed soldiers against a scaled en
   const placed = s.units.find((u) => u.ref === id)
   assert.equal(placed.squad, 3)
   assert.ok(Math.abs(placed.x - (plan.orders[3].x - 4)) < 0.01)
-  assert.ok(s.units.some((u) => u.kind === 'risen'))
-  assert.ok(s.units.some((u) => u.gift === 'bell'))
+  assert.equal(s.counts[1], spec.enemy.count)
+  assert.ok(s.units.every((u) => u.side === 0 || u.ref === undefined))
 })
 
 test('settling a battle pays, promotes survivors a little and buries or patches the fallen', () => {

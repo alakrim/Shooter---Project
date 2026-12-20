@@ -120,11 +120,10 @@ export class World {
     scene.children.forEach((m) => {
       if (m.material === solid) m.receiveShadow = m.castShadow = true
     })
-    // Blue, Red and the Risen. The dead have no role kit and no gun.
-    this.units = [0, 1, 2].map((s) => [
+    this.units = [0, 1].map((s) => [
       pool(scene, body(s, -1, 50), infantry, 50),
       pool(scene, thigh(s), solid, 100),
-      ...(s < 2 ? roles : [0]).map((_, role) => pool(scene, body(s, role, 50), infantry, 10)),
+      ...roles.map((_, role) => pool(scene, body(s, role, 50), infantry, 10)),
     ])
     this.guns = weapons.map((w) => pool(scene, gun(w, 24), infantry, 24))
     this.boots = pool(scene, boot(), solid, 240)
@@ -488,10 +487,6 @@ export class World {
     } else if (e.kind === 'hit') {
       for (let i = 0; i < 10; i++)
         this.particle(e.x, e.y + height(e.x, e.z), e.z, 0.025 + rnd() * 0.08, 'debris', 0.42, 3, 0x910e0b)
-    } else if (e.kind === 'rise') {
-      // Earth and chalk thrown off a body as it gets up.
-      for (let i = 0; i < 12; i++)
-        this.particle(e.x, height(e.x, e.z) + 0.2, e.z, 0.05 + rnd() * 0.12, 'debris', 0.8, 2.2, 0x564a39)
     } else if (e.kind === 'shot') {
       const length = Math.hypot(e.ex - e.x, e.ez - e.z)
       const barrel = Math.min(length, e.role === 1 || e.role === 4 ? 1.08 : e.role === 2 ? 1.32 : 1.39)
@@ -918,9 +913,7 @@ export class World {
         continue
       if (u !== p && forward < back && Math.abs(lateral) < 1.35) continue
       const floor = height(x, z)
-      // The sleeping dead lie as they fell until something wakes them.
-      const risen = u.kind === 'risen'
-      const fall = u.dormant ? 1 : u.hp ? 0 : clamp((s.tick - u.death) / 14, 0, 1)
+      const fall = u.hp ? 0 : clamp((s.tick - u.death) / 14, 0, 1)
       const run = Math.cos(cycle + 0.5) * weight * (0.56 - 0.32 * crouch) * (1 - fall)
       const breath =
         Math.sin(this.time.value * (3.1 + u.suppression * 1.4) + u.id * 7) *
@@ -934,12 +927,12 @@ export class World {
         (crouch * 0.34 + duck * 0.07) * (1 - fall) -
         0.082 * weight * (1 - fall) * Math.sin(cycle + 0.57) ** 2 +
         breath
-      const group = this.units[risen ? 2 : u.side]
+      const group = this.units[u.side]
       const near = u === p || forward < (zoom ? 16 : 10)
-      let torso = near ? group[risen ? 2 : u.role + 2] : group[0]
+      let torso = near ? group[u.role + 2] : group[0]
       if (torso.count >= torso.instanceMatrix.count) torso = group[0]
       const legs = group[1]
-      const arm = !risen && torso !== group[0] ? this.guns[u.weapon] : null
+      const arm = torso !== group[0] ? this.guns[u.weapon] : null
       const facing = u === p ? yaw : poseYaw
       const cs = Math.cos(angle),
         sn = Math.sin(angle)
@@ -948,7 +941,7 @@ export class World {
       const tiltZ = Math.atan(height(x + 0.5, z) - height(x - 0.5, z))
       put(this.shadow, x, floor + 0.091, z, tiltX - 1.571, 0, 0, 1.5, 1.82)
       this.slopePatch(this.shadow, tiltX, tiltZ)
-      if (fall && !u.hp) {
+      if (fall) {
         const stain = clamp((s.tick - u.death) / 48, 0, 1)
         put(this.blood, x, floor + 0.082, z, -1.571, 0, 0, 0.87 * stain, 1.22 * stain)
         this.slopePatch(this.blood, tiltX, tiltZ)
@@ -972,17 +965,12 @@ export class World {
       const pitch = u === p ? input.pitch + this.kick : 0
       const torsoAngle =
         fall * 1.51 + (1 - fall) * (pitch * 0.29 + 0.121 * rest - lean - loading * 0.46 + u.recoil * 0.031)
-      // The Risen reach out with both arms and sway as they come.
-      const reach = risen ? 0.3 + 0.07 * Math.sin(this.time.value * 2.3 + u.id) : 0
       const aimAngle =
-        (1 - fall) *
-          (risen
-            ? reach
-            : pitch * (1 - 0.8 * rest) + 0.151 * rest - loading + 0.106 * u.recoil + run * 0.082) -
+        (1 - fall) * (pitch * (1 - 0.8 * rest) + 0.151 * rest - loading + 0.106 * u.recoil + run * 0.082) -
         torsoAngle * (1 - fall)
       const lift = (1 - fall) * (1 - rest) * (0.092 - crouch * 0.058)
       const turn = -facing + run * 0.12 - rest * 0.43,
-        roll = fall * 0.13 + loading * 0.7 + run * 0.089 + breath + reach * 0.3
+        roll = fall * 0.13 + loading * 0.7 + run * 0.089 + breath
       for (const mesh of arm && arm.count < arm.instanceMatrix.count ? [torso, arm] : [torso]) {
         mesh.geometry.attributes.pose.setXYZW(mesh.count, Math.cos(aimAngle), Math.sin(aimAngle), run, lift)
         put(mesh, x, y, z, torsoAngle, turn, roll)

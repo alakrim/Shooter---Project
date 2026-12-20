@@ -8,7 +8,7 @@ import { recognition } from './conditions.js'
 import { sizes, roles, objectives, plan, opposing, route, clamp, distance } from './battle.js'
 import { arrange, settle, savedPlans, savePlan, deletePlan } from './deploy.js'
 import { campaignHub } from './hub.js'
-import { sections, duties, ranks, gifts, dutyOf, deployed, currentPlan, setup, mission } from './campaign.js'
+import { sections, duties, ranks, dutyOf, deployed, currentPlan, setup, mission } from './campaign.js'
 import { weapon, issue } from './arsenal.js'
 import { icon, symbols } from './icons.js'
 import { prepareWorld, start } from './play.js'
@@ -34,7 +34,7 @@ $('#sound').onclick = () => {
 }
 $('#help').onclick = () => {
   modal.innerHTML =
-    '<label>FIELD MANUAL / 01</label><h2>TAKE BLACK RIDGE</h2><p><strong>Deploy.</strong> Drag a squad in the blue zone, or select a role and tap the map. Tap a flag to pin it. Tap it again to restore automatic targeting. Advance moves in, Flank goes around. Tap Route and place up to two stops. Hold defends your last stop or your starting position. Pinned and routed squads stay on mission. Arrange opens the ground around a squad: drag each soldier into place or pick a drill formation. Plans replaces all orders or saves your own with every position. Your radar points to the next stop, covering position or flag. Medics heal within 5 m.</p><p><strong>Binoculars.</strong> Amber shows firing lanes. The blue ring estimates where a moving soldier becomes visible in the opening fog. The dashed ring marks weapon range.</p><p><strong>Control.</strong> Stand within 7 m of a flag with more soldiers than the enemy. Each captured flag earns 1 point per second. Reach 100, eliminate the enemy, or lead after 3 minutes.</p><p><strong>Fight.</strong> Move on the left, drag right to look and hold fire to shoot. Crouch to stay hidden. Flares expose both sides. Smoke covers a crossing. An amber reticle warns of a blocked shot. Duck behind cover when shells whistle. On death you switch soldiers.</p><p><strong>The dead.</strong> Bodies in no man’s land may get up when you walk close or fire nearby. They follow sound and attack both armies. Crouch to move quietly and aim for the head.</p><button class="primary">RETURN TO MAP</button><button id="credits">SOUND CREDITS</button>'
+    '<label>FIELD MANUAL / 01</label><h2>TAKE BLACK RIDGE</h2><p><strong>Deploy.</strong> Drag a squad in the blue zone, or select a role and tap the map. Tap a flag to pin it. Tap it again to restore automatic targeting. Advance moves in, Flank goes around. Tap Route and place up to two stops. Hold defends your last stop or your starting position. Pinned and routed squads stay on mission. Arrange opens the ground around a squad: drag each soldier into place or pick a drill formation. Plans replaces all orders or saves your own with every position. Your radar points to the next stop, covering position or flag. Medics heal within 5 m.</p><p><strong>Binoculars.</strong> Amber shows firing lanes. The blue ring estimates where a moving soldier becomes visible in the opening fog. The dashed ring marks weapon range.</p><p><strong>Control.</strong> Stand within 7 m of a flag with more soldiers than the enemy. Each captured flag earns 1 point per second. Reach 100, eliminate the enemy, or lead after 3 minutes.</p><p><strong>Fight.</strong> Move on the left, drag right to look and hold fire to shoot. Crouch to stay hidden. Flares expose both sides. Smoke covers a crossing. An amber reticle warns of a blocked shot. Duck behind cover when shells whistle. On death you switch soldiers.</p><button class="primary">RETURN TO MAP</button><button id="credits">SOUND CREDITS</button>'
   modal.querySelector('button').onclick = () => modal.close()
   $('#credits').onclick = () => {
     modal.innerHTML =
@@ -211,7 +211,7 @@ function describe(k, m) {
   const v = m.soldier
   return (
     '<strong>' + ranks[v.rank].short + ' ' + v.name + '</strong> · ' + duties[dutyOf(v)] + ' · ' + weapon(v.weapon).name +
-    (v.gift ? ' · ✦ ' + gifts[v.gift].name : '') + (campaign.lead === v.id ? ' · <b>You lead</b>' : '')
+    (campaign.lead === v.id ? ' · <b>You lead</b>' : '')
   )
 }
 function openArrange(k) {

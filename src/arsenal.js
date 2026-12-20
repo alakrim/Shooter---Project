@@ -337,7 +337,7 @@ export const weapons = [
     speed: 0.82,
     price: 420,
     tier: 3,
-    detail: 'Built to kill tanks. One round punches through sandbags, timber and an Unusual’s hide.',
+    detail: 'Built to kill tanks. One round punches through sandbags and timber, and through the man behind them.',
   },
 ]
 export const weapon = (id) => weapons.find((w) => w.id === id) ?? weapons[0]

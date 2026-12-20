@@ -106,7 +106,7 @@ function take(id) {
   for (const u of s.units) footsteps[u.id] = footfall(u)
   $('#insignia').innerHTML = icon(symbols[p.role])
   $('#identity b').textContent =
-    (p.name || roles[p.role].name + '  #' + String(p.id + 1).padStart(2, '0')) + (p.gift ? '  ✦' : '')
+    p.name || roles[p.role].name + '  #' + String(p.id + 1).padStart(2, '0')
   for (const id of ['#aim', '#duck']) {
     $(id).classList.remove('on')
     $(id).setAttribute('aria-pressed', 'false')
@@ -671,7 +671,7 @@ function paint(dt) {
     if (loc) {
       if (!u.side) dot(loc.x, loc.y, (u.id === ally ? 6 : 3) * k, u.id === ally ? '#ffbb40' : cyan)
       else if (confirmed[u.id] >= 0.32) {
-        ctx.fillStyle = u.kind === 'risen' ? '#c9d6a0' : u.gift ? '#ffd27a' : coral
+        ctx.fillStyle = coral
         ctx.beginPath()
         ctx.moveTo(loc.x - 4 * k, loc.y - 3 * k)
         ctx.lineTo(loc.x + 4 * k, loc.y - 3 * k)

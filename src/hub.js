@@ -6,7 +6,6 @@ import {
   mission,
   missions,
   ranks,
-  gifts,
   duties,
   dutyOf,
   stock,
@@ -120,9 +119,7 @@ export function campaignHub({ onDeploy, onLeave, modal }) {
       count +
       ' deployed · about ' +
       spec.enemy.count +
-      ' Concord' +
-      (spec.enemy.risen ? ' · ' + spec.enemy.risen + ' Risen' : '') +
-      (spec.enemy.gifts.length ? ' · Unusuals: ' + spec.enemy.gifts.map((g) => gifts[g].name).join(', ') : '') +
+      ' enemy' +
       ' · pays ' +
       money(m.reward) +
       '</small></div><button class="primary" id="deploy"' +
@@ -160,7 +157,6 @@ export function campaignHub({ onDeploy, onLeave, modal }) {
     const tags = []
     if (s.status === 'wounded') tags.push('<em class="hurt">WOUNDED</em>')
     if (s.reserve) tags.push('<em>RESERVE</em>')
-    if (s.gift) tags.push('<em class="gift">✦ ' + gifts[s.gift].name.toUpperCase() + '</em>')
     return (
       '<button class="soldier" data-id="' +
       s.id +
@@ -207,7 +203,6 @@ export function campaignHub({ onDeploy, onLeave, modal }) {
       '</label><h2>' +
       esc(s.name) +
       '</h2>' +
-      (s.gift ? '<p class="gift">✦ ' + gifts[s.gift].name + '. ' + gifts[s.gift].detail + '</p>' : '') +
       '<div class="stats">' +
       stat('Aim', s.aim, 1.35) +
       stat('Nerve', s.nerve, 1.45) +
@@ -336,7 +331,7 @@ export function campaignHub({ onDeploy, onLeave, modal }) {
   }
   function depot(pane) {
     pane.innerHTML =
-      '<p class="lead">Volunteers waiting at the depot. A new face arrives after every battle. Unusuals come only when the war gets bad, and they know their worth.</p><div class="cards"></div>'
+      '<p class="lead">Volunteers waiting at the depot. A new group arrives after every battle. Later on, the odd corporal back from hospital asks to join, and he knows his worth.</p><div class="cards"></div>'
     const list = pane.querySelector('.cards')
     if (!c.recruits.length) list.innerHTML = '<p class="lead">No one is waiting. Check after the next battle.</p>'
     for (const r of c.recruits) {
@@ -465,9 +460,9 @@ export function campaignHub({ onDeploy, onLeave, modal }) {
   }
   function intro() {
     modal.innerHTML =
-      '<label>ALL SOULS’ DAY, 1917 · BLACK RIDGE</label><h2>THE ASHLINE COMPANY</h2>' +
+      '<label>PICARDY, NOVEMBER 1917 · BLACK RIDGE</label><h2>THE ASHLINE COMPANY</h2>' +
       codex[0].text.map((t) => '<p>' + t + '</p>').join('') +
-      '<p>You have five men, five old Lebel rifles and a ridge to hold. Win missions to earn pay, buy better guns from the quartermaster and recruit at the depot. Soldiers who live grow into veterans. The dead stay dead.</p><button class="primary">TAKE COMMAND</button>'
+      '<p>You have five men, five old Lebel rifles and a ridge to hold for people who will not tell you why. Win missions to earn the Bureau’s pay, buy better guns from the quartermaster and recruit at the depot. Soldiers who live grow into veterans. The dead stay dead.</p><button class="primary">TAKE COMMAND</button>'
     modal.querySelector('.primary').onclick = () => modal.close()
     modal.showModal()
   }

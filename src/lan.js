@@ -13,7 +13,7 @@ function event(e, size) {
   if (!position(e)) return false
   if (e.kind === 'shell') return list(e.breached, cover.length, coverId)
   if (!Number.isInteger(e.id) || e.id < 0 || e.id >= 2 * size) return false
-  if (['throw', 'jam', 'claw', 'moan', 'rise', 'bell'].includes(e.kind)) return true
+  if (['throw', 'jam'].includes(e.kind)) return true
   if (e.kind === 'hit') return number(e.y)
   return (
     e.kind === 'shot' &&

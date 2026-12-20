@@ -16,40 +16,29 @@ export const ranks = [
   { name: 'Staff Sergeant', short: 'S/Sgt', xp: 500 },
   { name: 'Sergeant Major', short: 'SM', xp: 800 },
 ]
-// What each Unusual can do on the field. The battle reads the id.
-export const gifts = {
-  ironhide: { name: 'Ironhide', detail: 'Rounds flatten on the skin. Takes half damage and never flinches.' },
-  farsight: { name: 'Farsight', detail: 'Sees through mist and smoke twice as far as anyone else.' },
-  shade: { name: 'Shade', detail: 'Cannot be made out beyond nine metres unless firing.' },
-  mender: { name: 'Mender', detail: 'Wounds close near them. Heals anyone within seven metres.' },
-  bugle: { name: 'Rally', detail: 'Their voice steadies a line. Nearby allies shake off fire and aim better.' },
-  bell: { name: 'Bellringer', detail: 'Rings the dead awake. Only the Concord has them.' },
-}
 const limits = { aim: 1.35, nerve: 1.45, handling: 1.3, pace: 1.12, maxHp: 135 }
 
 // Story operations. Enemy strength is a ratio of the troops you deploy, so a
-// small company meets a small patrol and a big one meets the whole brigade.
+// small company meets a patrol and a big one meets the whole detachment.
+// Briefings carry the mystery; the fighting stays an ordinary war.
 export const missions = [
   {
-    id: 'quiet',
-    name: 'The Quiet',
+    id: 'first',
+    name: 'First Light',
     brief:
-      'Three weeks since the guns stopped at dawn and the dead got up. Brigade has gone silent. A Concord patrol is probing the ridge. Hold the line, take the flags if you can, and bring the boys home.',
+      'You have taken over the Ashline from a battalion that left in a hurry. A German patrol is probing the ridge. Hold the line, take the flags if you can, and bring the men home.',
     ratio: 1,
     tier: 0,
-    risen: 0,
     reward: 110,
     time: 180,
   },
   {
-    id: 'lazarus',
-    name: 'Lazarus Ground',
+    id: 'crates',
+    name: 'The Quarry Crates',
     brief:
-      'No man’s land is full of bodies that were not there yesterday. Some of them are ours. Move quietly: a rifle shot carries forty metres and the Lazars follow sound. Do not walk upright past the dead.',
-    ratio: 1.1,
+      'Our engineers found crates in the quarry stencilled in Cyrillic and sealed with lead. The Bureau wants them. So, it seems, does the enemy. Hold the ridge while they are carried out.',
+    ratio: 1.15,
     tier: 0,
-    risen: 5,
-    lying: 5,
     reward: 130,
     time: 200,
   },
@@ -57,64 +46,49 @@ export const missions = [
     id: 'relay',
     name: 'The Relay',
     brief:
-      'Concord engineers are stringing wire to the old relay. Their sergeant does not fall down when he is shot. Intelligence calls him an Unusual. Our men call him the Ironhide. Aim for the head or use something heavier.',
-    ratio: 1.2,
+      'The old signal station at the crest is picking up a transmission on a wavelength nobody uses. German engineers are stringing wire to it. Take the relay intact.',
+    ratio: 1.25,
     tier: 1,
-    risen: 6,
-    lying: 6,
-    gifts: ['ironhide'],
     reward: 160,
     time: 210,
   },
   {
-    id: 'bell',
-    name: 'Bell over the Quarry',
+    id: 'lights',
+    name: 'Lights at the Mill',
     brief:
-      'Every night the same bell rings from the Concord trench and every morning there are more Lazars on the wire. Find the Bellringer. While they live, the dead keep coming.',
-    ratio: 1.25,
+      'Sentries report lights in the mill every night, and no sound at all. Whoever is in there has machine guns covering the road. Find out who they are.',
+    ratio: 1.35,
     tier: 1,
-    risen: 10,
-    lying: 7,
-    gifts: ['bell'],
     reward: 190,
     time: 220,
   },
   {
-    id: 'mill',
-    name: 'The Mill Road',
+    id: 'nordlicht',
+    name: 'Nordlicht',
     brief:
-      'The Concord have Unusuals of their own now: one sees through fog, one cannot be seen at all. Keep your sections together and trust the man beside you over your own eyes.',
-    ratio: 1.3,
+      'The men opposite are no longer line infantry. A special detachment arrived overnight with marksmen and light machine guns. Prisoners call it Nordlicht and will say nothing else. Expect them to be good.',
+    ratio: 1.4,
     tier: 2,
-    risen: 8,
-    lying: 5,
-    gifts: ['farsight', 'shade'],
     reward: 220,
     time: 220,
   },
   {
-    id: 'columns',
-    name: 'Night of Columns',
+    id: 'russian',
+    name: 'The Russian',
     brief:
-      'The bells rang until two in the morning. Whatever is in the Concord trench is sending the dead ahead of its riflemen. Dig in, pick your lanes, and do not run out of rounds.',
-    ratio: 1.3,
+      'A captain of the disbanded Russian Expeditionary Force crossed to our wire last night carrying a map of the ridge and asking for the Bureau by name. Nordlicht wants him back. Hold until he is clear.',
+    ratio: 1.45,
     tier: 2,
-    risen: 16,
-    lying: 6,
-    gifts: ['bell', 'ironhide'],
     reward: 260,
     time: 240,
   },
   {
-    id: 'answer',
-    name: 'The Concord’s Answer',
+    id: 'counterstroke',
+    name: 'Counterstroke',
     brief:
-      'Their whole company is coming, led by Unusuals who make men brave. Machine guns, trench raiders, marksmen. If we hold the ridge today, we hold it for good.',
-    ratio: 1.35,
+      'Nordlicht has brought up everything it has: machine guns, raiders, marksmen. If we hold the ridge today, we hold it for good.',
+    ratio: 1.45,
     tier: 3,
-    risen: 8,
-    lying: 4,
-    gifts: ['bugle', 'ironhide', 'farsight'],
     reward: 300,
     time: 240,
   },
@@ -122,12 +96,9 @@ export const missions = [
     id: 'ridge',
     name: 'Black Ridge',
     brief:
-      'The last push. Every bell they have, every Unusual they have, every man. Take all three flags and the Concord breaks. Lose, and there is no one behind us.',
-    ratio: 1.4,
+      'Take all three flags. The Bureau wants the mill cellar opened before anyone else reaches it, and it will not tell us why. Whatever is down there, this ends today.',
+    ratio: 1.5,
     tier: 3,
-    risen: 14,
-    lying: 8,
-    gifts: ['bell', 'shade', 'ironhide', 'mender'],
     reward: 400,
     time: 260,
   },
@@ -136,17 +107,12 @@ export const missions = [
 export function mission(c) {
   if (c.chapter < missions.length) return missions[c.chapter]
   const n = c.chapter - missions.length + 1
-  const pool = ['ironhide', 'farsight', 'shade', 'bell', 'bugle', 'mender']
   return {
     id: 'hold' + n,
     name: 'Holding Action ' + n,
-    brief:
-      'The ridge is ours, so the Concord and the dead keep coming back for it. Another night, another line to hold.',
-    ratio: Math.min(1.8, 1.35 + n * 0.05),
+    brief: 'The ridge is ours, and someone keeps coming back for it. Another night, another line to hold.',
+    ratio: Math.min(1.9, 1.5 + n * 0.05),
     tier: 3,
-    risen: Math.min(24, 10 + n * 2),
-    lying: 8,
-    gifts: pool.slice(0, Math.min(pool.length, 2 + Math.floor(n / 2))),
     reward: 300 + n * 20,
     time: 240,
   }
@@ -165,7 +131,7 @@ const last = [
 const round = (v, n = 3) => Math.round(v * 10 ** n) / 10 ** n
 const pick = (r, list) => list[Math.floor(r() * list.length)]
 
-function recruit(c, r, quality = 0.5, gift = '') {
+function recruit(c, r, quality = 0.5, veteran = false) {
   const vary = (spread) => round(1 + (r() - 0.5) * spread + (quality - 0.5) * spread * 0.5)
   const id = c.next++
   return {
@@ -173,17 +139,16 @@ function recruit(c, r, quality = 0.5, gift = '') {
     name: pick(r, first) + ' ' + pick(r, last),
     weapon: 'lebel',
     medic: false,
-    xp: 0,
-    rank: 0,
+    xp: veteran ? ranks[2].xp : 0,
+    rank: veteran ? 2 : 0,
     battles: 0,
     kills: 0,
-    aim: gift ? round(1.12 + r() * 0.06) : vary(0.16),
-    nerve: gift ? round(1.15 + r() * 0.1) : vary(0.2),
-    handling: vary(0.1),
+    aim: veteran ? round(1.1 + r() * 0.06) : vary(0.16),
+    nerve: veteran ? round(1.12 + r() * 0.1) : vary(0.2),
+    handling: veteran ? round(1.05 + r() * 0.05) : vary(0.1),
     pace: round(1 + (r() - 0.5) * 0.08),
-    maxHp: gift === 'ironhide' ? 130 : gift ? 120 : 100,
-    gift,
-    helmet: false,
+    maxHp: veteran ? 108 : 100,
+    helmet: veteran,
     armour: false,
     pouch: false,
     canister: false,
@@ -215,8 +180,8 @@ export function newCampaign(seed = Math.floor(Math.random() * 2 ** 31)) {
 }
 const rng = (c, salt) => random((c.seed ^ Math.imul(c.battles + 1, 2654435761) ^ salt) >>> 0)
 
-// Fresh volunteers after every battle. Later in the war, Unusuals come
-// looking for work, at a price.
+// Fresh volunteers after every battle. Later on, a corporal back from
+// hospital or a legionnaire between contracts may ask to join, at a price.
 export function depot(c) {
   const r = rng(c, 0x5eed)
   const list = []
@@ -228,10 +193,9 @@ export function depot(c) {
     list.push(soldier)
   }
   if (c.chapter >= 2 && r() < 0.35 + c.chapter * 0.05) {
-    const gift = pick(r, ['ironhide', 'farsight', 'shade', 'mender', 'bugle'])
-    const unusual = recruit(c, r, 0.8, gift)
-    unusual.price = 240 + Math.round(r() * 80)
-    list.push(unusual)
+    const veteran = recruit(c, r, 0.8, true)
+    veteran.price = 160 + Math.round(r() * 60)
+    list.push(veteran)
   }
   return list
 }
@@ -359,7 +323,6 @@ export function setup(c) {
       handling: s.handling,
       pace: s.pace,
       maxHp: s.maxHp,
-      gift: s.gift,
       helmet: s.helmet,
       armour: s.armour,
       frag: s.pouch ? 2 : 1,
@@ -372,9 +335,6 @@ export function setup(c) {
     enemy: {
       count: Math.max(4, Math.min(50, Math.round(count * m.ratio))),
       tier: m.tier,
-      gifts: m.gifts ?? [],
-      risen: m.risen ?? 0,
-      lying: m.lying ?? 0,
     },
     limits: { time: m.time ?? 180 },
     mission: { id: m.id, name: m.name, chapter: c.chapter },
@@ -389,14 +349,12 @@ export function settle(c, s) {
   const won = s.winner === 0
   const mine = s.units.filter((u) => u.side === 0 && u.ref !== undefined)
   const foes = s.units.filter((u) => u.side === 1 && !u.hp)
-  const medics = mine.some((u) => u.hp > 0 && (u.role === 4 || u.gift === 'mender'))
+  const medics = mine.some((u) => u.hp > 0 && u.role === 4)
   const flags = s.flags.filter((f) => f.owner === 0).length
-  const soldiers = foes.filter((u) => u.kind !== 'risen').length,
-    dead = foes.length - soldiers
   // A retreat earns bounties only; a lost fight still pays a little upkeep.
   const pay = {
     base: s.retreat ? 0 : Math.round(m.reward * (won ? 1 : s.winner === 2 ? 0.6 : 0.35)),
-    kills: soldiers * 6 + dead * 3,
+    kills: foes.length * 6,
     flags: flags * 15,
   }
   pay.total = pay.base + pay.kills + pay.flags

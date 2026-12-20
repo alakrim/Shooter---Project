@@ -10,10 +10,10 @@ import { advance, create, plan, roles, sight, visible } from '../src/battle.js'
 import { height } from '../src/ground.js'
 
 test('both infantry detail levels carry the right pose capacity and valid arm and cloth weights', () => {
-  for (const side of [0, 1, 2]) {
+  for (const side of [0, 1]) {
     const distant = body(side)
     assert.equal(distant.attributes.pose.count, 25)
-    for (const role of side < 2 ? roles.keys() : [0]) {
+    for (const role of roles.keys()) {
       const near = body(side, role)
       const { position, normal, color, uv, pose } = near.attributes
       assert.equal(pose.count, 5)
@@ -24,7 +24,7 @@ test('both infantry detail levels carry the right pose capacity and valid arm an
       assert.equal(normal.count, position.count)
       assert.equal(color.count, position.count)
       // Close soldiers carry their gun as a separate mesh on the same pose.
-      const carried = side < 2 ? gun(weapons.find((w) => w.id === issue[side][role])) : near
+      const carried = gun(weapons.find((w) => w.id === issue[side][role]))
       assert.ok(distant.attributes.position.count < (position.count + carried.attributes.position.count) * 0.2)
     }
   }

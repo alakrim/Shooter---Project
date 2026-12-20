@@ -6,11 +6,10 @@ const leather = 0x463124,
   hide = 0x725335,
   canvas = 0x867758,
   bronze = 0xb59864
-// Blue, Red and the Risen: field grey gone to mould and mud.
+// Uniform colours for Blue and Red.
 const cloth = [
   { coat: 0x415766, seam: 0x222e39, wool: 0x334452, helm: 0x364651, leg: 0x344452, flash: 0x963c26 },
   { coat: 0x786146, seam: 0x443626, wool: 0x604e36, helm: 0x54402d, leg: 0x524738, flash: 0xca9236 },
-  { coat: 0x5f6453, seam: 0x30322a, wool: 0x4b5043, helm: 0x45473e, leg: 0x46483d, flash: 0x5c3a2c },
 ]
 // Hip-local meshes. The distant uniform intentionally omits the kit and all small hardware.
 // Close torsos carry no gun: each weapon is its own instanced mesh that
@@ -106,12 +105,7 @@ export function body(side, role = -1, maxPerSide = 25) {
         )
       }
     }
-    if (side < 2) pack(m, role)
-    else {
-      // Torn straps and an open, empty satchel.
-      m.box(0, 0.33, 0.2, 0.34, 0.36, 0.12, 0x4f4a3a, -0.25, 0.1, 0.06)
-      m.box(0.12, 0.42, 0.3, 0.035, 0.3, 0.02, leather, -0.4, 0, 0.3)
-    }
+    pack(m, role)
   } else {
     m.add(tube(7, 0.74), 0, -0.116, 0, 0.32, 0.4, 0.235, wool)
     m.add(tube(7, 1.23), 0, 0.306, -0.051, 0.229, 0.55, 0.16, coat, -0.15)
@@ -156,7 +150,7 @@ export function body(side, role = -1, maxPerSide = 25) {
     m.add(stone, 0.23, 0.387, -0.505, 0.059, 0.069, 0.083, leather)
     m.add(stone, 0.195, 0.45, -0.805, 0.067, 0.078, 0.073, leather)
   }
-  if (!close && side < 2) rifle(m, role)
+  if (!close) rifle(m, role)
   // Two weights per vertex let the arms pivot at the shoulder and the hem
   // follow the leading thigh, without another draw call or a skeleton per unit.
   const geometry = m.finish(),
