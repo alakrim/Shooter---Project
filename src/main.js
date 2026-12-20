@@ -727,6 +727,9 @@ function soldierRow(m) {
   row.className = 'soldier-row' + (isSel ? ' active' : '')
   row.style.setProperty('--tone', desc.tone)
   const isLead = campaign && campaign.lead === m.key
+  const metaBits = []
+  if (m.order?.via?.length) metaBits.push(m.order.via.length + ' WP')
+  if (m.watch?.low || m.order?.low) metaBits.push('LOW')
   row.innerHTML =
     '<span class="s-icon">' +
     icon(desc.icon) +
@@ -736,13 +739,22 @@ function soldierRow(m) {
     (isLead ? '<em>LEAD</em>' : '') +
     '</strong><small>' +
     esc(desc.text) +
-    (m.order?.via?.length ? ' · ' + m.order.via.length + ' WP' : '') +
-    (m.watch?.low || m.order?.low ? ' · LOW' : '') +
     '</small></div>' +
-    '<span class="s-badge">' +
+    '<div class="s-right"><span class="s-badge">' +
     esc(desc.short) +
-    '</span>'
-  row.onclick = () => selectSoldier(m.squad, m.key)
+    '</span>' +
+    (metaBits.length ? '<span class="s-meta">' + metaBits.join(' · ') + '</span>' : '') +
+    '</div>'
+  const pickTarget = activeMember()
+  const isPick = (tool === 'follow' || tool === 'heal') && pickTarget
+  if (isPick) {
+    const blocked = tool === 'follow' && isFollowBlocked(pickTarget, m)
+    row.classList.add(blocked ? 'pick-blocked' : 'pick-valid')
+  }
+  row.onclick = () => {
+    if (tryPickLink(m)) return
+    selectSoldier(m.squad, m.key)
+  }
   row.onmouseenter = () => {
     hovered = { squad: m.squad, key: m.key }
     drawOverlay()
@@ -1117,7 +1129,51 @@ function renderFormPop() {
 }
 
 // ---------------------------------------------------------------------------
-// Core Map Drawing (Vectors, Overwatch Cones, Soldier Figurines, Callouts)
+// Follow/Heal target linking helpers (shared by figurines, callouts, sidebar)
+// ---------------------------------------------------------------------------
+function isFollowBlocked(fromMem, candMem) {
+  if (!fromMem || !candMem) return true
+  const everyone = allMembers()
+  const myKey = followKey(fromMem)
+  return wouldCycleFollow(myKey, followKey(candMem), (k) => {
+    const mm = everyone.find((x) => followKey(x) === k)
+    if (!mm?.order?.follow) return null
+    const tt = followTargetMember(mm.order.follow)
+    return tt ? followKey(tt) : null
+  })
+}
+function tryPickLink(targetMem) {
+  const mem = activeMember()
+  if (!mem || (tool !== 'follow' && tool !== 'heal')) return false
+  if (tool === 'follow') {
+    if (isFollowBlocked(mem, targetMem)) return true
+    updateDirective(mem.squad, mem.key, (st) => {
+      st.order.follow = followSpecOf(targetMem)
+      delete st.watch
+      delete st.order.target
+      delete st.order.via
+    })
+    tool = null
+    draw()
+    return true
+  }
+  if (tool === 'heal' && targetMem !== mem) {
+    updateDirective(mem.squad, mem.key, (st) => {
+      st.order.action = 'heal'
+      st.order.follow = followSpecOf(targetMem)
+      delete st.watch
+      delete st.order.target
+      delete st.order.via
+    })
+    tool = null
+    draw()
+    return true
+  }
+  return false
+}
+
+// ---------------------------------------------------------------------------
+// Core Map Drawing (Pixel-space SVG Vectors, Overwatch Cones, Figurines, Callouts)
 // ---------------------------------------------------------------------------
 function arrowDefs() {
   const colors = [
@@ -1137,8 +1193,8 @@ function arrowDefs() {
         ([name, hex]) =>
           '<marker id="arr-' +
           name +
-          '" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="4.6" markerHeight="4.6" orient="auto-start-reverse">' +
-          '<path d="M 1 1.5 L 9 5 L 1 8.5 L 2.8 5 z" fill="' +
+          '" viewBox="0 0 12 12" refX="8.5" refY="6" markerWidth="4.2" markerHeight="4.2" markerUnits="strokeWidth" orient="auto">' +
+          '<path d="M 1 1.5 L 11 6 L 1 10.5 L 3.4 6 z" fill="' +
           hex +
           '"/></marker>',
       )
@@ -1156,12 +1212,21 @@ function markerKeyForTone(tone) {
   if (tone === '#ffd97d') return 'gold'
   return 'blue'
 }
-function polylineSVG(pts, tone, opts = {}) {
+function pxCoord(p, mw, mh) {
+  const [u, v] = toUV(p)
+  return [u * mw, v * mh]
+}
+function polylineSVG(pts, tone, mw, mh, opts = {}) {
   if (pts.length < 2) return ''
-  const coords = pts.map((p) => mx(p).toFixed(2) + ',' + my(p).toFixed(2)).join(' ')
+  const coords = pts
+    .map((p) => {
+      const [x, y] = pxCoord(p, mw, mh)
+      return x.toFixed(1) + ',' + y.toFixed(1)
+    })
+    .join(' ')
   const op = opts.opacity ?? 1
-  const sw = opts.width ?? 0.52
-  const dash = opts.dashed ? ' stroke-dasharray="' + (opts.dash ?? '1.6 1.1') + '"' : ''
+  const sw = opts.width ?? 3.6
+  const dash = opts.dashed ? ' stroke-dasharray="' + (opts.dash ?? '11 7') + '"' : ''
   const flow = opts.flow ? ' route-flow' : ''
   const end = opts.arrow ? ' marker-end="url(#arr-' + markerKeyForTone(tone) + ')"' : ''
   return (
@@ -1170,7 +1235,7 @@ function polylineSVG(pts, tone, opts = {}) {
     '"><polyline class="route-under" points="' +
     coords +
     '" stroke-width="' +
-    (sw + 0.36).toFixed(2) +
+    (sw + 3.2).toFixed(1) +
     '"/>' +
     '<polyline class="route-line' +
     flow +
@@ -1179,14 +1244,14 @@ function polylineSVG(pts, tone, opts = {}) {
     '" stroke="' +
     tone +
     '" stroke-width="' +
-    sw +
+    sw.toFixed(1) +
     '"' +
     dash +
     end +
     '/></g>'
   )
 }
-function watchConeSVG(origin, watch, range, active, color = '#4bb8ff') {
+function watchConeSVG(origin, watch, range, active, mw, mh, color = '#4bb8ff') {
   const halfAngle = Math.min(0.62, Math.acos(arcCos) * 0.62)
   const reach = clamp(range * 0.85, 22, 52)
   const pts = [origin]
@@ -1195,11 +1260,21 @@ function watchConeSVG(origin, watch, range, active, color = '#4bb8ff') {
     const a = watch.yaw + halfAngle * ((i / steps) * 2 - 1)
     pts.push({ x: origin.x + Math.sin(a) * reach, z: origin.z - Math.cos(a) * reach })
   }
-  const poly = pts.map((p) => mx(p).toFixed(2) + ',' + my(p).toFixed(2)).join(' ')
-  const leftRay = pts[1]
-  const midRay = { x: origin.x + Math.sin(watch.yaw) * (reach * 0.94), z: origin.z - Math.cos(watch.yaw) * (reach * 0.94) }
-  const rightRay = pts.at(-1)
-  const op = active ? 0.95 : 0.68
+  const poly = pts
+    .map((p) => {
+      const [x, y] = pxCoord(p, mw, mh)
+      return x.toFixed(1) + ',' + y.toFixed(1)
+    })
+    .join(' ')
+  const [ox, oy] = pxCoord(origin, mw, mh)
+  const [lx, ly] = pxCoord(pts[1], mw, mh)
+  const [mxp, myp] = pxCoord(
+    { x: origin.x + Math.sin(watch.yaw) * (reach * 0.94), z: origin.z - Math.cos(watch.yaw) * (reach * 0.94) },
+    mw,
+    mh,
+  )
+  const [rx, ry] = pxCoord(pts.at(-1), mw, mh)
+  const op = active ? 0.95 : 0.72
   const mk = markerKeyForTone(color)
   return (
     '<g opacity="' +
@@ -1209,42 +1284,42 @@ function watchConeSVG(origin, watch, range, active, color = '#4bb8ff') {
     poly +
     '" fill="' +
     color +
-    '33" stroke="' +
+    '30" stroke="' +
     color +
-    'd0" stroke-width="0.28"/>' +
+    'c8" stroke-width="1.8"/>' +
     '<line x1="' +
-    mx(origin).toFixed(2) +
+    ox.toFixed(1) +
     '" y1="' +
-    my(origin).toFixed(2) +
+    oy.toFixed(1) +
     '" x2="' +
-    mx(leftRay).toFixed(2) +
+    lx.toFixed(1) +
     '" y2="' +
-    my(leftRay).toFixed(2) +
+    ly.toFixed(1) +
     '" stroke="' +
     color +
-    '" stroke-width="0.45" marker-end="url(#arr-' +
+    '" stroke-width="3.2" marker-end="url(#arr-' +
     mk +
     ')"/>' +
     '<line x1="' +
-    mx(origin).toFixed(2) +
+    ox.toFixed(1) +
     '" y1="' +
-    my(origin).toFixed(2) +
+    oy.toFixed(1) +
     '" x2="' +
-    mx(midRay).toFixed(2) +
+    mxp.toFixed(1) +
     '" y2="' +
-    my(midRay).toFixed(2) +
-    '" stroke="#a8ecff" stroke-width="0.34" stroke-dasharray="1.4 1" marker-end="url(#arr-cyan)"/>' +
+    myp.toFixed(1) +
+    '" stroke="#a8ecff" stroke-width="2.4" stroke-dasharray="9 6" marker-end="url(#arr-cyan)"/>' +
     '<line x1="' +
-    mx(origin).toFixed(2) +
+    ox.toFixed(1) +
     '" y1="' +
-    my(origin).toFixed(2) +
+    oy.toFixed(1) +
     '" x2="' +
-    mx(rightRay).toFixed(2) +
+    rx.toFixed(1) +
     '" y2="' +
-    my(rightRay).toFixed(2) +
+    ry.toFixed(1) +
     '" stroke="' +
     color +
-    '" stroke-width="0.45" marker-end="url(#arr-' +
+    '" stroke-width="3.2" marker-end="url(#arr-' +
     mk +
     ')"/>' +
     '</g>'
@@ -1258,6 +1333,11 @@ function draw() {
 }
 
 function drawOverlay() {
+  const mw = map.clientWidth || 1000
+  const mh = map.clientHeight || 600
+  pathsSvg.setAttribute('viewBox', '0 0 ' + mw + ' ' + mh)
+  pathsSvg.removeAttribute('preserveAspectRatio')
+
   const mem = activeMember()
   const sq = selectedSquad >= 0 ? orders[selectedSquad] : null
   const activePos = mem
@@ -1338,7 +1418,6 @@ function drawOverlay() {
   const everyone = allMembers()
   const squadPreviews = orders.map((o, k) => preview(o, roles[k].hold))
   const lines = [arrowDefs()]
-  const calloutItems = []
 
   // Draw squad anchor diamond when whole squad is selected
   const dynNodes = []
@@ -1356,19 +1435,8 @@ function drawOverlay() {
   const activeFollowTarget = mem?.order?.follow ? followTargetMember(mem.order.follow) : null
   const blockedFollow = new Set()
   if (tool === 'follow' && mem) {
-    const myKey = followKey(mem)
     for (const cand of everyone) {
-      if (
-        wouldCycleFollow(myKey, followKey(cand), (k) => {
-          const mm = everyone.find((x) => followKey(x) === k)
-          return mm?.order?.follow ? (() => {
-            const tt = followTargetMember(mm.order.follow)
-            return tt ? followKey(tt) : null
-          })() : null
-        })
-      ) {
-        blockedFollow.add(followKey(cand))
-      }
+      if (isFollowBlocked(mem, cand)) blockedFollow.add(followKey(cand))
     }
   }
 
@@ -1383,13 +1451,13 @@ function drawOverlay() {
       const rep = followersOfSquad[0]
       const desc = describeOrder(rep, o, k)
       const active = isFocusedSquad && scope === 'squad'
-      const dim = selectedSquad >= 0 && !isFocusedSquad ? 0.36 : 0.88
+      const dim = selectedSquad >= 0 && !isFocusedSquad ? 0.34 : 0.88
       const pts = squadPreviews[k]
       if (pts.length > 1) {
         lines.push(
-          polylineSVG(pts, active ? '#ffd97d' : desc.tone, {
+          polylineSVG(pts, active ? '#ffd97d' : desc.tone, mw, mh, {
             opacity: active ? 1 : dim,
-            width: active ? 0.65 : 0.48,
+            width: active ? 4.4 : 3.4,
             dashed: o.tactic === 'Flank' || k === 2,
             flow: active,
             arrow: true,
@@ -1424,15 +1492,15 @@ function drawOverlay() {
         squadPreviews[m.squad],
         (spec) => followTargetMember(spec)?.pos,
       )
-      const alpha = isSel || isHov ? 1 : selectedSquad >= 0 && !inSelSquad ? 0.38 : 0.92
+      const alpha = isSel || isHov ? 1 : selectedSquad >= 0 && !inSelSquad ? 0.35 : 0.94
 
       if (pv.style === 'follow' && pv.points.length > 1) {
         lines.push(
-          polylineSVG(pv.points, isSel ? '#ffd97d' : desc.tone, {
+          polylineSVG(pv.points, isSel ? '#ffd97d' : desc.tone, mw, mh, {
             opacity: alpha,
-            width: isSel ? 0.56 : 0.4,
+            width: isSel ? 3.8 : 2.9,
             dashed: true,
-            dash: '1.2 0.9',
+            dash: '8 6',
             flow: true,
             arrow: true,
           }),
@@ -1442,15 +1510,15 @@ function drawOverlay() {
         const coneColor = m.role === 3 || m.order?.action === 'defend' ? '#4bb8ff' : '#ffaf46'
         if (pv.points.length > 1) {
           lines.push(
-            polylineSVG(pv.points, isSel ? '#ffd97d' : desc.tone, {
+            polylineSVG(pv.points, isSel ? '#ffd97d' : desc.tone, mw, mh, {
               opacity: alpha,
-              width: 0.46,
+              width: 3.1,
               dashed: true,
               arrow: true,
             }),
           )
         }
-        lines.push(watchConeSVG(pv.watch, pv.watch, range, isSel || isHov, isSel ? '#58c9ff' : coneColor))
+        lines.push(watchConeSVG(pv.watch, pv.watch, range, isSel || isHov, mw, mh, isSel ? '#58c9ff' : coneColor))
         if (isSel && !tool) {
           const handleDist = clamp(roles[m.role].range * 0.56, 16, 30)
           const hp = {
@@ -1468,9 +1536,9 @@ function drawOverlay() {
       } else if (pv.style === 'custom' && (pv.points.length > 1 || pv.suppressLine)) {
         if (pv.points.length > 1) {
           lines.push(
-            polylineSVG(pv.points, isSel ? '#ffd97d' : desc.tone, {
+            polylineSVG(pv.points, isSel ? '#ffd97d' : desc.tone, mw, mh, {
               opacity: alpha,
-              width: isSel ? 0.68 : 0.52,
+              width: isSel ? 4.6 : 3.6,
               dashed: pv.kind === 'flank' || pv.kind === 'suppress' || pv.kind === 'retreat',
               flow: isSel || pv.kind === 'attack',
               arrow: pv.kind !== 'suppress',
@@ -1483,11 +1551,11 @@ function drawOverlay() {
             route({ ...orders[m.squad], x: m.pos.x, z: m.pos.z, flag: m.order?.flag ?? orders[m.squad].flag })
           const from = pv.points.at(-1) ?? m.pos
           lines.push(
-            polylineSVG([from, aimDest], isSel ? '#ffd97d' : '#ff9b3d', {
+            polylineSVG([from, aimDest], isSel ? '#ffd97d' : '#ff9b3d', mw, mh, {
               opacity: alpha,
-              width: isSel ? 0.58 : 0.44,
+              width: isSel ? 4.1 : 3.1,
               dashed: true,
-              dash: '1.5 1.1',
+              dash: '10 7',
               flow: true,
               arrow: true,
             }),
@@ -1498,39 +1566,41 @@ function drawOverlay() {
       // Heal radius preview ring for selected/hovered medic/heal unit
       if ((isSel || isHov) && (m.role === 4 || m.order?.action === 'heal')) {
         const end = pv.points.at(-1) ?? m.pos
-        const rx = Math.abs(mx({ x: end.x + 5, z: end.z }) - mx(end))
-        const ry = Math.abs(my({ x: end.x, z: end.z + 5 }) - my(end))
+        const [ex, ey] = pxCoord(end, mw, mh)
+        const [ex2] = pxCoord({ x: end.x + 5, z: end.z }, mw, mh)
+        const [, ey2] = pxCoord({ x: end.x, z: end.z + 5 }, mw, mh)
         lines.push(
           '<ellipse cx="' +
-            mx(end).toFixed(2) +
+            ex.toFixed(1) +
             '" cy="' +
-            my(end).toFixed(2) +
+            ey.toFixed(1) +
             '" rx="' +
-            rx.toFixed(2) +
+            Math.abs(ex2 - ex).toFixed(1) +
             '" ry="' +
-            ry.toFixed(2) +
-            '" fill="#49d68722" stroke="#49d687b5" stroke-width="0.28" stroke-dasharray="1 0.8"/>',
+            Math.abs(ey2 - ey).toFixed(1) +
+            '" fill="#49d68722" stroke="#49d687c0" stroke-width="1.8" stroke-dasharray="7 5"/>',
         )
       }
-      // Defend hold ring
+      // Defend / retreat hold ring
       if ((isSel || isHov) && (m.order?.action === 'defend' || m.order?.action === 'retreat')) {
         const end = pv.points.at(-1) ?? m.pos
-        const rx = Math.abs(mx({ x: end.x + 3.2, z: end.z }) - mx(end))
-        const ry = Math.abs(my({ x: end.x, z: end.z + 3.2 }) - my(end))
+        const [ex, ey] = pxCoord(end, mw, mh)
+        const [ex2] = pxCoord({ x: end.x + 3.2, z: end.z }, mw, mh)
+        const [, ey2] = pxCoord({ x: end.x, z: end.z + 3.2 }, mw, mh)
         lines.push(
           '<ellipse cx="' +
-            mx(end).toFixed(2) +
+            ex.toFixed(1) +
             '" cy="' +
-            my(end).toFixed(2) +
+            ey.toFixed(1) +
             '" rx="' +
-            rx.toFixed(2) +
+            Math.abs(ex2 - ex).toFixed(1) +
             '" ry="' +
-            ry.toFixed(2) +
+            Math.abs(ey2 - ey).toFixed(1) +
             '" fill="' +
             desc.tone +
             '1e" stroke="' +
             desc.tone +
-            'b8" stroke-width="0.28"/>',
+            'b8" stroke-width="1.8"/>',
         )
       }
     }
@@ -1561,31 +1631,7 @@ function drawOverlay() {
     place(btn, m.pos)
     btn.onpointerdown = (e) => {
       e.stopPropagation()
-      if (tool === 'follow' && mem) {
-        if (!blockedFollow.has(followKey(m))) {
-          updateDirective(mem.squad, mem.key, (st) => {
-            st.order.follow = followSpecOf(m)
-            delete st.watch
-            delete st.order.target
-            delete st.order.via
-          })
-          tool = null
-          draw()
-        }
-        return
-      }
-      if (tool === 'heal' && mem && m !== mem) {
-        updateDirective(mem.squad, mem.key, (st) => {
-          st.order.action = 'heal'
-          st.order.follow = followSpecOf(m)
-          delete st.watch
-          delete st.order.target
-          delete st.order.via
-        })
-        tool = null
-        draw()
-        return
-      }
+      if (tryPickLink(m)) return
       startDrag(e, { kind: 'soldier', squad: m.squad, key: m.key })
     }
     btn.onmouseenter = () => {
@@ -1601,7 +1647,7 @@ function drawOverlay() {
     // Prioritize callout cards so the overview looks sharp & crisp like the mockup!
     if (labelMode !== 'off') {
       const priority = isSel ? 100 : isHov ? 95 : isCustom ? 60 + (m.watch ? 10 : 0) : isSquadLead ? 40 : 10
-      if (labelMode === 'all' || isSel || isHov || isCustom || isSquadLead || (inSelSquad && zoomLevel >= 1.5)) {
+      if (labelMode === 'all' || isSel || isHov || isCustom || isSquadLead || (inSelSquad && zoomLevel >= 2.1)) {
         calloutCandidates.push({ m, desc, isSel, isHov, priority })
       }
     }
@@ -1609,7 +1655,7 @@ function drawOverlay() {
 
   // Draggable waypoint nodes & destination pin for selected soldier or squad
   if (mem) {
-    (mem.order?.via ?? []).forEach((wp, i) => {
+    ;(mem.order?.via ?? []).forEach((wp, i) => {
       const n = document.createElement('button')
       n.className = 'wp-node'
       n.textContent = String(i + 1)
@@ -1663,60 +1709,96 @@ function drawOverlay() {
     })
   }
 
-  // Render Callouts with simple greedy collision avoidance
+  // Render Callouts with exact-rect collision avoidance & minimum-overlap fallback
   const chosenCallouts =
     labelMode === 'all'
       ? calloutCandidates
       : calloutCandidates.sort((a, b) => b.priority - a.priority).slice(0, smartCalloutCount)
-  const mw = map.clientWidth || 1000
-  const mh = map.clientHeight || 600
-  const placedBoxes = []
-  const calloutNodes = []
+  const rectOf = (cx, cy, bw, bh) => ({ left: cx - bw * 0.5, right: cx + bw * 0.5, top: cy - bh, bottom: cy })
+  const overlapArea = (a, b) => {
+    const ox = Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left))
+    const oy = Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top))
+    return ox * oy
+  }
+  const placedRects = []
+  // Protect objective diamonds + site captions, ENEMY LINE, DEPLOYMENT ZONE, header, and toolbar
+  for (const f of objectives) {
+    const [fx, fy] = pxCoord(f, mw, mh)
+    placedRects.push({ left: fx - 48, right: fx + 48, top: fy - 34, bottom: fy + 52 })
+  }
+  const enemyY = pixel(boardView, { x: boardView.x, z: -field.front })[1] * mh
+  const homeY = pixel(boardView, { x: boardView.x, z: field.front })[1] * mh
+  placedRects.push({ left: mw * 0.5 - 64, right: mw * 0.5 + 64, top: enemyY - 16, bottom: enemyY + 16 })
+  placedRects.push({ left: mw * 0.095 - 68, right: mw * 0.095 + 68, top: homeY - 14, bottom: homeY + 14 })
+  const maxBottom = selectedSquad >= 0 ? mh - 118 : mh - 68
 
+  const calloutNodes = []
+  const offsets = [
+    [0, -40],
+    [82, -40],
+    [-82, -40],
+    [0, -86],
+    [98, -86],
+    [-98, -86],
+    [156, -40],
+    [-156, -40],
+    [0, -132],
+    [116, -132],
+    [-116, -132],
+    [164, -86],
+    [-164, -86],
+    [0, 34],
+    [110, 6],
+    [-110, 6],
+    [0, -176],
+    [180, 6],
+    [-180, 6],
+  ]
   for (const item of chosenCallouts) {
-    const [u, v] = toUV(item.m.pos)
-    if (u < 0.02 || u > 0.98 || v < 0.04 || v > 0.92) continue
-    let cx = u * mw
-    let cy = v * mh - 36
-    const bw = 118,
-      bh = 34
-    // Nudge vertically/sideways up to 5 attempts if colliding with another callout
-    const offsets = [
-      [0, 0],
-      [0, -38],
-      [68, -14],
-      [-68, -14],
-      [0, 44],
-      [74, -46],
-      [-74, -46],
-    ]
+    const [sx, sy] = pxCoord(item.m.pos, mw, mh)
+    if (sx < 14 || sx > mw - 14 || sy < 28 || sy > maxBottom + 42) continue
+    const nameStr = memberCallsign(item.m)
+    const subStr = '→ ' + item.desc.text
+    const bw = clamp(Math.max(nameStr.length, subStr.length) * 6.4 + 44, 118, 186)
+    const bh = 38
+    let cx = clamp(sx, bw * 0.5 + 8, mw - bw * 0.5 - 8)
+    let cy = clamp(sy - 40, bh + 62, maxBottom)
+    let bestScore = Infinity
     for (const [ox, oy] of offsets) {
-      const tx = clamp(u * mw + ox, bw * 0.52, mw - bw * 0.52)
-      const ty = clamp(v * mh - 36 + oy, bh + 18, mh - 74)
-      const hit = placedBoxes.some(
-        (b) => Math.abs(tx - b.x) < (bw + b.w) * 0.48 && Math.abs(ty - b.y) < (bh + b.h) * 0.48,
-      )
-      if (!hit) {
+      const tx = clamp(sx + ox, bw * 0.5 + 8, mw - bw * 0.5 - 8)
+      const ty = clamp(sy + oy, bh + 62, maxBottom)
+      const cand = rectOf(tx, ty, bw + 6, bh + 6)
+      let area = 0
+      for (const b of placedRects) area += overlapArea(cand, b)
+      const distPen = Math.hypot(tx - sx, ty - (sy - 40)) * 0.08
+      const score = area * 10 + distPen
+      if (area === 0) {
         cx = tx
         cy = ty
+        bestScore = 0
         break
       }
+      if (score < bestScore) {
+        bestScore = score
+        cx = tx
+        cy = ty
+      }
     }
-    placedBoxes.push({ x: cx, y: cy, w: bw, h: bh })
-    // Subtle hairline leader when nudged far from figurine
-    if (Math.hypot(cx - u * mw, cy - (v * mh - 24)) > 26) {
+    placedRects.push(rectOf(cx, cy, bw + 6, bh + 6))
+    // Crisp hairline leader linking callout card to its figurine
+    if (Math.hypot(cx - sx, cy - (sy - 26)) > 20) {
       lines.push(
         '<line x1="' +
-          (u * 100).toFixed(2) +
+          sx.toFixed(1) +
           '" y1="' +
-          (v * 100 - 1.2).toFixed(2) +
+          (sy - 16).toFixed(1) +
           '" x2="' +
-          ((cx / mw) * 100).toFixed(2) +
+          cx.toFixed(1) +
           '" y2="' +
-          (((cy + bh * 0.42) / mh) * 100).toFixed(2) +
+          (cy - 6).toFixed(1) +
           '" stroke="' +
-          (item.isSel ? '#ffaf46cc' : item.desc.tone + 'aa') +
-          '" stroke-width="0.22" stroke-dasharray="0.6 0.6"/>',
+          (item.isSel ? '#ffaf46dd' : item.desc.tone + 'b0') +
+          '" stroke-width="1.35" stroke-dasharray="3.5 3.5"/>',
       )
     }
     const card = document.createElement('button')
@@ -1728,12 +1810,13 @@ function drawOverlay() {
       '<span class="c-ico">' +
       icon(item.desc.icon) +
       '</span><span class="c-txt"><strong>' +
-      esc(memberCallsign(item.m)) +
-      '</strong><small>→ ' +
-      esc(item.desc.text) +
+      esc(nameStr) +
+      '</strong><small>' +
+      esc(subStr) +
       '</small></span>'
     card.onclick = (e) => {
       e.stopPropagation()
+      if (tryPickLink(item.m)) return
       selectSoldier(item.m.squad, item.m.key)
     }
     calloutNodes.push(card)
@@ -1744,8 +1827,6 @@ function drawOverlay() {
   calloutsLayer.replaceChildren(...calloutNodes)
   if (campaign) lottery()
 }
-pathsSvg.setAttribute('viewBox', '0 0 100 100')
-pathsSvg.setAttribute('preserveAspectRatio', 'none')
 
 // ---------------------------------------------------------------------------
 // Unified Dragging & Map Tap Handler

@@ -319,8 +319,8 @@ export function defaultSkirmishPlan(perSide = 25) {
     }
     if (i === 1 && n >= 2) {
       return {
-        dx: 22,
-        dz: -1,
+        dx: 28,
+        dz: 4,
         order: { action: 'defend', low: true, target: { x: -12, z: 18 }, via: [{ x: -18, z: 26 }] },
       }
     }
@@ -347,9 +347,9 @@ export function defaultSkirmishPlan(perSide = 25) {
     }
     if (i === 1 && n >= 2) {
       return {
-        dx: -2,
-        dz: -4,
-        order: { action: 'attack', flag: 'B', via: [{ x: -14, z: 22 }] },
+        dx: 4,
+        dz: -6,
+        order: { action: 'attack', flag: 'B', via: [{ x: -10, z: 22 }] },
       }
     }
     if (i === 3 && n >= 4) {
