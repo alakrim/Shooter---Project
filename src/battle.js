@@ -339,6 +339,9 @@ function wake(s, u) {
   for (const t of s.units)
     if (t.dormant && t.lying && distance(t, u) < 9) t.wakeAt = Math.min(t.wakeAt || 1e9, s.tick + 18 + (t.id % 40))
 }
+// The Risen are no one's side. They hunt the living of both armies, and
+// both armies shoot them. Soldiers of one side never target each other.
+export const foe = (u, t) => t.side !== u.side || (u.kind === 'risen') !== (t.kind === 'risen')
 function damage(s, u, hp, killer, head = false) {
   if (u.kind === 'risen') hp *= head ? 1.5 : 0.62
   else {
@@ -361,9 +364,10 @@ function damage(s, u, hp, killer, head = false) {
   })
   if (!u.hp) {
     s.alive[u.side]--
+    if (u.kind === 'risen') s.risenDown = (s.risenDown ?? 0) + 1
     u.death = s.tick
     if (killer) killer.kills++
-  } else if (killer && killer.side !== u.side) remember(s, u.side, killer.x, killer.z)
+  } else if (killer && foe(killer, u)) remember(s, u.side, killer.x, killer.z)
 }
 // One camera rig for the rendered reticle and the host's manual shot calculation.
 export const sight = {
@@ -485,7 +489,7 @@ function shoot(s, u, yaw, slope, manual, loose = 0) {
     let end = trace(u.x, y, u.z, dx, slope, dz, reach, walls),
       victim
     for (const t of s.units) {
-      if (t.hp <= 0 || t.side === u.side || t.dormant) continue
+      if (t.hp <= 0 || !foe(u, t) || t.dormant) continue
       const x = t.x - u.x,
         z = t.z - u.z,
         l = dx * x + dz * z
@@ -548,7 +552,7 @@ function seek(s, u) {
   const dx = Math.sin(u.yaw),
     dz = -Math.cos(u.yaw)
   for (const t of s.units) {
-    if (t.side === u.side || t.hp <= 0 || t.dormant) continue
+    if (!foe(u, t) || t.hp <= 0 || t.dormant) continue
     const d = distance(t, u)
     if (d >= near || !d) continue
     // A close footstep or a nearby weapon can draw a turn. Neither reveals
@@ -843,11 +847,13 @@ function ghoul(s, u) {
   u.suppression = 0
   if (s.tick < u.waitUntil) return
   let prey = s.units[u.target]
-  if (!prey?.hp || prey.side === u.side || (s.tick + u.id) % 10 === 0) {
+  // A Bellringer's dead are herded at the Ashline and leave the Concord be.
+  const herded = s.units.some((t) => t.gift === 'bell' && t.hp > 0 && distance(t, u) < 30)
+  if (!prey?.hp || !foe(u, prey) || (s.tick + u.id) % 10 === 0) {
     let best = 40
     prey = null
     for (const t of s.units) {
-      if (!t.hp || t.side === u.side || t.dormant) continue
+      if (!t.hp || !foe(u, t) || t.dormant || (herded && t.side === 1)) continue
       const d = distance(t, u)
       const reach = t.recoil > 0.06 ? 40 : t.walking && !t.crouch ? 24 : 12
       if (d < Math.min(best, reach)) {
@@ -951,7 +957,7 @@ function player(s, u, input) {
       slope = Math.tan(u.pitch) + rise / zero,
       best = u.zoom ? 0.04 : 0.066
     for (const t of s.units) {
-      if (!t.hp || t.side === u.side || t.dormant) continue
+      if (!t.hp || !foe(u, t) || t.dormant) continue
       const x = t.x - u.x,
         z = t.z - u.z,
         l = a * x - b * z
@@ -978,7 +984,7 @@ function grenades(s) {
       const owner = s.units[g.id]
       s.events.push({ kind: 'shell', x: g.x, z: g.z, frag: true, breached: [] })
       for (const u of s.units) {
-        if (!u.hp || (u.side === owner.side && u !== owner)) continue
+        if (!u.hp || (!foe(owner, u) && u !== owner)) continue
         const d = distance(g, u)
         if (d > 6 || blastShielded(g, u, s.obstacles)) continue
         if (u.kind !== 'risen' && u.gift !== 'ironhide') u.suppression = 1
@@ -1013,7 +1019,7 @@ function control(s) {
   for (const f of s.flags) {
     let diff = 0
     for (const u of s.units)
-      if (u.hp && !u.dormant && distance(u, f) < 7) {
+      if (u.hp && !u.dormant && u.kind !== 'risen' && distance(u, f) < 7) {
         diff += u.side ? -1 : 1
         u.flagTime += step
       }
@@ -1026,8 +1032,8 @@ function control(s) {
       f.held[f.owner]++
     }
   }
-  // Bodies still lying in the mud do not hold the line.
-  const red = s.alive[1] - s.sleepers
+  // The Concord is beaten when its soldiers are; the dead fight for no one.
+  const red = s.alive[1] - (s.risen ?? 0) + (s.risenDown ?? 0)
   if (!s.alive[0] || red <= 0 || Math.max(...s.score) >= s.limits.score || s.tick >= 30 * s.limits.time) {
     const diff = s.score[0] - s.score[1] || s.alive[0] - red
     s.winner = !s.alive[0] ? 1 : red <= 0 ? 0 : diff > 0 ? 0 : diff < 0 ? 1 : 2
@@ -1051,8 +1057,13 @@ function presence(s, u) {
     for (const t of s.units) if (t.hp && t.side === u.side && distance(u, t) < 15) t.rally = s.tick + 36
   if (u.gift === 'bell' && s.tick >= 300 && s.tick % 360 === 0) {
     s.events.push({ kind: 'bell', id: u.id, x: u.x, z: u.z })
-    for (const t of s.units)
-      if (t.lying && distance(t, u) < 48) t.wakeAt = Math.min(t.wakeAt || 1e9, s.tick + 12 + (t.id % 80))
+    // The bell wakes the dead nearby and turns the walking dead toward the
+    // Ashline trench.
+    for (const t of s.units) {
+      if (t.kind !== 'risen' || !t.hp || distance(t, u) >= 48) continue
+      if (t.lying) t.wakeAt = Math.min(t.wakeAt || 1e9, s.tick + 12 + (t.id % 80))
+      else if (!t.dormant) t.heard = { x: t.x * 0.7, z: 40, until: s.tick + 600 }
+    }
   }
 }
 export function advance(s, inputs = {}) {
@@ -1080,7 +1091,7 @@ export function advance(s, inputs = {}) {
         if (u.wakeAt && s.tick >= u.wakeAt) wake(s, u)
         else
           for (const t of s.units)
-            if (t.hp && t.side !== u.side && distance(t, u) < (t.crouch ? 5.5 : 10)) {
+            if (t.hp && foe(u, t) && distance(t, u) < (t.crouch ? 5.5 : 10)) {
               wake(s, u)
               break
             }

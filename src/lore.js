@@ -14,7 +14,8 @@ export const codex = [
     text: [
       'The men call them Lazars. Staff papers call them the Risen. They were soldiers once, of every army, and some still wear the badges of regiments that no longer exist.',
       'They are slow until they are close, then they lunge. They do not feel fear and cannot be pinned down. A body hit is half wasted on them; a head hit stops them. They tire of nothing.',
-      'They hunt by sound. A rifle shot carries about forty metres, a man walking upright about twenty-four, a man crawling or crouched about twelve. Many lie in the mud looking like any other corpse until someone comes close or fires nearby. When one gets up, the ones around it usually follow.',
+      'They hunt by sound. A rifle shot carries about forty metres, a man walking upright about twenty-four, a man crawling or crouched about twelve. They remember where the last noise came from and go there. Many lie in the mud looking like any other corpse until someone comes close or fires nearby. When one gets up, the ones around it usually follow.',
+      'They are no one’s allies. They go for the Concord as readily as for us, which is why the Concord herds them with bells. A Lazar walking toward their trench is a Lazar not walking toward yours.',
     ],
   },
   {

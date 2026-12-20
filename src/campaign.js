@@ -110,7 +110,7 @@ export const missions = [
     name: 'The Concord’s Answer',
     brief:
       'Their whole company is coming, led by Unusuals who make men brave. Machine guns, trench raiders, marksmen. If we hold the ridge today, we hold it for good.',
-    ratio: 1.45,
+    ratio: 1.35,
     tier: 3,
     risen: 8,
     lying: 4,
@@ -123,9 +123,9 @@ export const missions = [
     name: 'Black Ridge',
     brief:
       'The last push. Every bell they have, every Unusual they have, every man. Take all three flags and the Concord breaks. Lose, and there is no one behind us.',
-    ratio: 1.6,
+    ratio: 1.4,
     tier: 3,
-    risen: 18,
+    risen: 14,
     lying: 8,
     gifts: ['bell', 'shade', 'ironhide', 'mender'],
     reward: 400,
@@ -142,7 +142,7 @@ export function mission(c) {
     name: 'Holding Action ' + n,
     brief:
       'The ridge is ours, so the Concord and the dead keep coming back for it. Another night, another line to hold.',
-    ratio: Math.min(2, 1.5 + n * 0.05),
+    ratio: Math.min(1.8, 1.35 + n * 0.05),
     tier: 3,
     risen: Math.min(24, 10 + n * 2),
     lying: 8,
