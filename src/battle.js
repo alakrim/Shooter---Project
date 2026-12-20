@@ -1,4 +1,5 @@
 import { validWatch, watchAt, inArc, arcCos } from './watch.js'
+import { defaultRetreatPoint, cleanDirective } from './tactics.js'
 import { command, opening, shelter } from './command.js'
 import { strideLength } from './stride.js'
 import { height, random, terrainHit } from './ground.js'
@@ -165,6 +166,76 @@ function soldier(id, p, role, side, slot, rng, spec = {}) {
       unit.yaw = yaw
     }
   }
+  const directive = !side ? cleanDirective(spec.order) : undefined
+  if (directive) {
+    unit.customOrder = true
+    if (directive.action) unit.action = directive.action
+    if (directive.low !== undefined) unit.preferLow = directive.low
+    if (directive.follow) unit.followSpec = directive.follow
+    if (directive.action === 'suppress' && directive.target) unit.suppressTarget = directive.target
+    if (directive.action === 'retreat') {
+      const end = directive.target ?? directive.via?.at(-1) ?? defaultRetreatPoint(unit)
+      unit.tactic = 'Hold'
+      unit.locked = true
+      unit.waypoints = directive.via ? directive.via.map((wp) => ({ ...wp })) : []
+      unit.gx = end.x
+      unit.gz = end.z
+      unit.retreatPoint = { ...end }
+      unit.order = route(end).name
+      if (directive.low) unit.crouch = true
+    } else if (directive.follow) {
+      // Follower keeps its own role & action modifier (e.g. heal), follows leader dynamically.
+      unit.locked = true
+      unit.waypoints = []
+      if (directive.flag) unit.order = directive.flag
+      if (directive.action === 'attack') unit.tactic = 'Advance'
+      else if (directive.action === 'flank') unit.tactic = 'Flank'
+    } else if (!unit.watch) {
+      if (directive.flag) unit.order = directive.flag
+      const destFlag = route({ ...p, x: unit.x, z: unit.z, flag: directive.flag ?? p.flag })
+      if (directive.action === 'defend') {
+        const end = directive.target ?? directive.via?.at(-1) ?? { x: unit.x, z: unit.z }
+        unit.tactic = 'Hold'
+        unit.locked = true
+        unit.waypoints = directive.via ? directive.via.map((wp) => ({ ...wp })) : []
+        unit.gx = end.x
+        unit.gz = end.z
+        unit.order = destFlag.name
+        if (directive.low && distance(unit, end) < 0.7) unit.crouch = true
+      } else if (directive.action === 'suppress') {
+        const end = directive.via?.at(-1) ?? { x: unit.x, z: unit.z }
+        unit.suppressTarget = directive.target ?? { x: destFlag.x, z: destFlag.z }
+        unit.tactic = 'Hold'
+        unit.locked = true
+        unit.waypoints = directive.via ? directive.via.map((wp) => ({ ...wp })) : []
+        unit.gx = end.x
+        unit.gz = end.z
+        unit.order = destFlag.name
+      } else if (directive.action || directive.via?.length || directive.target || directive.flag) {
+        const act = directive.action ?? 'move'
+        unit.tactic = act === 'flank' ? 'Flank' : 'Advance'
+        unit.locked = true
+        unit.order = destFlag.name
+        if (directive.via?.length) {
+          unit.waypoints = directive.via.map((wp) => ({ ...wp }))
+        } else if (act === 'flank') {
+          unit.waypoints = approach({ x: unit.x, z: unit.z, flag: unit.order, tactic: 'Flank' }, side, slot)
+        } else {
+          unit.waypoints = []
+        }
+        if (directive.target) {
+          unit.gx = directive.target.x
+          unit.gz = directive.target.z
+        } else if (directive.flag || act === 'attack' || act === 'move' || act === 'flank' || act === 'heal') {
+          const goalPos = formed
+            ? formationPost({ ...p, flag: unit.order, tactic: unit.tactic, via: directive.via }, roles[role].hold, side, spec)
+            : post({ ...p, flag: unit.order, tactic: unit.tactic, via: directive.via }, roles[role].hold, side, slot)
+          unit.gx = goalPos.x
+          unit.gz = goalPos.z
+        }
+      }
+    }
+  }
   for (const wp of unit.waypoints) move(wp, 0, 0)
   return unit
 }
@@ -214,7 +285,7 @@ export function create(orders = plan(), seed = Math.floor(Math.random() * 2 ** 3
           side,
           slot,
           rng,
-          drawn ? { dx: drawn.dx, dz: drawn.dz, watch: drawn.watch } : {},
+          drawn ? { dx: drawn.dx, dz: drawn.dz, watch: drawn.watch, order: drawn.order } : {},
         )
         if (i >= 5 && !drawn && (u.tactic !== 'Hold' || p.via?.length)) {
           u.gz += (side ? -1 : 1) * 2.34
@@ -226,7 +297,39 @@ export function create(orders = plan(), seed = Math.floor(Math.random() * 2 ** 3
       }
     })
   }
+  resolveFollows(units, false)
   return assemble(rng, units, strategy, [size, size])
+}
+
+// Resolve follow pointers into concrete unit IDs and break any accidental cycles.
+function resolveFollows(units, campaign) {
+  const find = (spec) => {
+    if (!spec) return -1
+    if (campaign) {
+      const target = units.find((u) => !u.side && u.ref === spec.ref)
+      return target ? target.id : -1
+    }
+    const target = units.find((u) => !u.side && u.squad === spec.squad && u.rank === spec.member)
+    return target ? target.id : -1
+  }
+  for (const u of units) {
+    if (u.side || !u.followSpec) continue
+    const id = find(u.followSpec)
+    if (id >= 0 && id !== u.id) u.followId = id
+  }
+  for (const u of units) {
+    if (u.followId === undefined) continue
+    const seen = new Set([u.id])
+    let cur = u.followId
+    while (cur !== undefined && cur >= 0) {
+      if (seen.has(cur)) {
+        u.followId = undefined
+        break
+      }
+      seen.add(cur)
+      cur = units[cur]?.followId
+    }
+  }
 }
 
 // Fill the five enemy teams of an operation with any number of troops.
@@ -263,6 +366,7 @@ function muster(setup, rng) {
   const blue = units.length
   const enemy = setup.enemy ?? {}
   enlist(1, setup.red ?? levy(strategy.orders, enemy))
+  resolveFollows(units, true)
   return assemble(rng, units, strategy, [blue, units.length - blue], {
     limits: { time: 180, score: 100, ...setup.limits },
     mission: setup.mission,
@@ -622,10 +726,30 @@ function bot(s, u) {
   let x = u.gx,
     z = u.gz
   const holding = u.tactic === 'Hold'
+  // Individual follow escort: trail behind/beside the chosen leader while alive,
+  // and inherit the leader's position gracefully if they fall.
+  let following = null
+  if (u.followId !== undefined) {
+    const leader = s.units[u.followId]
+    if (leader && leader.hp > 0) {
+      following = leader
+      const side = (u.id % 2 ? 1 : -1) * (u.action === 'heal' ? 1.55 : 1.9)
+      const back = u.action === 'heal' ? 1.65 : 2.15
+      const heading = leader.moveYaw ?? leader.yaw
+      x = leader.x - Math.sin(heading) * back + Math.cos(heading) * side
+      z = leader.z + Math.cos(heading) * back + Math.sin(heading) * side
+    } else {
+      u.gx = leader ? leader.x : u.gx
+      u.gz = leader ? leader.z : u.gz
+      u.followId = undefined
+      u.locked = false
+    }
+  }
   // Leave guards on captured ground. Only mobile elements of unpinned
   // squads can rotate and never until their own site is secured.
   if (
     !holding &&
+    !following &&
     !u.locked &&
     !u.waypoints.length &&
     s.tick > 1350 &&
@@ -643,18 +767,20 @@ function bot(s, u) {
       u.order = f.name
     }
   }
-  const staging = u.waypoints[0]
+  const staging = following ? null : u.waypoints[0]
   if (staging) {
     x = staging.x
     z = staging.z
   }
-  if (!holding && !staging && u.role === 4) {
-    let best = 16
+  if (!holding && !staging && (u.role === 4 || u.action === 'heal')) {
+    let best = u.action === 'heal' ? (following ? 12 : 24) : 16
     for (const t of s.units) {
-      if (t === u || t.side !== u.side || !t.hp || t.hp >= t.maxHp * 0.8) continue
+      if (t === u || t.side !== u.side || !t.hp || t.hp >= t.maxHp * (u.action === 'heal' ? 0.92 : 0.8))
+        continue
       const d = distance(u, t)
-      if (d < best) {
-        best = d
+      const priority = following && t === following ? d * 0.55 : d
+      if (priority < best) {
+        best = priority
         x = t.x
         z = t.z
       }
@@ -677,12 +803,12 @@ function bot(s, u) {
     throwSmoke(s, u, Math.sin(yaw), Math.cos(yaw), Math.min(10, distance(u, target) * 0.65))
     s.command.screen = true
   }
-  // Riflemen and assault troops bomb a man dug in behind a parapet.
-  if (!s.drill && target && u.frag && u.role < 2 && target.crouch && s.tick >= (u.lobAt ?? 600)) {
+  // Riflemen, assault troops, and soldiers explicitly ordered to attack bomb entrenched foes.
+  if (!s.drill && target && u.frag && (u.role < 2 || u.action === 'attack') && target.crouch && s.tick >= (u.lobAt ?? 600)) {
     const d = distance(u, target)
     if (d > 9 && d < 22 && (s.tick + u.id) % 30 === 0) {
-      u.lobAt = s.tick + 240
-      if (s.rng() < 0.45) lob(s, u, target)
+      u.lobAt = s.tick + (u.action === 'attack' ? 180 : 240)
+      if (s.rng() < (u.action === 'attack' ? 0.62 : 0.45)) lob(s, u, target)
     }
   }
   const danger = target ?? threat
@@ -691,6 +817,7 @@ function bot(s, u) {
     danger &&
     !holding &&
     !staging &&
+    !following &&
     (u.load > 0 || u.suppression > 0.46 || u.hp < u.maxHp * 0.35) &&
     (s.tick + u.id) % 12 === 0 &&
     s.tick >= (u.coverUntil ?? 0)
@@ -698,7 +825,7 @@ function bot(s, u) {
     u.shelter = shelter(u, danger, s.obstacles)
     u.coverUntil = s.tick + 48
   }
-  const diving = u.shelter && s.tick < u.coverUntil && !holding
+  const diving = u.shelter && s.tick < u.coverUntil && !holding && !following
   if (diving) {
     x = u.shelter.x
     z = u.shelter.z
@@ -717,7 +844,18 @@ function bot(s, u) {
   }
   // At the post, find a firing position behind cover that faces the threat.
   let settled = false
-  if (!u.watch && !u.precise && !s.drill && !staging && !diving && !dodging && !target && u.role !== 4) {
+  if (
+    !u.watch &&
+    !u.precise &&
+    !u.customOrder &&
+    !s.drill &&
+    !staging &&
+    !following &&
+    !diving &&
+    !dodging &&
+    !target &&
+    u.role !== 4
+  ) {
     const site = { x: u.gx, z: u.gz }
     if (distance(u, site) < 7) {
       settled = true
@@ -748,14 +886,22 @@ function bot(s, u) {
     target &&
     !staging &&
     !holding &&
+    !following &&
+    u.action !== 'attack' &&
+    u.action !== 'retreat' &&
     d > 2 &&
     (Math.floor((s.tick + u.role * 25) / 88) + (u.id % 5)) % 2 === 0
   const stop =
     !diving &&
     !dodging &&
+    u.action !== 'retreat' &&
     target &&
     (overwatch ||
-      (!staging && !holding && (u.role === 3 || w.scope || ((u.role === 2 || w.brace) && d < 8))) ||
+      (!staging &&
+        !holding &&
+        !following &&
+        u.action !== 'attack' &&
+        (u.role === 3 || w.scope || ((u.role === 2 || w.brace) && d < 8))) ||
       distance(target, u) < 5)
   const brace = s.impact && fuze(s.tick) < 0.58 && distance(s.impact, u) < 9
   // Men at rest keep their heads down and look over the top now and then.
@@ -766,24 +912,36 @@ function bot(s, u) {
   u.crouch =
     !!brace ||
     !!(diving && d < 1.6) ||
+    (!!u.preferLow && d < 0.9 && !dodging && u.action !== 'suppress') ||
     (!!target && (u.suppression > 0.54 || ((stop || holding) && u.cd > 0.4))) ||
     (!target && (resting || (u.hp < u.maxHp * 0.35 && settled)))
   if (onPost(u) && !dodging) u.crouch = !!brace || u.watch.low
-  if (d > (u.watch || u.precise ? 0.13 : 0.8) && !stop) {
-    const patrol = !holding && u.alertUntil < s.tick && Math.abs(u.z) > 8 && s.tick < 750
+  if (d > (u.watch || u.precise || u.action === 'defend' || u.action === 'retreat' ? 0.18 : following ? 1.15 : 0.8) && !stop) {
+    const patrol =
+      !holding &&
+      !following &&
+      u.action !== 'attack' &&
+      u.action !== 'retreat' &&
+      u.alertUntil < s.tick &&
+      Math.abs(u.z) > 8 &&
+      s.tick < 750
     const pace = u.crouch
       ? 0.39
-      : diving || dodging
+      : diving || dodging || u.action === 'retreat'
         ? 0.98
-        : patrol
-          ? (Math.abs(u.z) > 28 ? 0.61 : 0.36) + (u.id % 5) * 0.012
-          : target
-            ? 0.62
-            : 0.83
+        : following && d > 5
+          ? 1.06
+          : u.action === 'attack'
+            ? 0.95
+            : patrol
+              ? (Math.abs(u.z) > 28 ? 0.61 : 0.36) + (u.id % 5) * 0.012
+              : target
+                ? 0.62
+                : 0.83
     let speed =
       r.speed * (w.speed ?? 1) * u.pace * (u.armour ? 0.9 : 1) * step * pace * (1 - 0.4 * u.suppression)
     // Keep the squad together. A man well ahead of the rest slows to let them close up.
-    if (!u.watch && !target && !diving && !dodging && u.squadSize > 1) {
+    if (!u.watch && !following && !u.customOrder && !target && !diving && !dodging && u.squadSize > 1) {
       const mean = s.cohesion?.get(u.side * 1000 + u.squad)
       if (mean !== undefined && u.remaining + 8 < mean) speed *= 0.35
     }
@@ -792,6 +950,9 @@ function bot(s, u) {
   } else u.stuck = null
   if (!target && !u.walking && onPost(u)) {
     turnTo(u, u.watch.yaw, 0.14)
+  } else if (!target && !u.walking && u.action === 'suppress' && u.suppressTarget) {
+    const yaw = Math.atan2(u.suppressTarget.x - u.x, u.z - u.suppressTarget.z) + 0.14 * Math.sin(s.tick * 0.04 + u.id)
+    turnTo(u, yaw, 0.11)
   } else if (!target && !u.walking && !s.drill && s.tick > 60) {
     // Scan the approach after reaching a post, including after a turn
     // around a sandbag that would otherwise leave the guard facing away.
@@ -803,7 +964,8 @@ function bot(s, u) {
       turnTo(u, (u.side ? Math.PI : 0) + 0.78 * Math.sin(s.tick * 0.022 + u.id), 0.074)
     }
   }
-  if (threat && !target && !s.drill) suppress(s, u, w, threat)
+  const fireArea = threat ?? (u.action === 'suppress' && d < 2.2 ? u.suppressTarget : null)
+  if (fireArea && !target && !s.drill) suppress(s, u, w, fireArea)
   if (target) {
     // Movement and bracing can put a wall between the eyes and the target
     // on the actual trigger tick. Recheck from the final stance and position.
@@ -823,8 +985,8 @@ const ready = (u) => u.cd <= 0 && !u.load && u.ammo > 0 && !u.jam && !u.overheat
 // muzzle is clear of the parapet. Bolt rifles fire slow aimed rounds.
 function suppress(s, u, w, threat) {
   if (u.crouch || u.suppression > 0.6 || !ready(u) || s.tick < u.readyAt) return
-  // Rifles answer incoming fire. Automatic weapons also sweep a reported position.
-  if (!w.auto && (u.suppression < 0.05 || (u.role !== 0 && u.role !== 3))) return
+  // Rifles answer incoming fire. Automatic weapons and explicit suppress orders sweep the lane.
+  if (!w.auto && u.action !== 'suppress' && (u.suppression < 0.05 || (u.role !== 0 && u.role !== 3))) return
   const td = distance(u, threat)
   if (td < 5 || td > w.range) return
   const yaw = Math.atan2(threat.x - u.x, u.z - threat.z)
@@ -833,7 +995,7 @@ function suppress(s, u, w, threat) {
     slope = (height(threat.x, threat.z) + 1.05 - y) / td
   if (trace(u.x, y, u.z, Math.sin(yaw), slope, -Math.cos(yaw), td, s.obstacles) < td - 2.5) return
   shoot(s, u, yaw, slope, false, 0.035)
-  if (!w.auto) u.cd += 1.8 + s.rng() * 2.4
+  if (!w.auto) u.cd += u.action === 'suppress' ? 0.9 + s.rng() * 1.1 : 1.8 + s.rng() * 2.4
 }
 function throwSmoke(s, u, a, b, range) {
   u.smoke--
@@ -1030,7 +1192,7 @@ export function advance(s, inputs = {}) {
   if (s.tick % 15 === 0) {
     const sums = new Map()
     for (const u of s.units) {
-      if (!u.hp || inputs[u.id] || u.watch || u.remaining === undefined) continue
+      if (!u.hp || inputs[u.id] || u.watch || u.customOrder || u.followId !== undefined || u.remaining === undefined) continue
       const key = u.side * 1000 + u.squad,
         v = sums.get(key) ?? [0, 0]
       v[0] += u.remaining

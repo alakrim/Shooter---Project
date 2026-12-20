@@ -64,7 +64,15 @@ export function savedPlans() {
 export function savePlan(name, orders, shapes) {
   const list = savedPlans().filter((p) => p.name !== name)
   const clean = orders.map(({ x, z, tactic, flag, via }) => ({ x, z, tactic, flag, via }))
-  list.unshift({ name, orders: JSON.parse(JSON.stringify(clean)), shapes })
+  const cleanShapes = shapes?.map((sq) =>
+    sq.map(({ dx, dz, watch, order }) => ({
+      dx,
+      dz,
+      ...(watch ? { watch } : {}),
+      ...(order ? { order } : {}),
+    })),
+  )
+  list.unshift({ name, orders: JSON.parse(JSON.stringify(clean)), shapes: cleanShapes })
   localStorage.setItem(key, JSON.stringify(list.slice(0, 12)))
 }
 export function deletePlan(name) {

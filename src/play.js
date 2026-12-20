@@ -464,19 +464,32 @@ function text(node, value) {
   if (node.textContent !== value) node.textContent = value
 }
 function guidance(scale, r, k) {
-  const turn = p.waypoints[0]
+  const leader = p.followId !== undefined && s.units[p.followId]?.hp > 0 ? s.units[p.followId] : null
+  const turn = leader ? null : p.waypoints[0]
   const holding = p.tactic === 'Hold'
+  const suppressing = p.action === 'suppress'
+  const retreating = p.action === 'retreat'
   const covering = !holding && (p.role === 2 || p.role === 3)
-  const flag = objectives.find((f) => f.name === p.order)
-  const next = turn ?? (holding || covering ? { x: p.gx, z: p.gz } : flag)
+  const flag = objectives.find((f) => f.name === p.order) ?? objectives[0]
+  const next = leader ?? turn ?? (holding || covering || suppressing || retreating ? { x: p.gx, z: p.gz } : flag)
   const meters = distance(p, next)
-  const label = turn
-    ? 'WAYPOINT'
-    : holding
-      ? 'HOLD'
-      : covering
-        ? 'COVER ' + p.order
-        : p.order + ' · ' + flag.site.toUpperCase()
+  const label = leader
+    ? (p.action === 'heal' ? 'HEAL ' : 'FOLLOW ') + (leader.name || roles[leader.role].name.toUpperCase())
+    : turn
+      ? 'WAYPOINT'
+      : retreating
+        ? 'FALL BACK'
+        : suppressing
+          ? 'SUPPRESS ' + p.order
+          : holding
+            ? 'HOLD'
+            : p.action === 'heal'
+              ? 'HEAL · ' + p.order
+              : p.action === 'attack'
+                ? 'ATTACK ' + p.order
+                : covering
+                  ? 'COVER ' + p.order
+                  : p.order + ' · ' + flag.site.toUpperCase()
   const guide = $('#guide')
   const onWatch = p.watch && meters < 1.6
   const heading = onWatch ? Math.round((p.watch.yaw * 180) / Math.PI + 360) % 360 : 0
@@ -486,8 +499,9 @@ function guidance(scale, r, k) {
       ? 'GUARD  ' + String(heading).padStart(3, '0') + '°' + (p.watch.low ? '  LOW' : '')
       : label + '   ' + Math.round(meters) + ' M',
   )
-  guide.classList.toggle('directed', !!turn || holding || covering)
-  const color = turn || holding || covering ? '#ffbd61' : '#9ddfff'
+  const directed = !!leader || !!turn || holding || covering || suppressing || retreating || p.customOrder
+  guide.classList.toggle('directed', directed)
+  const color = leader ? '#45d9e8' : retreating ? '#ff7866' : directed ? '#ffbd61' : '#9ddfff'
   if (onWatch) {
     ctx.save()
     ctx.rotate(p.watch.yaw)

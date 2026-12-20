@@ -1,4 +1,5 @@
 import { validWatch } from './watch.js'
+import { validDirective } from './tactics.js'
 import { create, assign, advance, clamp } from './battle.js'
 import { tactics, field } from './navigation.js'
 import { snapshot } from './protocol.js'
@@ -33,7 +34,8 @@ export const valid = (orders) =>
               Math.abs(p.x + v.dx) <= field.deployX + 0.0051 &&
               p.z + v.dz >= field.front - 0.0051 &&
               p.z + v.dz <= field.rear + 0.0051 &&
-              (v.watch === undefined || validWatch(v.watch)),
+              (v.watch === undefined || validWatch(v.watch)) &&
+              (v.order === undefined || validDirective(v.order, false)),
           ))) &&
       (p.flag === undefined || ['A', 'B', 'C'].includes(p.flag)) &&
       (p.tactic === undefined || tactics.includes(p.tactic)),

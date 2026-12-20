@@ -27,14 +27,48 @@ const shapes = {
   bullet: 'M12 10l4-9 4 9v4h-8zM11 15h10v12H11zM11 28h10v2H11z',
   duck: '!M20 5a2 2 0 1 0 .01 0M16 11l-7 8h11l3 10M10 19l3 8H4M15 13l5 3 7-4',
   enemy: 'M16 4l12 5v6L16 10 4 15V9z M16 13l12 5v6l-12-5-12 5v-6z',
+  move: '!M6 25l10-18 10 18-10-5z',
+  attack: 'M5 24l13-13-2-2 3-3 5 5-3 3-2-2L8 25l-3-1zM27 24L14 11l2-2-3-3-5 5 3 3 2-2 11 13 3-1z',
+  shield: 'M16 3L5 7.5v8C5 22.8 9.8 27.6 16 29.5c6.2-1.9 11-6.7 11-14v-8L16 3zm0 3.2l8 3.3v6c0 5.4-3.2 9.1-8 10.9V6.2z',
+  retreat: '!M12 8L5 15l7 7M5 15h14c5 0 8 3 8 8v1',
+  follow: '!M10 11a4 4 0 1 0 .01 0M4 25v-2a6 6 0 0 1 12 0v2M19 16h8m-4-4 4 4-4 4',
+  chevRight: '!M12 7l9 9-9 9',
+  chevLeft: '!M20 7l-9 9 9 9',
+  zoomIn: '!M14 5a9 9 0 1 0 .01 0M21 21l7 7M14 10v8M10 14h8',
+  zoomOut: '!M14 5a9 9 0 1 0 .01 0M21 21l7 7M10 14h8',
+  labels: '!M4 9h16l7 7-7 7H4zM10 16h.01',
 }
 export const symbols = ['rifle', 'assault', 'ammo', 'scope', 'plus']
 export function icon(name) {
-  const d = shapes[name]
+  const d = shapes[name] ?? shapes.person
   const style = d.startsWith('!')
-    ? 'fill="none" stroke="currentColor" stroke-width="' + (['next', 'duck'].includes(name) ? 3.5 : 2.4) + '"'
+    ? 'fill="none" stroke="currentColor" stroke-width="' +
+      (['next', 'duck', 'chevRight', 'chevLeft', 'retreat'].includes(name) ? 3.2 : 2.3) +
+      '" stroke-linecap="round" stroke-linejoin="round"'
     : 'fill="currentColor"'
   return (
     '<svg aria-hidden="true" viewBox="0 0 32 32"><path ' + style + ' d="' + d.replace('!', '') + '"/></svg>'
   )
 }
+// Crisp miniature tactical soldier silhouettes for the planning map.
+export function figurine(role) {
+  if (role === 4) {
+    // Medic kneeling/ready with satchel cross
+    return '<svg aria-hidden="true" viewBox="0 0 36 38"><g fill="currentColor" stroke="#0b1319" stroke-width="1.4" stroke-linejoin="round"><ellipse cx="18" cy="7.5" rx="5.2" ry="3.3"/><circle cx="18" cy="10.2" r="3.4"/><path d="M10.5 14.5h13l3 8-4.5 2 1 10.5h-4.5l-1.5-8-2.5 8H10l1.5-10-4-1.5z"/><rect x="19" y="18.5" width="9" height="8" rx="1.5" fill="#182722" stroke="currentColor"/><path d="M23.5 20.3v4.4M21.3 22.5h4.4" stroke="currentColor" stroke-width="2" fill="none"/></g></svg>'
+  }
+  if (role === 3) {
+    // Marksman aiming long scoped rifle
+    return '<svg aria-hidden="true" viewBox="0 0 40 38"><g fill="currentColor" stroke="#0b1319" stroke-width="1.3" stroke-linejoin="round"><ellipse cx="15" cy="7.5" rx="5" ry="3.2"/><circle cx="15" cy="10.2" r="3.2"/><path d="M9.5 14h10l3.5 6.5-3 2.5 2 11.5h-4.2l-2.3-8.8-2.5 8.8H8.6l2.4-11-3.5-2z"/><path d="M13 17.2L37.5 11.5l.6 2-24.3 6.2z"/><rect x="19" y="12.2" width="8.5" height="2.4" rx="1" transform="rotate(-13 19 12.2)"/></g></svg>'
+  }
+  if (role === 2) {
+    // Support gunner braced with heavy LMG
+    return '<svg aria-hidden="true" viewBox="0 0 40 38"><g fill="currentColor" stroke="#0b1319" stroke-width="1.3" stroke-linejoin="round"><ellipse cx="15.5" cy="9" rx="5.2" ry="3.3"/><circle cx="15.5" cy="11.6" r="3.2"/><path d="M8.5 16h12l4.5 6-3 3.5L24 35h-4.5l-3.5-7-4 7H7.5l2.5-9.5-3.5-2.5z"/><path d="M12.5 20.2h23l1.5 2.5h-24.5z"/><path d="M29 22.7l3 7.5M27 22.7l-2.5 7.5" stroke="currentColor" stroke-width="2" fill="none"/></g></svg>'
+  }
+  if (role === 1) {
+    // Assault charging forward with trench gun / SMG
+    return '<svg aria-hidden="true" viewBox="0 0 38 38"><g fill="currentColor" stroke="#0b1319" stroke-width="1.3" stroke-linejoin="round"><ellipse cx="19" cy="7.2" rx="5.2" ry="3.2"/><circle cx="19" cy="9.9" r="3.2"/><path d="M11.5 13.5h13l3.5 7-4 3 3.2 11.5h-4.5l-3.5-8.6-4.7 8.6h-4.6l4-10.8-5-2.2z"/><path d="M15 18l19.5-4.5.6 2.5-19.6 4.7z"/><path d="M22.5 18.8l.9 4.5" stroke="currentColor" stroke-width="2.3"/></g></svg>'
+  }
+  // Rifleman moving ready with bayonet rifle
+  return '<svg aria-hidden="true" viewBox="0 0 38 38"><g fill="currentColor" stroke="#0b1319" stroke-width="1.3" stroke-linejoin="round"><ellipse cx="16.5" cy="7.2" rx="5.1" ry="3.2"/><circle cx="16.5" cy="9.8" r="3.2"/><path d="M10.2 13.6h12l2.8 7-3.4 2.4L23.5 35h-4.3l-2.4-8.7-3 8.7H9.4l2.2-11.2-3.5-2z"/><path d="M12.5 19.6L35 12.2l.8 1.9L13.2 21.8z"/></g></svg>'
+}
+

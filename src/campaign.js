@@ -319,6 +319,7 @@ export function setup(c) {
       dx: p.dx,
       dz: p.dz,
       watch: p.watch,
+      order: p.order,
       aim: s.aim,
       nerve: s.nerve,
       handling: s.handling,

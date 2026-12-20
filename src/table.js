@@ -7,22 +7,22 @@ import { height } from './ground.js'
 export function makeTable(world) {
   const { renderer } = world
   const scene = new T.Scene()
-  scene.background = new T.Color(0x262e34)
+  scene.background = new T.Color(0x28231d)
   const stone = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })
   for (const { geometry } of world.terrain) {
     const mesh = new T.Mesh(geometry, stone)
     mesh.receiveShadow = mesh.castShadow = true
     scene.add(mesh)
   }
-  const sun = new T.DirectionalLight(0xffdfac, 4.35)
-  sun.position.set(-96, 85, -59)
+  const sun = new T.DirectionalLight(0xffd7a1, 4.65)
+  sun.position.set(-96, 78, -52)
   sun.castShadow = true
   sun.shadow.mapSize.set(1536, 1536)
   Object.assign(sun.shadow.camera, { left: -112, right: 112, bottom: -99, top: 99, near: 1, far: 300 })
   sun.shadow.camera.updateProjectionMatrix()
   sun.shadow.normalBias = 0.09
   sun.shadow.bias = -0.00047
-  scene.add(sun, new T.HemisphereLight(0xc8e2ff, 0xa58a79, 1.84))
+  scene.add(sun, new T.HemisphereLight(0xd9e1e8, 0x9c7b59, 1.72))
   const camera = new T.OrthographicCamera()
   const miniature = new T.MeshLambertMaterial({ vertexColors: true, emissive: 0x101d26 })
   const parts = new Map(),
