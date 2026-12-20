@@ -1,12 +1,16 @@
 # Ashline — Black Ridge
 
-**Version 0.8.1** is an Android-first tactical shooter set on the Western Front in late 1917, where a secret Russian programme has left something behind on a quiet stretch of the line. Lead the Ashline Company through a story campaign, or deploy up to 50 soldiers in a skirmish and take control of one of them against the bots. Fight offline or team up with one other player on your Wi-Fi network. One Android phone can host the match.
+**Version 0.9.0** is an Android-first tactical shooter set on the Western Front in late 1917, where a secret Russian programme has left something behind on a quiet stretch of the line. Lead the Ashline Company through a story campaign, or deploy up to 50 soldiers in a skirmish and take control of one of them against the bots. Fight offline or team up with one other player on your Wi-Fi network. One Android phone can host the match.
 
-New in 0.8: a story campaign with a persistent company, pay, a quartermaster, recruits and veterans; sixteen First World War weapons with their own reloads, stoppages, heat and bipods; and a deployment editor that places every soldier by hand. The story's mystery, Zarnitsa, is the foundation for later chapters and is described in [LORE.md](LORE.md).
+[Android test build](builds/Ashline-debug.apk) · [Watch the new movement with audio](docs/sprint.mp4) · [Sight lines](docs/guard.webp) · [Benchmark data](docs/benchmark.csv) · [Compare devices offline](docs/benchmark.html) · [Campaign story](LORE.md)
 
-[Android test build](builds/Ashline-debug.apk) · [Benchmark data](docs/benchmark.csv) · [Compare devices offline](docs/benchmark.html) · [Watch the 0.6.0 approach and first contact](docs/assault.mp4) · [Hear the 0.4 and 0.5 mixes](docs/audio-comparison.mp3) · [Deployment](docs/deployment.webp) · [Terrain survey](docs/terrain.webp) · [Smoke screen](docs/smoke.webp)
+**Try this opening.** Send the rifle squad to the Quarry. Choose **Soldiers**, select one rifleman and tap **Post**. Put him just east of the Quarry behind the sandbags. Tap **Face**, then tap the approach from the Relay. Switch between standing and crouching to see how much of the crossing he can watch. Leave him covering the advance or tap **Rejoin squad** to bring him along.
 
-![Support #13 approaching B in the rain](docs/combat.webp)
+![A rifleman guarding the approach to the Quarry with the rest of the squad free to advance](docs/guard.webp)
+
+[The seven-second movement clip](docs/sprint.mp4) follows Assault #09 toward the Relay. It uses scripted controls on the default deployment, seed 2, and the game’s audio engine. It was rendered frame by frame at 896 × 504 for 24 fps playback. For measured performance, use the in-game benchmark on your device.
+
+![The company moving through a flooded shell hole at dawn](docs/run.webp)
 
 **Before contact**, squads walk towards their lanes. Stay low as you cross the duckboards or push ahead and risk drawing fire. A flare rises at 11 seconds, illuminating a different stretch of the front on each pass. Moving figures and muzzle flashes stand out against the fog. Both armies can use the light.
 
@@ -26,7 +30,7 @@ Shells landing within 16 m splash mud across the edges of your view. Surviving c
 
 ![A shell explodes beside Support #13, spattering mud around the edges of the screen](docs/barrage.webp)
 
-The 0.6.0 gameplay clip follows Support #13 toward B on the default deployment, seed 908. It was captured frame by frame in Chromium at 960 × 540 using scripted controls and the game’s audio engine. The export plays at 24 fps. The earlier barrage image is from 0.5.0. In the [audio comparison](docs/audio-comparison.mp3) the same eight seconds play twice. Version 0.4.0 plays first and 0.5.0 starts at 0:09. Both excerpts measure −17.5 LUFS. The gameplay video retains the in-game levels.
+[The 0.6.0 gameplay clip](docs/assault.mp4) follows Support #13 toward B on the default deployment, seed 908. It was captured frame by frame in Chromium at 960 × 540 using scripted controls and the game’s audio engine. The export plays at 24 fps. The earlier barrage image is from 0.5.0. In the [audio comparison](docs/audio-comparison.mp3) the same eight seconds play twice. Version 0.4.0 plays first and 0.5.0 starts at 0:09. Both excerpts measure −17.5 LUFS. The gameplay video retains the in-game levels.
 
 ### Sound on mobile
 
@@ -35,6 +39,8 @@ The game loads 43 sounds from one 328 KiB Ogg Vorbis file while the deployment m
 The game and clips include *Oculus Audio Pack 01* by [Oculus VR, LLC](https://developers.meta.com/vr/downloads/package/oculus-audio-pack-1/), edited and mixed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The Free Firearm Sound Library and additional effects by rubberduck are CC0. See the [full credits and edits](public/NOTICE.txt) or open **Field Manual → Sound Credits** in the game.
 
 ## Campaign
+
+![Company roster and mission briefing](docs/company.webp)
 
 Tap **Campaign** on the deployment screen. You start with five riflemen carrying Lebel M1886 rifles and 150 francs. Between missions the company headquarters has four tabs:
 
@@ -49,9 +55,18 @@ After each mission you are paid for the result, for every enemy put down, and fo
 
 ## Place every soldier
 
-Every soldier appears as a dot on the deployment map. Select a squad and tap **Arrange** to open a terrain plate around it showing trenches, contours, sandbags, walls and timber. Drag any soldier to an exact spot, or tap the ground to move the highlighted one. Lay the squad out as a Line, Skirmish line, Wedge, Column, Echelon, Pairs or Ring at tight, normal or wide spacing, and zoom between 24, 36 and 56 m. In the campaign you can also move a soldier to another section, choose who you lead, or send him to the reserve.
+Select a squad and open **Soldiers**. The map uses the same terrain meshes, barricades and infantry models as combat. The game draws each view on demand and caches the result. The overview skips small debris and loose equipment, reducing the full terrain from 339,946 to 270,078 triangles before camera culling. The renderer returns to the combat camera when you deploy.
 
-A squad on **Hold** keeps each soldier exactly where you put him. Advancing squads keep the shape loosely around their objective. **Plans** saves the current orders with every soldier's position under a name of your choice, alongside the four preset plans.
+![Ten riflemen in the 50v50 deployment editor](docs/formation.webp)
+
+1. **Place** sets the start. Select a number or initials, then tap the ground or drag the marker. Placements snap out of solid cover and stay within the blue zone. Choose spacing before a formation to place everyone together.
+2. **Post** sets a separate destination for the selected soldier. He takes a route around solid cover and guards that spot while the squad follows its own orders. The dashed path is an estimate. A grenade can force him off the post temporarily.
+3. **Face** sets the centre of his watch sector. Tap ground in the direction you want him to watch. With no separate destination he guards his starting position. Crouch also assigns a post if he has none. A guard can notice movement at very close range behind him.
+4. **Crouch** lowers the guard’s eye level from 1.49 m to 0.91 m. A low parapet may now block his shot. **Rejoin squad** clears that soldier’s independent order. When you personally take over a guard, the radar shows the post and the bearing. His orders resume when you switch away.
+
+Drag the ground to pan. Detail and Squad show the troops up close. Front and Field show longer routes. Toggle 3D for an angled or vertical view. The soldier buttons stay available at every zoom, including when markers overlap.
+
+A squad on **Hold** keeps its hand-placed formation. Advancing troops regroup around the objective. **Plans** saves positions and individual orders on this device. Campaign plans save posts by soldier ID. The campaign editor also lets you transfer him, designate him as the lead or send him to the reserve.
 
 ## Arsenal
 
@@ -71,7 +86,7 @@ On Android, download the APK from the file's raw download button. This is a debu
 
 ### Plan the assault
 
-The playable area measures 144 × 96 metres. Two ridges separate the sunken quarry in the west, the relay and the mill to the northeast. Try the cut along the western edge to approach A under cover. Watch the stacked beams and the gap in the ridge as you approach C.
+The playable area measures 144 × 132 metres. Two ridges separate the sunken quarry in the west, the relay and the mill to the northeast. Try the cut along the western edge to approach A under cover. Watch the stacked beams and the gap in the ridge as you approach C.
 
 ![Deployment map with the three staggered flags and paths through cover](docs/deployment.webp)
 
@@ -84,9 +99,13 @@ Open **Plans** to choose Broad Front, Quarry Hook, Twin Flanks or Mill Ambush. B
 
 The dashed line previews the squad centre’s route. Each soldier goes around obstacles independently. Your combat radar points toward your next waypoint, post or flag. Once you reach a waypoint, a soldier you release continues from there. A pin or a custom route keeps a squad on its assignment. From 45 seconds onward, up to three soldiers in an automatic rifle, assault or medic squad can reinforce a different flag after securing their own. The others guard the captured ground. Medics can also treat wounded soldiers nearby.
 
-**Check a firing lane.** Select Support, tap the binoculars and plot a Hold. The survey uses the planned post for a plotted Hold and the starting position otherwise. Light bars mark barriers. The dashed amber circle marks weapon range. Amber shading shows clear firing lanes towards standing targets. The blue ring estimates how far the squad can identify a moving, upright soldier in the opening fog. Crouching, smoke and artillery breaches change those sight lines during combat.
+**Check a firing lane.** The binoculars on the main board preview the squad centre at its starting point or its last plotted Hold. The soldier editor uses the selected soldier’s weapon, post, facing and eye height.
 
-![Terrain and firing lanes from the selected support position](docs/terrain.webp)
+- Teal ground marks a clear line to a moving, upright soldier identifiable in the opening fog.
+- Amber ground has a clear line within weapon range, beyond that initial identification distance.
+- Dark ground is obstructed, out of range or outside the watch sector. The dashed arc marks weapon range.
+
+The map samples the same ray tests as combat. Smoke, flares, muzzle flashes, a target going low and shell breaches can change the result during play. Compare the [standing](docs/guard.webp) and [crouched](docs/guard-low.webp) views of one post.
 
 | Squad | Use |
 | --- | --- |
@@ -102,15 +121,24 @@ Try sending assault and medics to B, riflemen and support to A, and marksmen to 
 
 ![Riflemen on a two-waypoint route behind the quarry](docs/orders.webp)
 
-**Touch** — Play in landscape. Use the left stick to move and drag on the right to look. Hold the bullet button and drag to aim while firing. Tap the scope to zoom, crouch behind cover, and tap the ammo count to reload. Tap the canister to throw smoke. Each soldier carries one. Smoke interrupts targeting for both sides for up to nine seconds, but shots can travel through it. Avoid the orange artillery warning. Swap gives you a random surviving ally with an eight-second cooldown. Death automatically switches soldiers when one is available.
+**Sprint** by pushing the left stick forward past its rim or holding Shift while moving forward. The bar above the stick tracks stamina. Charging lowers the gun, lengthens the stride and increases footfall, camera movement and breathing. Aiming, firing, throwing, crouching and reloading interrupt the sprint. Rest to regain breath. The bar disappears with heavy weapons.
 
-**Keyboard and mouse** — WASD moves. Click the field for mouse look and fire. Space also fires. Right click zooms. C crouches, G throws smoke, R reloads, Q swaps and P pauses. Arrow keys adjust aim.
+| Equipment | Top speed relative to normal movement | Fresh sprint without armour |
+| --- | ---: | ---: |
+| Carbines, trench gun and submachine guns | 1.48× | 6 s |
+| Standard rifles | 1.41× | 4.6 s |
+| Scoped rifles | 1.26× | 4.6 s |
+| Automatic rifles, machine guns and T-Gewehr | Walking pace | Unavailable |
+
+**Touch** — Play in landscape. Use the left stick to move and drag on the right to look. Hold the bullet button and drag to aim while firing. Tap the scope to zoom, crouch behind cover, and tap the ammo count to reload. Tap the grenade for fragmentation or the canister for smoke. Each soldier starts with one of each. Smoke interrupts targeting for both sides for up to nine seconds, but shots can travel through it. Avoid the orange artillery warning. Swap gives you a random surviving ally with an eight-second cooldown. Death automatically switches soldiers when one is available.
+
+**Keyboard and mouse** — WASD moves. Click the field for mouse look and fire. Space also fires. Right click zooms. C crouches, F throws a grenade, G throws smoke, R reloads, Q swaps and P pauses. Arrow keys adjust aim.
 
 After the battle, compare squad orders, kills, survivors and the time each side held each flag. Blue is your platoon. Red is the enemy. Redeploy repeats your plan with a new battle seed.
 
 ## Two Android phones on Wi-Fi
 
-1. Install the same 0.7.0 APK on both devices. Connect both to a trusted Wi-Fi network with private IPv4 addresses and communication between devices enabled.
+1. Install the same 0.9.0 APK on both devices. Connect both to a trusted Wi-Fi network with private IPv4 addresses and communication between devices enabled.
 2. On the first phone, position the squads, tap the group icon and select **Host match**.
 3. On the second phone, tap the group icon, enter the ten-character room code and select **Join match** within two minutes. Keep both apps in the foreground. The gold marker shows your partner.
 
@@ -153,50 +181,50 @@ The build produces `out/Ashline-debug.apk` and verifies it with apksigner. The l
 
 ## Test a phone
 
-1. Open **Benchmark** at the bottom right of the deployment screen. Turn the phone to landscape. Select a single size or leave **Full sweep** selected to run 5v5, 10v10 and every step of five through 50v50. Normal battles stay at 25v25.
+1. Open **Benchmark** at the bottom right of the deployment screen. Turn the phone to landscape. Select a single size or leave **Full sweep** selected to run 5v5, 10v10 and every step of five through 50v50. Skirmishes default to 25v25 and support all ten sizes.
 2. Tap **Run test** and leave the app in the foreground. Each stage warms up for 1.5 seconds and measures at least six seconds. A full pass takes about 75 seconds plus loading and frame alignment. Switching apps, changing screen size or pressing Stop discards the unfinished test.
 3. **Copy CSV** exports the last completed run, including the Android model, OS version, time and actual render resolution. Results remain local. Download [the offline viewer](docs/benchmark.html) and open the HTML file in a browser. Use **Compare a phone** to paste each run. Keep a copy of the CSV before starting another test. Imported comparisons last until the viewer is closed or refreshed.
 4. Repeat on each device under comparable conditions, including a pass after a sustained match. Compare rendered pixels, refresh rate and power mode. Averages can hide stutters. Look for P95 frame times below 33.3 ms for a 30 FPS target or 16.7 ms for 60 FPS. Six seconds gives a quick check and cannot establish sustained thermal performance.
 
 The drill uses a fixed seed and a stationary camera soldier facing a dense firefight. All five roles, AI, collision, weather, lighting, animation and combat effects run. Soldiers stay alive for a constant load. Audio and the combat HUD are off. Resolution stays at the game’s full capped setting. Real matches can lower it dynamically. FPS uses measured wall time between animation callbacks, including stalls. Draw counts and triangles are means per frame. The fixed 30 Hz simulation caps catch-up at six ticks per frame, so check the tick count on slow runs.
 
-The included [30 measurements](docs/benchmark.csv) come from Chromium 156 on Linux using SwiftShader software rendering at 640 × 360, 960 × 540 and 1344 × 756. These are three render resolutions on the same cloud CPU. They provide no Android FPS estimate. The low frame counts make the percentiles noisy. The offline viewer separates imported device runs from the software measurements. The three sweeps preceded a final adjustment to scenery behind the starting zone. A follow-up 50v50 run on the packaged web assets at 844 × 390 recorded 2.0 FPS and 37 draw calls per frame with the same software renderer.
+The [30 archived measurements from version 0.7.0](docs/benchmark.csv) come from Chromium 156 on Linux using SwiftShader software rendering at 640 × 360, 960 × 540 and 1344 × 756. These are three render resolutions on the same cloud CPU. They provide no Android FPS estimate. The low frame counts make the percentiles noisy. The offline viewer separates imported device runs from the software measurements. A separate 0.9.0 packaged 50v50 run verified export and import under software rendering. It sampled just eight frames under concurrent load. Use the built-in sweep for mobile comparisons.
 
 ### Simulation cost
 
-The cloud CPU test used Node 24.22.3 on an Intel Xeon Platinum 8573C. Each size has 900 measured ticks across five warmed runs. The table shows milliseconds per simulation tick. These times exclude rendering, audio and HUD work.
+The 0.9.0 cloud CPU test used Node 24.22.3 on an Intel Xeon Platinum 8573C. Each size has 900 measured ticks across five warmed runs. The table shows milliseconds per simulation tick at 30 Hz. These times exclude rendering, audio and HUD work.
 
 | Per side | Mean ms | P95 ms | P99 ms |
 | ---: | ---: | ---: | ---: |
-| 5 | 0.048 | 0.102 | 0.294 |
-| 10 | 0.082 | 0.171 | 0.370 |
-| 15 | 0.138 | 0.259 | 0.460 |
-| 20 | 0.196 | 0.332 | 0.982 |
-| 25 | 0.253 | 0.449 | 0.967 |
-| 30 | 0.350 | 0.681 | 2.202 |
-| 35 | 0.388 | 0.654 | 1.433 |
-| 40 | 0.500 | 0.926 | 1.920 |
-| 45 | 0.637 | 1.304 | 2.789 |
-| 50 | 0.714 | 1.463 | 2.395 |
+| 5 | 0.044 | 0.066 | 0.162 |
+| 10 | 0.087 | 0.121 | 0.267 |
+| 15 | 0.157 | 0.265 | 0.544 |
+| 20 | 0.196 | 0.310 | 0.510 |
+| 25 | 0.267 | 0.480 | 0.690 |
+| 30 | 0.474 | 0.628 | 1.668 |
+| 35 | 0.427 | 0.664 | 1.051 |
+| 40 | 0.530 | 0.862 | 1.396 |
+| 45 | 0.590 | 0.914 | 1.352 |
+| 50 | 0.794 | 1.402 | 3.901 |
 
 ## Tactical checks
 
-Run `node scripts/deployments.js` for 24 matched enemy seeds per plan, with all troops controlled by bots. The table shows blue wins and mean seconds of control. The last column assigns each shot from either side to the nearest flag at the shooter's position and rounds to a whole percent. Red chooses its opening independently of blue orders.
+Run `node scripts/deployments.js` for 24 matched enemy seeds per plan, with all troops controlled by bots. The 0.8.3 bot results below predate individual guard orders. The table shows blue wins and mean seconds of control. The last column assigns each shot from either side to the nearest flag at the shooter's position and rounds to a whole percent. Red chooses its opening independently of blue orders.
 
 | Plan | Wins / 24 | Quarry | Relay | Mill | Shots outside Relay |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Broad Front | 13 | 15.7 | 45.5 | 17.2 | 65% |
-| Quarry Hook | 16 | 40.8 | 50.8 | 0.0 | 69% |
-| Twin Flanks | 15 | 62.2 | 0.0 | 18.9 | 100% |
-| Mill Ambush | 8 | 0.0 | 49.5 | 18.5 | 88% |
+| Broad Front | 9 | 19.8 | 44.7 | 18.8 | 40% |
+| Quarry Hook | 11 | 38.3 | 51.6 | 0.0 | 53% |
+| Twin Flanks | 17 | 58.0 | 0.0 | 30.2 | 99% |
+| Mill Ambush | 18 | 0.0 | 53.0 | 38.4 | 83% |
 
 ## Performance and verification
 
-- `npm test` covers deployment, firing lanes, assignment, cover, combat, healing, flanking, smoke, shell breaches, mud splashes, footing, sound direction and occlusion, injury response, audio cue ranges, weather, match completion, phone packet validation and a two-client WebSocket session.
+- `npm test` covers guard orders, terrain projection, sprint transitions, deployment, firing lanes, assignment, cover, combat, healing, flanking, smoke, shell breaches, mud splashes, footing, sound direction and occlusion, injury response, audio cue ranges, weather, match completion, phone packet validation and a two-client WebSocket session.
 - Run `bash scripts/test-lan.sh` with a JDK and a private IPv4 network interface to exercise the Java transport locally. It checks room codes, rejection of a wrong code, 50 two-way message exchanges and disconnection.
 - `node scripts/scale.js` times the simulation alone at all ten sizes in milliseconds per tick. The `--json` option emits machine-readable results.
 - `npm run benchmark` runs 18 seeded bot matches across three deployments. It measures the fixed-step simulation without browser rendering.
-- `npm run benchmark -- --balance` runs 96 matches with the default deployment and a wider range of seeds. On version 0.7.0, blue won 42 and red won 54. All 96 matches ended on objectives. Matches averaged 66.93 simulated seconds. This measures bot play only.
+- `npm run benchmark -- --balance` runs 96 matches with the default deployment and a wider range of seeds. On version 0.8.3, blue won 34 and red won 62. All 96 matches ended on objectives. Matches averaged 76.21 simulated seconds. This measures bot play only.
 - Rendering uses instanced infantry, close-range equipment detail, tiled terrain, cached static shadows, capped effects and adaptive resolution. AI, shooting and terrain meshes share a cached height field. Only nearby visible enemies receive world markers.
 - Two touch-emulated Chromium clients were paired through the Java socket transport with a test bridge. Physical Android Wi-Fi pairing and the native WebView bridge still need verification. Phone frame times, memory, audio quality and thermal behavior need physical-device testing. Profile a sustained 25v25 match on midrange Android hardware before raising the unit cap.
 
@@ -206,14 +234,17 @@ Run `node scripts/contact.js` to replay the same 24 seeds per approach. The firs
 
 | Approach | First shot | First damage | Player wounded within 22 s |
 | --- | ---: | ---: | ---: |
-| Default | 12.90 | 12.92 | — |
-| All squads on the front line | 9.67 | 9.68 | — |
-| Push forward without firing | 11.80 | 12.20 | 14 of 24 |
-| Remain crouched at deployment | 12.90 | 12.90 | 0 of 24 |
+| Default | 14.60 | 14.93 | — |
+| All squads on the front line | 12.97 | 13.00 | — |
+| Push forward without firing | 14.43 | 14.67 | 9 of 24 |
+| Request sprint while pushing forward | 14.43 | 14.67 | 13 of 24 |
+| Remain crouched at deployment | 14.73 | 14.93 | 1 of 24 |
+
+The same random soldier is selected in each paired trial. A sprint request still obeys weapon and stamina limits. These are small, controlled samples. A player choosing a different route or returning fire will get different results.
 
 Version 0.5.0 opened fire at 2.70 seconds on every default seed. The new simulation has no opening immunity. Players can fire immediately.
 
-Run `node scripts/check-sight.js` to check the intended target at the instant a bot spends a round. This avoids counting a target that moved behind cover later in the same tick. In 24 complete seeded battles, all 10,908 shots passed the visibility and reaction-time checks. Separate collision tests exercise the shot trajectory, top surfaces, corners and trench lips.
+Run `node scripts/check-sight.js` to check the intended target at the instant a bot spends a round. This avoids counting a target that moved behind cover later in the same tick. In 24 complete seeded battles, 10,382 direct shots passed the visibility and reaction-time checks. The script also checked 6,124 suppression shots against recent reports and cover. Separate collision tests exercise the shot trajectory, top surfaces, corners and trench lips.
 
 ### Compare rendering workload
 
@@ -226,6 +257,7 @@ Run `npm run dev` and open [the rendering check](http://localhost:5173/scripts/r
 | 0.4.0 (`9397cdf`) | 30.3 | 89,256 | 1,960 |
 | 0.6.0 (`d7f5cf7`) | 30.2 | 86,221 | 1,960 |
 | 0.7.0 | 28.7 | 86,308 | 1,960 |
+| 0.9.0 | 29.8 | 116,293 | 1,960 |
 
 Version 0.6.0 changed starting positions and removed the staged opening explosion. Version 0.7.0 uses the enlarged map and a new deployment, so these rows describe different opening scenes. Rain uses a single draw call and reduces its line count as adaptive resolution falls. The counters measure submitted geometry and draw calls. Device frame times also depend on shading, transparency, resolution and the hardware.
 

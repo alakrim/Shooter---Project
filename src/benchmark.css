@@ -9,13 +9,13 @@ dialog.bench {
   margin-bottom: 0;
 }
 .benchActions,
-.running {
+dialog.running {
   display: flex;
   align-items: center;
   gap: 0.7em;
 }
 .benchActions button,
-.running button,
+dialog.running button,
 .benchActions .primary,
 .benchActions select {
   margin: 0;
@@ -81,18 +81,18 @@ dialog.running {
   background: #0d141ade;
   padding: 0.95em 1.2em;
 }
-.running button {
+dialog.running button {
   flex: none;
   width: auto;
 }
-.running::backdrop {
+dialog.running::backdrop {
   background: transparent;
 }
-.running strong {
+dialog.running strong {
   display: block;
   font: 700 1.6em var(--head);
 }
-.running progress {
+dialog.running progress {
   display: block;
   height: 0.38em;
   margin-top: 0.5em;

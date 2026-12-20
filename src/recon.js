@@ -6,7 +6,7 @@ import { inArc, arcCos } from './watch.js'
 
 // The steepest rise in Black Ridge is 2.028 m over one 1.1 m cell.
 // Keeping tilt below 1.1 / 2.028 gives each pixel one terrain intersection.
-export const mapTilt = .52
+export const mapTilt = 0.52
 export const overviewFrame = { x: 0, z: 0, w: field.width, h: field.depth, tilt: 0 }
 export function projectZ(x, z, tilt) {
   return z - tilt * height(x, z)

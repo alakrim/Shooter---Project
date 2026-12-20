@@ -16,7 +16,9 @@ function run(approach) {
     const sprint = approach === 'Sprint forward'
     const moving = sprint || approach === 'Push forward'
     const p = moving || approach === 'Stay crouched' ? s.units[assign(s)] : null
-    const inputs = p ? { [p.id]: { x: 0, z: moving ? 1 : 0, sprint, crouch: !moving, yaw: p.yaw, pitch: 0 } } : {}
+    const inputs = p
+      ? { [p.id]: { x: 0, z: moving ? 1 : 0, sprint, crouch: !moving, yaw: p.yaw, pitch: 0 } }
+      : {}
     let shot, hit, wound
     while (s.winner < 0 && s.tick < seconds / step) {
       advance(s, inputs)

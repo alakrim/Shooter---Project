@@ -77,7 +77,7 @@ export function makeTable(world) {
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
     world.field.reset()
-    world.field.cull(camera, true, [])
+    world.field.prepareMap(w < 65)
     for (const part of parts.values()) part.count = 0
     if (w < 65) for (const m of troops) soldier(m)
     try {

@@ -135,10 +135,10 @@ export function arrange(modal, opts) {
   function rowState(selector, current) {
     Array.from(find(selector).children).forEach((el, i) => pressed(el, current === i))
   }
-  function focus(point) {
+  function focus() {
     const tilt = view?.tilt ?? mapTilt
     const aspect = base.width / (base.height * Math.hypot(1, tilt))
-    const site = point ?? (chosen ? (mode === 'Place' ? spawn(chosen) : vantage(chosen)) : anchor)
+    const site = chosen ? (mode === 'Place' ? spawn(chosen) : vantage(chosen)) : anchor
     const w = Math.min(
       168,
       Math.max(zooms[zoom][1], zoom === 3 ? 137 * aspect : zoom === 2 ? 65 * aspect : 0),
@@ -202,6 +202,7 @@ export function arrange(modal, opts) {
     find('.low').disabled = !chosen
     find('.rejoin').disabled = !order
     find('.key').hidden = !vision || !chosen
+    find('.low').title = order ? 'Toggle guard stance' : 'Assign a crouched guard at this position'
     find('.prompt').textContent = chosen ? hints[mode] + '   /   Drag ground to pan' : 'Empty squad'
     find('.brief').textContent = !chosen
       ? ''
@@ -213,7 +214,7 @@ export function arrange(modal, opts) {
           '°  /  ' +
           (order.low ? 'low' : 'standing')
         : 'Following squad  /  ' + (anchor.tactic || 'Advance')
-    board.classList.toggle('placing', mode === 'Place')
+    find('.tokens').classList.toggle('editable', mode === 'Place')
   }
   function position(el, point) {
     const [u, v] = pixel(view, point)
@@ -362,7 +363,7 @@ export function arrange(modal, opts) {
   }
   board.onpointerdown = (e) => {
     if (drag || !e.isPrimary) return
-    const member = mode === 'Place' && e.target.closest('.token')
+    const member = e.target.closest('.token')
     if (member) {
       chosen = opts.members[+member.dataset.member]
       describe()

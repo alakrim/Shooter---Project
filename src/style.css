@@ -1537,6 +1537,10 @@ dialog.arrange h3 {
   cursor: grab;
   touch-action: none;
 }
+.plate .tokens:not(.editable) .token {
+  pointer-events: none;
+  cursor: crosshair;
+}
 .plate .token:before {
   content: '';
   position: absolute;

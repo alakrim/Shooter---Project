@@ -82,6 +82,19 @@ test('camera culling preserves breaches and a full shadow refresh restores offsc
   field.cull(cam, true, [0])
   assert.ok(scene.children.every((m) => m.visible))
   assert.deepEqual(indices(), breached)
+  // The map shares the combat buffers. Returning to the table after a
+  // breach must put the barricades back, even on the cheaper overview.
+  const mapVertices = (detail) => {
+    field.prepareMap(detail)
+    assert.deepEqual(indices(), intact)
+    return scene.children.reduce((sum, { geometry: g }) => {
+      return sum + Math.min(g.drawRange.count, g.index?.count ?? g.attributes.position.count)
+    }, 0)
+  }
+  const wide = mapVertices(false)
+  assert.ok(wide > 0 && wide < mapVertices(true))
+  field.cull(cam, true, [0])
+  assert.deepEqual(indices(), breached)
   field.cull(cam, true, [])
   assert.deepEqual(indices(), intact)
 })
