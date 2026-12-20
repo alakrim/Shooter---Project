@@ -17,6 +17,7 @@ const rnd = Math.random,
   color = new T.Color()
 const blue = 0x65d6ff,
   red = 0xff6345
+const trackLimit = 64
 const flagColor = (owner) => (owner === 0 ? blue : owner === 1 ? red : 0xffe6af)
 
 function texture(stops) {
@@ -146,8 +147,9 @@ export class World {
         ]),
         depthWrite: false,
       }),
-      100,
+      100 + trackLimit * 2,
     )
+    this.tracks = Array.from({ length: trackLimit }, () => ({ heel: new T.Matrix4(), toe: new T.Matrix4() }))
     this.screenClouds = pool(
       scene,
       new T.PlaneGeometry(),
@@ -272,6 +274,7 @@ export class World {
     this.time.value = 0
     this.shake = 0
     this.fx = []
+    this.contactCount = 0
     this.light.intensity = 0
     this.flashDecay = 24
     this.blasts = []
@@ -313,6 +316,7 @@ export class World {
     const x = u.x + a * reach + b * side,
       z = u.z - b * reach + a * side
     const surface = this.field.surface(x, z)
+    if (surface === 0) this.imprint(x, z, u.moveYaw + side * 0.65)
     if (surface >= 0 && this.fx.length < 308) {
       const water = surface > 0
       const y = height(x, z) + surface * 0.01 + 0.024
@@ -333,8 +337,44 @@ export class World {
     }
     return surface
   }
+  // Bake heel and toe into the same instanced soft masks as foot shadows.
+  // Sample the slope once at footfall, never per frame.
+  imprint(x, z, yaw) {
+    const mark = this.tracks[this.contactCount++ % this.tracks.length]
+    mark.x = x
+    mark.z = z
+    const tiltX = Math.atan((height(x, z - 0.15) - height(x, z + 0.15)) / 0.3)
+    const tiltZ = Math.atan((height(x + 0.15, z) - height(x - 0.15, z)) / 0.3)
+    obj.rotation.set(-Math.PI * 0.5 + tiltX, 0, tiltZ, 'ZXY')
+    obj.rotateZ(-yaw)
+    const sn = Math.sin(yaw),
+      cs = Math.cos(yaw)
+    for (let i = 0; i < 2; i++) {
+      const step = i ? 0.059 : -0.114,
+        u = x + sn * step,
+        v = z - cs * step
+      obj.position.set(u, height(u, v) + 0.014, v)
+      obj.scale.set(i ? 0.197 : 0.162, i ? 0.283 : 0.148, 1)
+      obj.updateMatrix()
+      const stamp = i ? mark.toe : mark.heel
+      stamp.copy(obj.matrix)
+    }
+  }
+  showTracks() {
+    const camera = this.cam.position
+    for (let i = 0; i < Math.min(this.tracks.length, this.contactCount); i++) {
+      if (this.shadow.count + 2 > this.shadow.instanceMatrix.count) break
+      const mark = this.tracks[i],
+        dx = mark.x - camera.x,
+        dz = mark.z - camera.z
+      if (dx * dx + dz * dz > 144) continue
+      this.shadow.setMatrixAt(this.shadow.count++, mark.heel)
+      this.shadow.setMatrixAt(this.shadow.count++, mark.toe)
+    }
+  }
   burst(x, z, frag = false) {
-    const y = height(x, z)
+    const surface = this.field.surface(x, z)
+    const y = height(x, z) + Math.abs(surface) * 0.01
     const power = frag ? 81 : 338
     if (this.light.intensity < power) {
       this.light.position.set(x, y + (frag ? 0.74 : 1.75), z)
@@ -348,22 +388,39 @@ export class World {
     const d = distance(this.cam.position, { x, z })
     if (d > 50) return
     for (let i = 0; i < (d > 32 ? 16 : frag ? 32 : 62); i++) {
-      const ember = i % 3 !== 0
+      const spray = surface > 0 && i % 4 !== 0
+      const ember = !spray && i % 3 !== 0
       const a = i * 2.4 + phase,
         speed = (frag ? 0.72 : 1) * (ember ? 10 + rnd() * 14 : 4 + rnd() * 8)
       const f = this.particle(
         x,
         y + 0.25,
         z,
-        ember ? 0.013 + rnd() * 0.023 : 0.038 + rnd() * 0.135,
-        ember ? 'ember' : 'debris',
+        ember ? 0.013 + rnd() * 0.023 : spray ? 0.009 + rnd() * 0.024 : 0.038 + rnd() * 0.135,
+        ember ? 'ember' : spray ? 'spray' : 'debris',
         ember ? 0.35 + rnd() * 0.72 : 1.12 + rnd() * 0.83,
         0,
-        ember ? (i % 2 ? 0xffdd94 : 0xff781c) : 0x35291f,
+        ember
+          ? i % 2
+            ? 0xffdd94
+            : 0xff781c
+          : spray
+            ? i % 2
+              ? 0xb7c9cd
+              : 0x667880
+            : surface < 0
+              ? 0x76513a
+              : 0x35291f,
       )
       f.vx = Math.cos(a) * speed
       f.vz = Math.sin(a) * speed
       f.vy = (0.18 + rnd() * 0.86) * speed
+      if (spray) {
+        f.vy += frag ? 1.2 : 3.3
+        f.vx *= 0.64
+        f.vz *= 0.64
+      }
+      f.splinter = surface < 0 && !ember
       f.ejecta = true
     }
   }
@@ -898,7 +955,7 @@ export class World {
       f.y += f.vy * dt
       f.z += f.vz * dt
       if (f.ejecta) {
-        if (f.vy < 0 && f.y <= height(f.x, f.z)) {
+        if (f.vy < 0 && f.y <= height(f.x, f.z) + Math.abs(this.field.surface(f.x, f.z)) * 0.01) {
           f.life = 0
           continue
         }
@@ -914,8 +971,9 @@ export class World {
           put(this.plumes, f.x, f.y, f.z, this.cam.rotation.x, -yaw, f.x + k, r * 2.9, r * 2.9, 1, f.tint)
       } else {
         const r = f.size * k
-        if (f.type === 'ember') {
-          f.vy -= dt * 11
+        if (f.type === 'ember' || f.type === 'spray') {
+          const spray = f.type === 'spray'
+          f.vy -= dt * (spray ? 13 : 11)
           const v = Math.hypot(f.vx, f.vz)
           if (this.sparks.count < 220)
             put(
@@ -928,10 +986,11 @@ export class World {
               0,
               r,
               r,
-              r * 6,
+              r * (spray ? 3.7 : 6),
               f.tint,
             )
-          if (this.glow.count < 80) put(this.glow, f.x, f.y, f.z, 0, -yaw, 0, r * 21, r * 21, 1, 0xe76419)
+          if (!spray && this.glow.count < 80)
+            put(this.glow, f.x, f.y, f.z, 0, -yaw, 0, r * 21, r * 21, 1, 0xe76419)
           continue
         }
         if (f.type === 'flash') {
@@ -957,6 +1016,10 @@ export class World {
           continue
         }
         f.vy -= dt * 12
+        if (f.splinter) {
+          put(this.sparks, f.x, f.y, f.z, k * 14, k * 9, f.y, r * 0.34, r * 0.44, r * 2.9, f.tint)
+          continue
+        }
         if (f.type === 'brass') {
           if (this.sparks.count < 220)
             put(this.sparks, f.x, f.y, f.z, k * 14, k * 29, 0, f.size, f.size * 2.65, f.size, f.tint)
@@ -1283,6 +1346,7 @@ export class World {
     this.flags.geometry.computeVertexNormals()
     for (const f of s.flags)
       put(this.flags, f.x, height(f.x, f.z) + 4.42, f.z, 0, 0, 0, 1, 1, 1, flagColor(f.owner))
+    this.showTracks()
     this.effects(s, dt, yaw)
     for (const mesh of this.pools) {
       mesh.visible = mesh.count > 0

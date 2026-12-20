@@ -5,6 +5,7 @@ import { random, cover, objectives, clamp } from './battle.js'
 import { height, craters, gridZ, reserveLine, linkX, links } from './ground.js'
 import { field } from './navigation.js'
 import { Model, shard } from './models.js'
+import { aftermath, patchWall } from './aftermath.js'
 
 const iron = 0x332e2b
 const wood = [0x564537, 0x806950, 0x5d4938, 0x72604c, 0x897055]
@@ -57,14 +58,15 @@ function surfaces() {
 }
 
 function soil(tiles, tile, r, surface) {
-  const tone = new T.Color()
+  const clay = new T.Color(0x725743)
   // Bake dark creases at the trench floor, under barricades and along the timber roads.
   function vertex(x, z) {
     const y = height(x, z)
-    const hollow = Math.max(
-      0,
-      height(x + 1.1, z) + height(x - 1.1, z) + height(x, z + 1.1) + height(x, z - 1.1) - 4 * y,
-    )
+    const east = height(x + 1.1, z),
+      west = height(x - 1.1, z)
+    const south = height(x, z + 1.1),
+      north = height(x, z - 1.1)
+    const hollow = Math.max(0, east + west + south + north - 4 * y)
     let shade = clamp(1.02 - hollow * 0.48, 0.29, 1)
     const side = z < 0 ? -1 : 1,
       depth = Math.abs(z)
@@ -80,7 +82,11 @@ function soil(tiles, tile, r, surface) {
       const d = Math.max(Math.abs(x - c.x) - c.w * 0.5, Math.abs(z - c.z) - c.d * 0.5)
       if (d < 1.2) shade *= 0.44 + 0.44 * Math.max(d, 0)
     }
-    return { p: [x, y, z], shade }
+    const patch =
+      Math.sin(x * 0.71 + z * 0.51) + Math.sin(z * 0.81 - x * 0.47) + 0.41 * Math.sin(x * 1.21 + z * 2.35)
+    const color = new T.Color(0x463c36).lerp(clay, clamp(0.47 + 0.25 * patch, 0, 1)).multiplyScalar(shade)
+    const normal = new T.Vector3(west - east, 2.2, north - south).normalize()
+    return { p: [x, y, z], color, normal }
   }
   const vertices = []
   for (let j = -gridZ; j <= gridZ; j++)
@@ -95,18 +101,16 @@ function soil(tiles, tile, r, surface) {
         b = vertices[k + 1],
         c = vertices[k + 153],
         d = vertices[k + 154]
-      const patch =
-        Math.sin(x * 0.71 + z * 0.51) + Math.sin(z * 0.81 - x * 0.47) + 0.41 * Math.sin(x * 1.21 + z * 2.35)
-      const base = patch < -0.56 ? 0x493f3b : patch > 0.74 ? 0x655246 : 0x594a40
+      m.slope ??= []
       for (const tri of [
         [a, c, b],
         [b, c, d],
       ]) {
-        const brightness = 0.69 + r() * 0.45
-        tone.set(base).multiplyScalar(brightness)
+        const brightness = 0.86 + r() * 0.15
         for (const v of tri) {
           m.p.push(...v.p)
-          m.c.push(tone.r * v.shade, tone.g * v.shade, tone.b * v.shade)
+          m.c.push(v.color.r * brightness, v.color.g * brightness, v.color.b * brightness)
+          m.slope.push(v.normal)
         }
       }
     }
@@ -149,11 +153,14 @@ function soil(tiles, tile, r, surface) {
 }
 
 function timber(tile, r, pick, surface) {
+  const repairs = []
   // Sample the four corners separately. This keeps the planks bedded in the
   // same triangulation used for footsteps and ray casts, even at trench lips.
   function plank(x, z, width, depth, angle) {
     const m = tile(x, z),
       col = pick(wood)
+    m.boards ??= []
+    m.boards.push(m.p.length / 3)
     const cs = Math.cos(angle),
       sn = Math.sin(angle)
     const p = [],
@@ -226,6 +233,7 @@ function timber(tile, r, pick, surface) {
           y = height(x, v)
         if (paths.some(([a, b]) => Math.abs(track(a, b, Math.abs(v)) - x * s) < 1.9)) continue
         const a = -s * Math.atan(0.48 * Math.cos(x * 0.5))
+        if ((i + 172 + edge * 4) % 20 === 0) repairs.push([tile(x, v), x, y, v, edge, a])
         for (let l = 0; l < 4; l++) {
           tile(x, v).box(x, y + l * 0.207 - 0.31, v, 1.76, 0.2, 0.134, pick(wood), 0, a, r() * 0.1 - 0.05)
         }
@@ -259,6 +267,7 @@ function timber(tile, r, pick, surface) {
       }
     }
   }
+  return repairs
 }
 
 function obstacles(tile, r, pick) {
@@ -523,6 +532,7 @@ function barriers(scene, material, r, pick) {
           m.box(x, c.top - 0.203, c.z + k * (c.d * 0.5 + 0.088), 0.204, 0.112, 0.033, iron)
       }
     }
+    const stack = m.p.length / 3
     landmark(m, c)
     telegraph(m, c)
     const rubble = m.p.length / 3
@@ -546,9 +556,24 @@ function barriers(scene, material, r, pick) {
     const bounds = new T.Box3()
     const point = new T.Vector3()
     for (let i = start; i < end; i++) bounds.expandByPoint(point.fromArray(m.p, i * 3))
-    ranges.push({ start, rubble, end, bounds, state: -1 })
+    ranges.push({ start, stack, rubble, end, bounds, state: -1 })
   }
   const geo = m.finish()
+  // Tag the intact stack only. Rubble keeps the default stone finish.
+  const surface = new Uint8Array(geo.attributes.position.count * 2)
+  ranges.forEach(({ start, stack }, i) => {
+    const c = cover[i],
+      bag = c.kind === 'bags'
+    const tag = bag ? 182 : c.kind === 'timber' ? 100 : 0
+    for (let k = start; k < stack; k++) {
+      surface[k * 2 + 1] = tag
+      if (bag) {
+        const row = ((geo.attributes.position.getY(k) - c.top) * 4) / c.h
+        surface[k * 2] = clamp(Math.round((row + 10) * 20), 0, 220)
+      }
+    }
+  })
+  geo.setAttribute('uv', new T.Uint8BufferAttribute(surface, 2, true))
   const index = new T.Uint32BufferAttribute(new Uint32Array(geo.attributes.position.count), 1)
   geo.setIndex(index)
   scene.add(new T.Mesh(geo, material))
@@ -590,7 +615,7 @@ export function landscape(scene, material) {
   for (const f of objectives)
     tile(f.x, f.z).bar(f.x, height(f.x, f.z) - 0.5, f.z, f.x, height(f.x, f.z) + 5, f.z, 0.052, iron)
   for (const m of tiles.values()) m.timber = m.p.length / 3
-  timber(tile, r, pick, surface)
+  const repairs = timber(tile, r, pick, surface)
   for (const m of tiles.values()) m.timberEnd = m.p.length / 3
   obstacles(tile, r, pick)
   // Low blackened timber and coal beds share the surrounding ground batch.
@@ -620,9 +645,19 @@ export function landscape(scene, material) {
   for (const m of tiles.values()) m.base = m.p.length / 3
   scatter(tile, r, pick)
   positionKit(tile, cover, height)
+  aftermath(tile, surface, trench)
+  for (const args of repairs) patchWall(...args)
   const chunks = []
+  const n = new T.Vector3()
   for (const m of tiles.values()) {
     const geo = m.finish()
+    // Soften lighting across adjacent soil triangles while retaining part
+    // of each face normal. Geometry, sight lines and footing stay exact.
+    const normal = geo.attributes.normal
+    for (let i = 0; i < m.ground; i++) {
+      n.fromBufferAttribute(normal, i).lerp(m.slope[i], 0.67).normalize()
+      normal.setXYZ(i, n.x, n.y, n.z)
+    }
     geo.computeBoundingBox()
     const mesh = new T.Mesh(geo, material)
     scene.add(mesh)

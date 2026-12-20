@@ -108,6 +108,17 @@ export class Model {
       const mask = new Uint8Array((this.p.length / 3) * 2)
       for (let i = 0; i < this.water; i++) mask[i * 2 + (i < this.ground ? 0 : 1)] = 255
       for (let i = this.timber; i < this.timberEnd; i++) mask[i * 2 + 1] = 100
+      // Plank tops get local coordinates in a reserved slice of the timber
+      // range. This keeps the grain and fixings aligned on winding paths.
+      const corners = [0, 1, 2, 0, 2, 3]
+      for (const start of this.boards ?? []) {
+        for (let i = 0; i < 6; i++) {
+          const j = corners[i],
+            k = (start + i) * 2
+          mask[k] = j === 1 || j === 2 ? 172 : 25
+          mask[k + 1] = j < 2 ? 146 : 58
+        }
+      }
       g.setAttribute('uv', new T.Uint8BufferAttribute(mask, 2, true))
     }
     this.c.length = this.p.length = 0

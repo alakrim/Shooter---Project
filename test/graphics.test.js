@@ -6,6 +6,7 @@ import * as T from 'three'
 import { body, thigh, boot, gun } from '../src/infantry.js'
 import { weapons, issue } from '../src/arsenal.js'
 import { landscape } from '../src/landscape.js'
+import { World } from '../src/world.js'
 import { advance, create, plan, roles, sight, visible } from '../src/battle.js'
 import { height } from '../src/ground.js'
 
@@ -57,6 +58,42 @@ test('both infantry detail levels carry the right pose capacity and valid arm an
     const v = new T.Vector3()
     for (let i = 0; i < normal.count; i++)
       assert.ok(Math.abs(v.fromBufferAttribute(normal, i).length() - 1) < 0.01)
+  }
+})
+
+test('impacts and steps distinguish flooded craters, planks and mud with bounded effects', () => {
+  const world = Object.create(World.prototype)
+  let surface = 0
+  Object.assign(world, {
+    cam: { position: new T.Vector3() },
+    light: new T.PointLight(),
+    field: { reset() {}, surface: () => surface },
+    shadow: new T.InstancedMesh(new T.PlaneGeometry(), new T.MeshBasicMaterial(), 8),
+    tracks: Array.from({ length: 4 }, () => ({ heel: new T.Matrix4(), toe: new T.Matrix4() })),
+    time: { value: 0 },
+  })
+  world.reset()
+  world.shadow.count = 0
+  const unit = { x: 0, z: 0, moveYaw: 0, crouch: false, sprinting: false }
+  for (let i = 0; i < 20; i++) world.footstep(unit, i)
+  world.showTracks()
+  assert.equal(world.shadow.count, 8)
+  assert.ok(world.shadow.instanceMatrix.array.every(Number.isFinite))
+  for (const material of [0, 20, -7]) {
+    world.reset()
+    surface = material
+    world.burst(0, 0)
+    assert.equal(
+      world.fx.some((f) => f.type === 'spray'),
+      surface > 0,
+    )
+    assert.equal(
+      world.fx.some((f) => f.splinter),
+      surface < 0,
+    )
+    assert.equal(world.fx.length, 62)
+    world.footstep(unit, 0)
+    assert.equal(world.contactCount, surface === 0 ? 1 : 0)
   }
 })
 

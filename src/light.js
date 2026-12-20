@@ -1,9 +1,10 @@
 import * as T from 'three'
 import { random } from './ground.js'
 import { rain } from './weather.js'
+import { horizon } from './horizon.js'
 import { flareLight, flareX } from './conditions.js'
 
-// One seamless 256 KiB tile feeds the skydome, puddles, cloth and churned soil.
+// One seamless 256 KiB tile feeds the skydome, puddles, cloth and soil.
 // Store broad turbulence, fine grit and sparse chips on separate channels.
 function weathering() {
   const n = 256,
@@ -37,17 +38,40 @@ function weathering() {
       pixels[i + 2] = r() ** 9 * 255
       pixels[i + 3] = 255
     }
-  const tile = new T.DataTexture(pixels, n, n)
-  tile.wrapS = tile.wrapT = T.RepeatWrapping
-  tile.magFilter = T.LinearFilter
-  tile.minFilter = T.LinearMipmapLinearFilter
-  tile.generateMipmaps = true
-  tile.needsUpdate = true
-  return tile
+  // Bake slopes, cavities and raised gravel into a second tile. Wet clay
+  // needs a single extra sample, with mipmaps smoothing distant highlights.
+  const relief = new Uint8ClampedArray(pixels.length)
+  const elevation = (x, y) => {
+    const i = 4 * ((y & 255) * n + (x & 255))
+    return pixels[i + 1] * 0.54 + pixels[i + 2] * 0.16 - Math.abs(pixels[i] - 116) * 0.86
+  }
+  for (let y = 0; y < n; y++)
+    for (let x = 0; x < n; x++) {
+      const i = 4 * (y * n + x),
+        h = elevation(x, y)
+      const l = elevation(x - 1, y),
+        r = elevation(x + 1, y),
+        a = elevation(x, y - 1),
+        b = elevation(x, y + 1)
+      relief[i] = 128 + (l - r) * 2.1
+      relief[i + 1] = 128 + (a - b) * 2.1
+      relief[i + 2] = 120 + (h * 4 - l - r - a - b) * 0.84
+      relief[i + 3] = h * 2.7 + 6
+    }
+  function repeat(data) {
+    const tile = new T.DataTexture(data, n, n)
+    tile.wrapS = tile.wrapT = T.RepeatWrapping
+    tile.magFilter = T.LinearFilter
+    tile.minFilter = T.LinearMipmapLinearFilter
+    tile.generateMipmaps = true
+    tile.needsUpdate = true
+    return tile
+  }
+  return { tile: repeat(pixels), mudTile: repeat(new Uint8Array(relief.buffer)) }
 }
 
 export function lighting(scene, renderer) {
-  const tile = weathering()
+  const { tile, mudTile } = weathering()
   const cold = new T.Color(0x81949d),
     amber = new T.Color(0xb9a391)
   scene.background = cold
@@ -86,12 +110,13 @@ export function lighting(scene, renderer) {
     new T.ShaderMaterial({
       side: T.BackSide,
       depthWrite: false,
-      uniforms: { tile: { value: tile }, time, wet, haze },
+      uniforms: { tile: { value: tile }, skyline: { value: horizon() }, time, wet, haze },
       vertexShader: `varying vec3 v;
     void main(){v=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
       fragmentShader: `
     varying vec3 v;
     uniform sampler2D tile;
+    uniform sampler2D skyline;
     uniform float time;
     uniform float wet;
     uniform vec3 haze;
@@ -111,6 +136,13 @@ export function lighting(scene, renderer) {
       sky+=vec3(.172,.092,.047)*halo;
       sky+=vec3(.65,.48,.29)*(.21+.65*opening)*
            (smoothstep(.996,1.,sun)*.58+smoothstep(.99966,.99988,sun));
+      if(n.y>.02 && n.y<.239){
+        float u=atan(n.x,-n.z)*.15915494+.5;
+        float depth=texture2D(skyline,vec2(u,1.-4.*n.y)).r;
+        float veil=smoothstep(.029,.086,n.y)*(1.-smoothstep(.199,.237,n.y));
+        vec3 ridge=haze*vec3(.34,.411,.51)+halo*vec3(.32,.192,.104);
+        sky=mix(sky,ridge,depth*veil*(.65-.15*wet));
+      }
       gl_FragColor=vec4(sky,1.);
     }`,
     }),
@@ -121,6 +153,7 @@ export function lighting(scene, renderer) {
   // Extend Three's lighting pass so instancing, the cached shadow and fog are shared.
   solid.onBeforeCompile = (shader) => {
     shader.uniforms.tile = { value: tile }
+    shader.uniforms.mudTile = { value: mudTile }
     shader.uniforms.time = time
     shader.uniforms.wet = wet
     shader.vertexShader =
@@ -178,13 +211,22 @@ export function lighting(scene, renderer) {
         transformed.x+=panel.y*pose.z*.018;
         // Height, canvas, metal and a persistent variation for each soldier.
         vUniform=vec4(position.y,panel.yz,motion.w);
+      // Use each panel's dominant plane, in rest pose. This keeps the weave
+      // on a turning shoulder from stretching into long diagonal streaks.
+      vec3 axis=abs(normal);
+      vec2 clothUV=axis.x>axis.z?position.zy:position.xy;
+      if(axis.y>max(axis.x,axis.z)) clothUV=position.xz;
+      vField=vec4(clothUV,uv);
+      #else
+        // Keep the side grain of beams and the weave of sacks vertical.
+        vec2 face = abs(normal.y)>.68 || uv.x>.9 || uv.y>.9
+          ? position.xz : vec2(position.x+position.z,position.y);
+        vField=vec4(face,uv);
       #endif
-      // Project in object space so the grain follows the uniform as it moves.
-      vField=vec4(position.xz+position.y*vec2(.52,1.11),uv);
     `,
         )
     shader.fragmentShader =
-      `varying vec4 vField; uniform sampler2D tile;uniform float time,wet;
+      `varying vec4 vField; uniform sampler2D tile,mudTile;uniform float time,wet;
        #ifdef INFANTRY
          varying vec4 vUniform;
        #endif
@@ -221,26 +263,58 @@ export function lighting(scene, renderer) {
           outgoingLight+=smoothstep(.72,.95,grain.b)*skyN*(.08+metal*.21)*wet;
         #else
           vec3 grain=texture2D(tile,vField.xy*.305).rgb;
-          float mud=vField.z;
+          float mud=step(.95,vField.z);
           float water=vField.w;
           outgoingLight*=.28+.67*grain.r+.55*grain.g+.46*grain.b;
-          // Low sun picks up the wet patches and leaves a cooler tone in shadow.
-          float gloss=smoothstep(.53,.74,grain.r*.74+grain.g*.26);
           outgoingLight*=vec3(.72,.745,.79);
-          float slick = gloss*skyN*mud;
-          outgoingLight+=slick*(.077+rim)*vec3(.117,.18,.243);
-          // Broken reflections across churned mud. Break the specular
-          // stripe with wetness from the same soil sample.
-          vec3 reflected=reflect(-viewDir,normal);
-          float glint=max(0.,dot(reflected,mat3(viewMatrix)*vec3(-.478,.26,-.839)));
-          outgoingLight+=vec3(.73,.501,.311)*pow(glint,18.)*slick*(wet+.11);
+          float slick=0.;
+          vec3 sheen=normal;
+          if(mud>.9){
+            vec4 clod=texture2D(mudTile,vField.xy*vec2(.717,.923));
+            // Rain collects in the creases and leaves the high spots rough.
+            float film=smoothstep(.38,.72,grain.r*.69+grain.g*.27+.19*(1.-clod.a)+.11*wet);
+            vec2 slope=(clod.rg-.5)*(.91-film*.58);
+            sheen=normalize(normal+mat3(viewMatrix)*vec3(slope.x,0.,slope.y));
+            outgoingLight*=(.34+.85*clod.b+.45*clod.a)*(1.13-film*.48);
+            outgoingLight*=clamp(1.+slope.x*.95+slope.y*1.35,.32,1.85);
+            slick=film*skyN*skyN;
+            vec3 reflected=reflect(-viewDir,sheen);
+            float glint=max(0.,dot(reflected,mat3(viewMatrix)*vec3(-.478,.26,-.839)));
+            float skyLight=max(0.,dot(reflected,viewMatrix[1].xyz));
+            outgoingLight+=slick*(.045+rim*skyLight)*vec3(.17,.254,.33);
+            outgoingLight+=vec3(.73,.501,.311)*pow(glint,32.)*slick*(wet+.29);
+          }
           outgoingLight+=rim*vec3(.023,.037,.058)*skyN*(.17+mud*grain.g);
           if(water>.2 && water<.6){
             // Streaks across timber end grain, damp knots and split ends.
-            vec3 wood=texture2D(tile,vField.xy*vec2(.19,2.38)).rgb;
-            outgoingLight*=.45+.85*wood.g+.33*wood.r;
+            bool plank=vField.z>.05;
+            vec2 along=(vField.zw*255.-vec2(25.,58.))/vec2(147.,88.);
+            vec2 grainUV=plank ? along*vec2(.21,.98)+vField.xy*.056 : vField.xy*vec2(.14,2.9);
+            vec3 wood=texture2D(tile,grainUV+grain.r*.06).rgb;
+            outgoingLight*=.18+1.09*wood.g+.51*wood.r;
             outgoingLight+=vec3(.092,.13,.16)*rim*wood.r*skyN;
+            if(plank){
+              vec2 edgeDist=min(along,1.-along);
+              float ends=smoothstep(.01,.17,edgeDist.x+wood.r*.064);
+              outgoingLight*=.48+.38*ends+.21*smoothstep(.0,.13,edgeDist.y);
+              // Recessed nail heads, fading before they alias.
+              vec2 pin=(edgeDist-vec2(.117,.243))*vec2(4.5,1.);
+              float rust=1.-smoothstep(.043,.085,length(pin));
+              outgoingLight*=1.-rust*.82*(1.-smoothstep(4.,12.,vFogDepth));
+            }
             slick=wood.r*skyN*.7;
+          }
+          if(water>.6 && water<.85){
+            vec3 sack=texture2D(tile,vField.xy*vec2(1.63,.67)+grain.r*.073).rgb;
+            float stains=smoothstep(.48,.75,grain.r*.52+sack.r*.48);
+            float row=vField.z*12.75+.16*(sack.r-.5);
+            float seam=abs(fract(row)-.54);
+            float thread=1.-smoothstep(.011,.064,seam);
+            outgoingLight*=.45+.85*sack.g+.45*sack.b+.27*sack.r;
+            outgoingLight*=.69+.45*smoothstep(.0,.24,.5-seam);
+            outgoingLight*=1.-thread*.51*(1.-smoothstep(3.,10.,vFogDepth));
+            outgoingLight*=1.-stains*(.61-.31*skyN);
+            outgoingLight+=vec3(.089,.074,.051)*rim*(.28+sack.b);
           }
           if(water>.9){
             vec2 ripple=vec2(.15,.83)*vField.xy+vec2(.0,time*.029);
@@ -261,7 +335,7 @@ export function lighting(scene, renderer) {
             // Approximate the fire reflected in wet ground using the existing
             // blast light. No reflection texture or second render required.
             vec3 toFire=pointLights[0].position+vViewPosition;
-            float facing=max(0.,dot(reflect(-viewDir,normal),normalize(toFire)));
+            float facing=max(0.,dot(reflect(-viewDir,sheen),normalize(toFire)));
             outgoingLight+=pointLights[0].color*slick*pow(facing,10.)*.24/(5.+dot(toFire,toFire));
           #endif
         #endif
