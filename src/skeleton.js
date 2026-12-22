@@ -1,6 +1,7 @@
 import * as T from 'three'
 import gaits from './gaits.json' with { type: 'json' }
 import { clamp } from './navigation.js'
+import { reloadTime, weapons } from './arsenal.js'
 
 // One infantryman's skeleton. Captured human gaits drive the body, feet are
 // planted in world space, and both hands reach for the weapon they carry.
@@ -54,7 +55,7 @@ function body(out, phase, run, crouch) {
 }
 const step = (name, u, run, crouch) =>
   mix(mix(table(gaits.walk[name], u), table(gaits.run[name], u), run), table(gaits.crouch[name], u), crouch)
-export const stanceOf = (run, crouch) => mix(mix(gaits.walk.stance, 0.42, run), gaits.crouch.stance, crouch)
+export const stanceOf = (run, crouch) => mix(mix(gaits.walk.stance, 0.35, run), gaits.crouch.stance, crouch)
 
 // ---------------------------------------------------------------------------
 export class Rig {
@@ -322,7 +323,7 @@ export function stand(rig, g, u, { ground, gun, pitch = 0, facing = g.yaw, time 
   for (let i = 0; i < 2; i++) {
     const f = g.feet[i],
       side = i ? 1 : -1
-    const spread = mix(mix(0.105 + 0.045 * alert, 0.052, run * w), 0.13, crouch)
+    const spread = mix(mix(0.112 + 0.024 * alert, 0.093, run * w), 0.125, crouch)
     let hx = g.x + side * spread * legCos,
       hz = g.z + side * spread * legSin
     if (f.swing < 0 && Math.hypot(f.x - hx, f.z - hz) > 1.5) {
@@ -332,37 +333,36 @@ export function stand(rig, g, u, { ground, gun, pitch = 0, facing = g.yaw, time 
     const uu = (phase / (2 * Math.PI) + (i ? 0.5 : 0)) % 1,
       cu = uu < 0 ? uu + 1 : uu
     if (w > 0.35) {
-      if (cu < stance && f.air) {
-        f.air = 0
-        f.swing = -1
-      }
-      const stretch = Math.hypot(f.x - hx, f.z - hz) > 0.62 * L + 0.24 * run
-      if (cu >= stance || (stretch && !g.feet[1 - i].air)) {
+      f.swing = -1
+      // Only a new heel strike ends a swing. On long strides the old
+      // stretch check could restart the swing on every frame.
+      if (cu < f.phase) f.air = 0
+      f.phase = cu
+      const stretch = Math.hypot(f.x - hx, f.z - hz) > 0.51 + 0.08 * run
+      if (f.air || cu >= stance || (stretch && !g.feet[1 - i].air)) {
         if (!f.air) {
           f.air = 1
           f.fx = f.x
           f.fz = f.z
           f.fromYaw = f.yaw
-          f.start = cu < stance ? cu : stance
+          f.start = Math.min(cu, stance)
         }
-        const span = f.start < stance ? 1 : 1 - stance
-        const t = clamp((cu - f.start) / Math.max(0.2, f.start < stance ? 1 - f.start : span), 0, 1)
-        const left = (1 - cu) * cycleLength + stance * cycleLength * 0.5
+        const t = clamp((cu - f.start) / (1 - f.start), 0, 1)
+        const left = (1 - cu) * cycleLength + Math.min(0.43, stance * cycleLength * 0.48)
         const lx = hx + dirX * left,
           lz = hz + dirZ * left
         // The performers' own timing: the shin whips through under the hip,
         // then the leg reaches and waits for the ground.
-        const from = f.start < stance ? stance : f.start
-        const reach0 = step('footAhead', from, run, crouch),
-          reach1 = step('footAhead', 0.999, run, crouch)
-        const e = f.start < stance ? ease(t) : clamp((step('footAhead', cu, run, crouch) - reach0) / (reach1 - reach0), 0, 1.06)
+        const e = ease(t) * (1 - 0.28 * run * (1 - t))
         f.x = mix(f.fx, lx, e)
         f.z = mix(f.fz, lz, e)
         f.yaw = f.fromYaw + wrap(g.legs + side * 0.1 - f.fromYaw) * ease(t)
-        f.lift = step('footLift', cu, run, crouch) * L * w
-      } else f.lift = step('footLift', cu, run, crouch) * L * w * 0.4
-      f.pitch = step('footToe', cu, run, crouch) * w * (g.back ? -0.35 : 1)
-      if (g.back && f.pitch < 0) f.pitch *= 0.4
+        const swing = Math.sin(t * Math.PI)
+        const lift = mix(0.096, 0.215, run) * (1 - 0.4 * crouch)
+        f.lift = swing * lift * (1 + 0.26 * Math.cos(t * Math.PI)) * w
+      } else f.lift = 0
+      const toe = step('footToe', cu, run, crouch)
+      f.pitch = clamp(toe * 0.69, -0.93, 0.29) * w * (g.back ? -0.35 : 1)
       f.clock = 0
     } else {
       // At rest: a rifleman's stance, or one knee in the mud. Shuffle a foot
@@ -371,7 +371,7 @@ export function stand(rig, g, u, { ground, gun, pitch = 0, facing = g.yaw, time 
       const wide = mix(0.045, 0.06, kneel) * side
       hx += legSin * ahead + legCos * wide
       hz += -legCos * ahead + legSin * wide
-      const toe = g.legs + (side < 0 ? 0.06 : 0.62 * (1 - kneel * 0.8))
+      const toe = g.legs + (side < 0 ? -0.07 : 0.29 * (1 - kneel * 0.8))
       const off = Math.hypot(f.x - hx, f.z - hz) + Math.abs(wrap(toe - f.yaw)) * 0.16
       if (f.swing < 0 && !(g.feet[1 - i].swing >= 0) && off > (f.air ? 0.02 : 0.17)) {
         f.swing = 0
@@ -407,8 +407,9 @@ export function stand(rig, g, u, { ground, gun, pitch = 0, facing = g.yaw, time 
   for (let i = 0; i < 2; i++) {
     const f = g.feet[i]
     if (f.air) continue
-    const dx = foot[i].x - g.x,
-      dz = foot[i].z - g.z
+    const spread = i ? rig.j.thighR.x : rig.j.thighL.x
+    const dx = foot[i].x - g.x - spread * legCos,
+      dz = foot[i].z - g.z - spread * legSin
     const span = Math.max(0.1, L * L * 0.992 - dx * dx - dz * dz)
     y = Math.min(y, foot[i].y + Math.sqrt(span) + 0.03)
   }
@@ -512,6 +513,23 @@ export function stand(rig, g, u, { ground, gun, pitch = 0, facing = g.yaw, time 
   spare.applyQuaternion(gunQ).add(gunP)
   // Fingers run forward along the grip with the palm turned inward.
   handFrame(handQ, rig, 'R', gunQ, tmp2V.set(grips.right.along[0], grips.right.along[1] - 0.2 * work, grips.right.along[2]), tmp3V.set(grips.right.palm[0], grips.right.palm[1] - 0.5 * work, grips.right.palm[2]))
+  // Follow the simulation clock, including partial clips and handling bonuses.
+  // Clearing a stoppage works the action without reaching for fresh ammunition.
+  if (out) out.pickup = false
+  if (u.load > 0 && weapons[u.weapon]) {
+    const wpn = weapons[u.weapon]
+    const total = reloadTime(wpn, u.ammo)
+    const elapsed = Math.max(0, total - u.load * (u.handling ?? 1))
+    const progress = wpn.reload === 'clip' ? (elapsed / wpn.clipTime) % 1 : elapsed / total
+    const reach = ease(clamp((progress - 0.05) / 0.27, 0, 1)) * (1 - ease(clamp((progress - 0.44) / 0.35, 0, 1)))
+    const arc = 0.11 * Math.sin(Math.PI * reach)
+    spare.lerp(tmp2V.set(0.265, 0.105, -0.095).applyQuaternion(q[0]).add(p[0]), reach)
+    spare.x += Math.cos(facing) * arc
+    spare.z += Math.sin(facing) * arc
+    handFrame(qb, rig, 'R', q[0], tmp2V.set(0, -1, -0.18), tmp3V.set(-1, 0, 0))
+    handQ.slerp(qb, reach)
+    if (out) out.pickup = progress >= 0.37 && progress < 0.81
+  }
   hold(rig, 'R', spare, handQ, facing, 0.55 - 0.25 * steady, -1)
   // Left hand under the fore-end.
   spare.set(grips.left.x, grips.left.y, -gun.fore).applyQuaternion(gunQ).add(gunP)
@@ -523,7 +541,8 @@ export function stand(rig, g, u, { ground, gun, pitch = 0, facing = g.yaw, time 
     const s = i ? 'R' : 'L',
       f = g.feet[i]
     rig.from('pelvis', 'thigh' + s, target)
-    pole.set(Math.sin(mix(g.legs, f.yaw, 0.55)), 0.12, -Math.cos(mix(g.legs, f.yaw, 0.55)))
+    const kneeYaw = g.legs + wrap(f.yaw - g.legs) * 0.55 + (i ? 1 : -1) * (0.035 + 0.11 * kneel)
+    pole.set(Math.sin(kneeYaw), 0.12, -Math.cos(kneeYaw))
     if (kneel > 0.01 && i) pole.y -= kneel * 0.9
     limb(rig, s, 'thigh', 'calf', 'foot', target, foot[i], pole, rig.thigh, rig.shin, 1)
     // Sole follows the ground, heel and toe follow the captured roll.

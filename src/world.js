@@ -6,7 +6,7 @@ import * as T from 'three'
 import { lighting } from './light.js'
 import { height, random } from './ground.js'
 import { landscape } from './landscape.js'
-import { Army, loadArmy, outfit } from './army.js'
+import { Army, kit, loadArmy, outfit } from './army.js'
 import { drive, lie, newMotion, stand } from './skeleton.js'
 import { weapons } from './arsenal.js'
 import { flareAge, flareX, flareLight } from './conditions.js'
@@ -1213,7 +1213,7 @@ export class World {
         -a,
         -slope,
         b,
-        sight.distance(this.aim) + 0.19 * runWeight + 0.09,
+        sight.distance(this.aim, runWeight) + 0.09,
         s.obstacles,
       ) - 0.09,
     )
@@ -1235,7 +1235,7 @@ export class World {
     this.time.value += dt
     this.weather(s.tick, this.scale, p.x)
     cam.aspect = innerWidth / innerHeight
-    const fov = zoom ? (weapons[p.weapon]?.scope ? 24 : 37) : 57 + 4 * runWeight
+    const fov = zoom ? (weapons[p.weapon]?.scope ? 24 : 37) : 54 + 1.5 * runWeight
     cam.fov += (fov - cam.fov) * Math.min(1, dt * 15)
     cam.updateProjectionMatrix()
     cam.updateMatrixWorld()
@@ -1403,7 +1403,8 @@ export class World {
       out,
     })
     g.last = rig.save(g.last)
-    army.add(u.side, lod, mask, tone, floor, stain, scar, forward < 30)
+    const held = out.pickup ? 1 << (w.reload === 'box' ? kit.magazine : kit.cartridge) : 0
+    army.add(u.side, lod, mask | held, tone, floor, stain, scar, forward < 30)
     if (lod < 2 || forward < 40) army.arm(u.weapon, lod ? 1 : 0, out.gunP, out.gunQ)
   }
   project(x, y, z) {

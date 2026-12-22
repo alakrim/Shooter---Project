@@ -69,10 +69,10 @@ test('the field uniform keeps a mask and pack across roles and preserves campaig
   assert.ok(!wears(outfit({ mask: false }), 'mask'))
 })
 
-test('the original shoulder sight and manual shot share their offset at both zoom limits', () => {
-  assert.equal(sight.rise(false), 0.45)
-  assert.equal(sight.rise(true), 0.47)
-  for (const [aim, offset, distance] of [[0, 0.69, 2.56], [1, 0.57, 1.58]]) {
+test('the shoulder camera closes in on a sprint and retains a clear line of aim', () => {
+  assert.ok(sight.distance(0, 1) < sight.distance(0))
+  assert.ok(sight.eyeHeight(false) + sight.rise(false) - sight.distance(0, 1) * Math.tan(28 * Math.PI / 180) > 0.9)
+  for (const [aim, offset, distance] of [[0, 0.49, 1.48], [1, 0.40, 1.09]]) {
     assert.ok(Math.abs(sight.offset(aim) - offset) < 1e-6)
     assert.ok(Math.abs(sight.distance(aim) - distance) < 1e-6)
   }

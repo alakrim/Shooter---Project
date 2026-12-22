@@ -255,3 +255,9 @@ The clips were cut into loops, retargeted and blended for Ashline.
 Ground, timber, stone and cloth
 Photographed surfaces from Poly Haven, https://polyhaven.com, CC0 1.0,
 recoloured and packed for Ashline.
+
+First-contact whispers
+Original Ashline dialogue synthesized offline with Piper en_US-libritts_r-medium,
+then revoiced with filtered noise, edited and mixed for the game. Training
+corpus LibriTTS-R by Koizumi et al., https://www.openslr.org/141/
+CC BY 4.0, https://creativecommons.org/licenses/by/4.0/

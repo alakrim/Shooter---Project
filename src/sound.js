@@ -5,6 +5,7 @@ import { foley } from './foley.js'
 import { weapons } from './arsenal.js'
 import { flareAge, flareX, rainfall } from './conditions.js'
 import cues from './sounds.json' with { type: 'json' }
+import whispers from './whispers.json' with { type: 'json' }
 
 // Keep the near microphone for the listener's own weapon. Walls and distance
 // roll off high frequencies, while smoke only affects sight.
@@ -73,6 +74,13 @@ export const audio = {
       this.bank = bank
     } catch (error) {
       console.warn('Using procedural battlefield audio', error)
+    }
+    try {
+      const file = await fetch(new URL('./whispers.ogg', import.meta.url))
+      const decoder = new OfflineAudioContext(1, 1, 16000)
+      this.whispers = await decoder.decodeAudioData(await file.arrayBuffer())
+    } catch (error) {
+      console.warn('Using breath alone for first contact', error)
     }
   },
   toggle() {
@@ -168,6 +176,30 @@ export const audio = {
     this.breath = t + 0.85
     this.voice(720, 2100, 0.26, 0.105, 0, 'noise', 0, true)
     if (this.bank) this.sample('gear2', 0.16, -0.08, 0.95, true)
+    if (!this.whispers || this.voices >= 46 || t < (this.nextWhisper ?? 0)) return
+    // Keep the shuffle bag and cooldown across transfers. This is private
+    // audio, never a simulation event that another soldier could hear.
+    const bag = (this.lines ??= [])
+    if (!bag.length) {
+      for (let i = 0; i < whispers.length; i++) bag.push(i)
+      for (let i = bag.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1))
+        ;[bag[i], bag[j]] = [bag[j], bag[i]]
+      }
+      if (bag.at(-1) === this.lastLine) bag.unshift(bag.pop())
+    }
+    this.lastLine = bag.pop()
+    const [, offset, duration] = whispers[this.lastLine]
+    const src = this.ctx.createBufferSource()
+    const gain = this.ctx.createGain()
+    const rate = 0.97 + Math.random() * 0.06
+    src.buffer = this.whispers
+    src.playbackRate.value = rate
+    gain.gain.value = 0.78
+    this.sample(this.bank ? 'pant0' : 'breath', 0.37, 0, 1.08, true)
+    this.output(src, src, gain, -0.04, true, t + 0.31, duration / rate, offset)
+    this.breath = t + 0.35 + duration / rate
+    this.nextWhisper = t + 16
   },
   mix(active) {
     this.active = active

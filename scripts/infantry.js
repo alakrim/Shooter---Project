@@ -358,35 +358,93 @@ function uniform(side, lod) {
       )
     }
     attach('hand')
-    m.bar(...thigh, ...knee, 0.111, leg, 0.83, sides)
-    m.add(shard, ...knee, 0.093, 0.092, 0.102, wool)
-    if (close) m.bar(...point(thigh, knee, 0.65), ...point(thigh, knee, 0.92), 0.102, seam, 0.96, sides)
+    if (close && s === 1) {
+      const [x, y, z] = palm
+      m.box(x - 0.02, y, z, 0.053, 0.158, 0.078, steel)
+      m.box(x - 0.02, y + 0.078, z, 0.055, 0.012, 0.079, bronze)
+      m.box(x - 0.02, y - 0.078, z, 0.059, 0.014, 0.085, seam)
+      bind('handR', 'magazine', 0)
+      m.box(x - 0.028, y + 0.026, z, 0.016, 0.089, 0.016, bronze)
+      bind('handR', 'cartridge', 0)
+    }
+    // Tailored breeches taper into a cuff. Follow the centre line of the
+    // bind leg so neither knee opens up when the two bones flex.
+    const band = (a, b, t, width, depth, colour, shift = 0) => {
+      const [x, y, z] = point(a, b, t)
+      return [y, width, depth, z + shift, colour, x]
+    }
+    const pants = (t, w, d, c, z) => band(thigh, knee, t, w, d, c, z)
+    const wrap = (t, w, d, c, z) => band(knee, foot, t, w, d, c, z)
+    const boot = 0x382a21,
+      felt = 0x534b3a
+    m.loft(
+      sides,
+      [
+        pants(1.11, 0.073, 0.075, seam),
+        pants(0.995, 0.094, 0.108, leg, -0.011),
+        ...(far ? [] : [pants(0.84, 0.103, 0.119, wool), pants(0.74, 0.092, 0.102, leg)]),
+        pants(0.53, 0.113, 0.126, leg),
+        pants(0.08, 0.121, 0.133, leg),
+      ],
+      0.035,
+      0.83,
+    )
     attach('thigh')
-    m.bar(...knee, ...foot, 0.085, 0x413c30, 0.8, sides)
-    m.bar(...point(knee, foot, 0.65), ...foot, 0.083, leather, 0.89, sides)
+    m.loft(
+      sides,
+      [
+        wrap(1.04, 0.066, 0.081, boot),
+        wrap(0.73, 0.069, 0.081, leather),
+        ...(far ? [] : [wrap(0.68, 0.065, 0.076, hide), wrap(0.53, 0.068, 0.083, felt, 0.008)]),
+        wrap(0.33, 0.082, 0.092, felt, 0.009),
+        wrap(0.15, 0.077, 0.081, 0x645b47),
+        wrap(0.1, 0.089, 0.092, seam),
+        wrap(-0.08, 0.087, 0.088, leg),
+      ],
+      0,
+      0.87,
+    )
     if (close) {
-      for (let i = 1; i <= 6; i++) {
-        const t = i * 0.085
-        m.bar(
-          ...point(knee, foot, t),
-          ...point(knee, foot, t + 0.051),
-          0.089 - t * 0.012,
-          i % 2 ? 0x635842 : 0x5b513d,
-          0.97,
-          7,
-        )
+      // Overlaps of cloth sit nearly flush against the shin.
+      for (const t of [0.22, 0.36, 0.5, 0.61]) {
+        const w = t < 0.4 ? 0.086 : 0.076
+        m.bar(...point(knee, foot, t), ...point(knee, foot, t + 0.027), w, 0x584e3b, 0.98, 7)
       }
-      m.bar(...point(knee, foot, 0.64), ...point(knee, foot, 0.71), 0.087, hide, 1, 7)
+      m.bar(...point(knee, foot, 0.68), ...point(knee, foot, 0.74), 0.079, boot, 1, 7)
+      m.box(...point(knee, foot, 0.14), 0.134, 0.028, 0.164, wool)
     }
     attach('calf')
     const [x, y, z] = foot
-    m.box(x, y - 0.009, z - 0.047, 0.145, 0.108, 0.237, 0x382a21)
-    m.box(x, y - 0.052, z - 0.064, 0.154, 0.032, 0.277, 0x241e1a)
-    if (!far) {
-      m.add(shard, x, y - 0.007, z - 0.139, 0.08, 0.056, 0.092, leather)
-      if (close)
-        for (let i = 0; i < 4; i++)
-          m.box(x, y + 0.048, z - 0.035 - i * 0.021, 0.081, 0.008, 0.01, hide, 0, i % 2 ? 0.13 : -0.13)
+    // Welted sole, broad toes and a high instep. Keep the sole on the
+    // same contact plane as the foot solver at every level of detail.
+    const sole = 0x211c19
+    const shoe = (h, w, d, offset, c) => [y + h, w, d, z + offset, c, x]
+    m.loft(
+      far ? 6 : 8,
+      [
+        shoe(-0.069, 0.071, 0.142, -0.068, sole),
+        shoe(-0.044, 0.077, 0.147, -0.068, sole),
+        shoe(0.008, 0.074, 0.138, -0.066, boot),
+        ...(!far ? [shoe(0.037, 0.069, 0.102, -0.031, leather)] : []),
+        shoe(0.093, 0.066, 0.073, 0, boot),
+      ],
+      0,
+      0.6,
+    )
+    if (close) {
+      for (let i = 0; i < 3; i++)
+        m.box(
+          x,
+          y + 0.069 - i * 0.011,
+          z - 0.091 - i * 0.015,
+          0.079,
+          0.006,
+          0.008,
+          hide,
+          -0.56,
+          i % 2 ? 0.13 : -0.13,
+        )
+      m.box(x, y - 0.009, z - 0.157, 0.135, 0.014, 0.013, 0x33231b)
     }
     attach('foot')
   }

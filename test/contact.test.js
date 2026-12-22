@@ -171,3 +171,34 @@ test('live fire stops at masonry and cannot hit or suppress around a corner', ()
     assert.equal(guard.suppression, 0)
   }
 })
+
+test('private first-contact whispers rotate without repeats, with a cooldown across transfers', () => {
+  const spoken = []
+  const mix = {
+    ...audio, active: true, panic: 0, lastContact: -Infinity, whispers: {},
+    ctx: {
+      currentTime: 0,
+      createBufferSource: () => ({ playbackRate: {} }),
+      createGain: () => ({ gain: {} }),
+    },
+    voice() {},
+    sample() {},
+    output(src, node, gain, pan, close, at, duration, offset) {
+      assert.equal(close, true)
+      assert.equal(src.buffer, this.whispers)
+      assert.ok(duration > 0.6 && duration < 2)
+      spoken.push(offset)
+    },
+  }
+  for (let i = 0; i < 20; i++) {
+    mix.ctx.currentTime = i * 18
+    mix.contact(i * 540)
+    mix.lastContact = -Infinity
+    mix.ctx.currentTime++
+    mix.contact(i * 540 + 30)
+  }
+  assert.equal(spoken.length, 20)
+  assert.equal(new Set(spoken.slice(0, 10)).size, 10)
+  assert.equal(new Set(spoken.slice(10)).size, 10)
+  assert.notEqual(spoken[9], spoken[10])
+})

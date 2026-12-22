@@ -9,6 +9,7 @@ import { height } from './ground.js'
 export const kit = {
   core: 0, pack: 1, tin: 2, moustache: 3, grenades: 4, medic: 5,
   scarf: 6, helmet: 7, cap: 8, glasses: 9, bayonet: 10, mask: 11, officer: 12, ammo: 13,
+  magazine: 14, cartridge: 15,
 }
 const bit = (...names) => names.reduce((m, n) => m | (1 << kit[n]), 1)
 

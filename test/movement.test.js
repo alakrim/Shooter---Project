@@ -68,3 +68,26 @@ test('no pose ever breaks: finite bones, hands on the weapon, head above the hip
         assert.ok(f.hands[1].distanceTo(f.gun) < 0.35, 'grip ' + f.hands[1].distanceTo(f.gun))
       }
 })
+
+test('the firing hand visits the belt, retrieves ammunition and returns to the stock', async () => {
+  const { weapons, reloadTime } = await import('../src/arsenal.js')
+  for (const kind of ['box', 'clip', 'single']) {
+    const weapon = weapons.findIndex((w) => w.reload === kind)
+    const w = weapons[weapon]
+    const u = { id: 1, x: 0, z: 0, yaw: 0.8, cycle: 0, walking: false, crouch: false,
+      suppression: 0, recoil: 0, load: 0, jam: 0, hp: 100, weapon, ammo: 0, handling: 1.12 }
+    const g = newMotion(u)
+    const out = { gunP: new T.Vector3(), gunQ: new T.Quaternion() }
+    const cycle = kind === 'clip' ? w.clipTime : reloadTime(w, 0)
+    for (const progress of [0.1, 0.4, 0.6, 0.9]) {
+      u.load = (reloadTime(w, 0) - progress * cycle) / u.handling
+      g.dt = 1 / 30
+      drive(g, u, g.dt, {})
+      stand(rig, g, u, { ground: () => 0, gun: lebel, time: progress, out })
+      const right = rig.p[bone.handR]
+      assert.equal(out.pickup, progress === 0.4 || progress === 0.6)
+      if (progress === 0.4) assert.ok(right.y - rig.p[bone.pelvis].y < 0.3)
+      if (progress === 0.9) assert.ok(right.distanceTo(out.gunP) < 0.3)
+    }
+  }
+})
