@@ -44,6 +44,22 @@ def islands(p):
     return np.array([find(i) for i in range(len(corner))])
 
 
+def flood(image, empty):
+    """Fill texels no bake ray reached from the nearest cloth beside them."""
+    image, empty = image.astype(np.float32), empty.copy()
+    for _ in range(48):
+        total, count = np.zeros_like(image), np.zeros(empty.shape, np.float32)
+        for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0), (1, 1), (-1, -1), (1, -1), (-1, 1)):
+            near = ~np.roll(empty, (dy, dx), (0, 1))
+            total += np.roll(image, (dy, dx), (0, 1)) * near[..., None]
+            count += near
+        fill = empty & (count > 0)
+        image[fill] = total[fill] / count[fill][:, None]
+        empty &= ~fill
+    image[empty] = image[~empty].mean(0)
+    return image
+
+
 def relax(p, joints):
     """Spread the pull of the arm across the cloth under it.
 
@@ -161,11 +177,14 @@ for side in (0, 1):
     h += b' ' * (-len(h) % 4)
     open(f'{out}/soldier{side}.bin', 'wb').write(struct.pack('<I', len(h)) + h + b''.join(blocks))
 
-    c = np.asarray(Image.open(f'{work}/side{side}-colour.png').convert('RGB'), float) / 255
+    c = np.asarray(Image.open(f'{work}/side{side}-colour.png').convert('RGB'))
+    nr = np.asarray(Image.open(f'{work}/side{side}-normal.png').convert('RGB'))
+    empty = (c.max(-1) < 3) | (nr[..., 2] < 3)
+    c = flood(c, empty) / 255
     # Months outdoors: pull the dye toward grey and lay a thin film of chalk.
     grey = c @ [0.3, 0.55, 0.15]
     blue = np.clip((c[..., 2] - c[..., 0]) * 4, 0, 1)[..., None] if side == 0 else np.clip((c[..., 1] - c[..., 0]) * 8, 0, 1)[..., None]
     k = blue * (0.34 if side == 0 else 0.42)
     c = c * (1 - k) + (grey[..., None] * ([1.0, 1.0, 0.99] if side == 0 else [1.02, 1.0, 0.93])) * k
     Image.fromarray((np.clip(c, 0, 1) * 255 + 0.5).astype(np.uint8)).save(f'{out}/soldier{side}.webp', quality=84, method=6)
-    Image.open(f'{work}/side{side}-normal.png').save(f'{out}/soldier{side}-normal.webp', quality=86, method=6)
+    Image.fromarray(np.round(flood(nr, empty)).astype(np.uint8)).save(f'{out}/soldier{side}-normal.webp', quality=86, method=6)

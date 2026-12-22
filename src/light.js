@@ -298,7 +298,7 @@ export function lighting(scene, renderer) {
           float skyLight=max(0.,dot(reflected,viewMatrix[1].xyz));
           float fresnel=pow(1.-max(0.,dot(sheen,viewDir)),4.);
           outgoingLight+=slick*(.012+.5*fresnel*(.35+skyLight))*vec3(.25,.32,.37);
-          outgoingLight+=vec3(.72,.52,.36)*pow(glint,34.)*(slick*(.34+.5*wet)+.012);
+          outgoingLight+=vec3(.72,.52,.36)*pow(glint,34.)*(slick*(.16+.42*wet)+.008);
         }
         outgoingLight+=rim*vec3(.017,.026,.038)*skyN;
         if(water>.2 && water<.6){
