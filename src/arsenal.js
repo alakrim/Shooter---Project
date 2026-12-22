@@ -368,6 +368,17 @@ export function reloadTime(w, ammo) {
   return w.reloadTime
 }
 
+// Progress of the current reach, shared by the rig and close-up sound.
+// A two-clip refill needs two visits to the pouch.
+export function reloadPhase(u) {
+  const w = weapons[u.weapon]
+  if (!w || !(u.load > 0)) return 0
+  const total = reloadTime(w, u.ammo)
+  if (!(total > 0)) return 0
+  const elapsed = Math.max(0, total - u.load * (u.handling ?? 1))
+  return w.reload === 'clip' ? (elapsed / w.clipTime) % 1 : elapsed / total
+}
+
 // Personal kit sold by the quartermaster. One of each per soldier.
 export const gear = [
   {

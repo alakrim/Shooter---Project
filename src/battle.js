@@ -1,6 +1,6 @@
 import { validWatch, watchAt, inArc, arcCos } from './watch.js'
 import { defaultRetreatPoint, cleanDirective } from './tactics.js'
-import { command, opening, shelter } from './command.js'
+import { command, garrison, opening, shelter } from './command.js'
 import { strideLength } from './stride.js'
 import { height, random, terrainHit } from './ground.js'
 import { recognition } from './conditions.js'
@@ -273,6 +273,7 @@ function assemble(rng, units, strategy, counts, extra = {}) {
 // or campaign ref of the man in charge. Without one nobody is.
 export function create(orders = plan(), seed = Math.floor(Math.random() * 2 ** 32), size = 25, options = {}) {
   const s = raise(orders, seed, size)
+  if (options.raid) garrison(s)
   s.zero = Math.round((options.zero ?? 0) * 30)
   for (const u of s.units) u.go += s.zero
   if (options.commander !== undefined) {
@@ -1265,7 +1266,33 @@ function grenades(s) {
     }
   }
 }
+function controlPost(s) {
+  const f = s.flags[0]
+  let blue = false, red = false
+  for (const u of s.units) {
+    if (!u.hp || distance(u, f) >= 7) continue
+    u.flagTime += step
+    if (u.side) red = true
+    else blue = true
+  }
+  f.contested = blue && red
+  // Seconds are measured in simulation ticks. Reinforcements cannot
+  // accelerate the capture. A contested post freezes, leaving drains it.
+  if (blue && !f.alarm) {
+    f.alarm = s.tick
+    s.events.push({ kind: 'alarm', x: f.x, z: f.z })
+  }
+  if (!f.contested) f.held[0] = Math.max(0, f.held[0] + (blue ? 1 : -2))
+  s.score[0] = (100 * f.held[0]) / 240
+  f.meter = s.score[0] / 50 - 1
+  f.owner = f.meter === 1 ? 0 : f.meter >= 0 ? -1 : 1
+  if (!s.alive[0]) s.winner = 1
+  else if (f.owner === 0) s.winner = 0
+  else if (s.tick >= 30 * s.limits.time + s.zero) s.winner = 1
+}
+
 function control(s) {
+  if (s.raid) return controlPost(s)
   for (const f of s.flags) {
     let diff = 0
     for (const u of s.units)
@@ -1381,7 +1408,7 @@ export function advance(s, inputs = {}) {
   if (s.screens.length && s.tick - s.screens[0].birth >= 270) s.screens.shift()
   if (s.dust && s.tick - s.dust.birth >= 108) s.dust = null
   const toImpact = remaining(s.tick)
-  if (toImpact === 50) {
+  if (toImpact === 50 && (!s.raid || s.flags[0].alarm)) {
     const x = s.rng() * 124 - 62,
       z = s.rng() * 38 - 19
     s.impact = { x, z }

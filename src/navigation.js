@@ -3,6 +3,7 @@ export const clamp = (n, a, b) => Math.max(a, Math.min(n, b))
 export const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
 // The planning canvas includes an unplayable margin for labels and controls.
 export const field = { width: 168, depth: 154, x: 72, z: 66, deployX: 67, front: 27, rear: 52 }
+export const raidPost = { name: 'D', site: 'Command post', x: 9, z: -47 }
 export const objectives = [
   { name: 'A', site: 'Quarry', x: -48, z: 7 },
   { name: 'B', site: 'Relay', x: 0, z: 0 },

@@ -407,6 +407,11 @@ function splash(e) {
 }
 function events(list) {
   for (const e of list) {
+    if (e.kind === 'alarm') {
+      audio.alarm(e, p, input.yaw)
+      tell('Alarm. Their reserve is moving.')
+      continue
+    }
     if (e.kind === 'officer') {
       tell(e.side ? 'Their officer is down. They have stopped.' : 'Your officer is down. The men go to ground.')
       continue
@@ -506,9 +511,14 @@ function errand() {
   const leader = p.followId !== undefined && s.units[p.followId]?.hp > 0 ? s.units[p.followId] : null
   const turn = leader ? null : p.waypoints[0]
   const holding = p.tactic === 'Hold'
-  const flag = objectives.find((f) => f.name === p.order) ?? objectives[0]
+  const flag = s.flags.find((f) => f.name === p.order) ?? s.flags[0]
   const next = leader ?? turn ?? (holding ? { x: p.gx, z: p.gz } : flag)
-  const text = leader ? 'Stay with ' + (leader.name || 'your leader') : p.action === 'retreat' ? 'Fall back' : holding ? (distance(p, next) > 2.5 ? 'Your post' : 'Hold here') : 'Take the ' + flag.site
+  let text = 'Take the ' + flag.site
+  if (leader) text = 'Stay with ' + (leader.name || 'your leader')
+  else if (p.action === 'retreat') text = 'Fall back'
+  else if (s.raid && turn) text = 'Rally point'
+  else if (s.raid && distance(next, flag) < 7) text = 'Take the command post'
+  else if (holding) text = distance(p, next) > 2.5 ? 'Your post' : 'Hold here'
   return { next, text, meters: distance(p, next), holding }
 }
 // A strip of the horizon along the top. It shows where the flags are and
@@ -578,6 +588,7 @@ async function openMap() {
   const live = plansOf(s)
   chart.open({
     live: true,
+    raid: s.raid,
     squads: () =>
       live
         .map((order, k) => {
@@ -592,7 +603,7 @@ async function openMap() {
         })
         .filter(Boolean),
     commander: () => s.officers?.[0],
-    owner: (name) => s.flags.find((f) => f.name === name).owner,
+    owner: (name) => s.flags.find((f) => f.name === name)?.owner,
     // Only what somebody has actually seen in the last few seconds.
     seen: () => {
       const known = s.units.filter((u) => u.side && u.hp && s.intel[0].some((c) => s.tick - c.tick < 200 && Math.hypot(c.x - u.x, c.z - u.z) < 5))
@@ -820,10 +831,11 @@ function paint(dt) {
   if ($('#smoke').disabled === !!p.smoke) $('#smoke').disabled = !p.smoke
   const remain = Math.max(0, s.limits.time + (s.zero ?? 0) / 30 - Math.floor(s.tick * step))
   $('#self s').style.width = (100 * p.hp) / p.maxHp + '%'
-  const board =
-    '<b>' + Math.min(100, Math.floor(s.score[0])) + '</b><span>' +
+  const board = (s.raid
+    ? '<b>Post</b><span>' + (s.flags[0].contested ? 'Contested' : Math.floor(s.score[0]) + '%') + '</span>'
+    : '<b>' + Math.min(100, Math.floor(s.score[0])) + '</b><span>' +
     s.flags.map((f) => '<i class="' + (['ours', 'lost'][f.owner] ?? '') + '"></i>').join('') +
-    '</span><b>' + Math.min(100, Math.floor(s.score[1])) + '</b><time>' +
+    '</span><b>' + Math.min(100, Math.floor(s.score[1])) + '</b>') + '<time>' +
     Math.floor(remain / 60) + ':' + String(remain % 60).padStart(2, '0') + '</time>'
   if ($('#score').dataset.board !== board) {
     $('#score').innerHTML = board
@@ -867,7 +879,9 @@ function paint(dt) {
                 : s.tick < newsUntil
                   ? news
                   : capture && capture.owner !== 0
-                    ? 'Taking the ' + capture.site
+                    ? s.raid
+                      ? capture.contested ? 'Clear the post' : 'Hold for ' + Math.ceil((240 - capture.held[0]) / 30) + ' s'
+                      : 'Taking the ' + capture.site
                     : ''
   $('#status').classList.toggle('count', wait > 0)
   text($('#status'), status)
@@ -904,8 +918,8 @@ function frame(now) {
   if (left !== counted) {
     if (left > 0) audio.watch()
     else if (counted > 0) {
-      audio.whistle(1)
-      tell('Over the top.')
+      if (!s.raid) audio.whistle(1)
+      tell(s.raid ? 'Move quietly.' : 'Over the top.')
     }
     counted = left
   }
@@ -1004,7 +1018,7 @@ export async function start(plan, options = {}) {
   $('#live').classList.remove('reading')
   reading = false
   again = options.again ? () => start(plan, options) : null
-  s = create(plan, connection ? undefined : seed, connection?.msg.state.size ?? size, connection ? {} : { zero: 7, commander: options.commander })
+  s = create(plan, connection ? undefined : seed, connection?.msg.state.size ?? size, connection ? {} : { zero: 7, commander: options.commander, raid: options.raid })
   counted = 0
   newsUntil = 0
   active = true

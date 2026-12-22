@@ -12,7 +12,7 @@ import { currentPlan, deployed, dutyOf, duties, fit, mission, ranks, sections, s
 import { hub } from './hub.js'
 import { icon } from './icons.js'
 import { phoneRoom } from './lan.js'
-import { observed, openingPlan, resize, squadNames } from './orders.js'
+import { observed, openingPlan, raidPlan, resize, squadNames } from './orders.js'
 import { Planner } from './planner.js'
 import { onLeave, prepareWorld, start } from './play.js'
 import { Relief } from './relief.js'
@@ -54,7 +54,8 @@ async function title() {
   $('#where').textContent = 'Black Ridge, Picardy. November 1917.'
   $('#menu').replaceChildren(
     button(c ? 'Continue the campaign' : 'Start the campaign', () => company(), { kind: 'primary' }),
-    button('Single battle', skirmish),
+    button('Single battle', () => skirmish()),
+    button('Behind the lines', () => skirmish(true)),
     ...(coop ? [button('Play with a friend', () => coop())] : []),
     button('Settings', options, { kind: 'plain' }),
   )
@@ -72,6 +73,7 @@ async function company() {
 
 // --- single battle ----------------------------------------------------------
 let perSide = 25
+let raidBattle
 const store = 'ashline.battle.v2'
 let battle = load() ?? { orders: openingPlan(perSide), commander: '1:0', perSide }
 perSide = battle.perSide
@@ -96,13 +98,16 @@ let seed = newSeed()
 function newSeed() {
   return Math.floor(Math.random() * 2 ** 31)
 }
-async function skirmish() {
+async function skirmish(raid = false) {
+  const state = raid ? (raidBattle ??= { orders: raidPlan(perSide), commander: '1:0', perSide }) : battle
+  let size = state.perSide
   screen('table')
   const t = await table()
-  let seen = sight(create(battle.orders, seed, perSide), seed)
+  let seen = sight(create(state.orders, seed, size, { raid }), seed)
   const model = {
+    raid,
     squads: () =>
-      battle.orders.map((order, k) => ({
+      state.orders.map((order, k) => ({
         k,
         name: squadNames[k],
         order,
@@ -122,33 +127,34 @@ async function skirmish() {
           slot,
         })),
       })),
-    commander: () => battle.commander,
-    setCommander: (key) => (battle.commander = key),
+    commander: () => state.commander,
+    setCommander: (key) => (state.commander = key),
     seen: () => seen,
-    changed: keep,
+    changed: raid ? () => {} : keep,
     sheet(sheet, t) {
       const strength = el('div', '', 'pick')
       const step = (d) => {
-        const n = sizes[sizes.indexOf(perSide) + d]
+        const n = sizes[sizes.indexOf(size) + d]
         if (!n) return
-        battle.perSide = perSide = n
-        resize(battle.orders, n)
-        if (Number(battle.commander.split(':')[1]) >= n / 5) battle.commander = '1:0'
-        seen = sight(create(battle.orders, seed, n), seed)
+        state.perSide = size = n
+        if (!raid) perSide = n
+        resize(state.orders, n)
+        if (Number(state.commander.split(':')[1]) >= n / 5) state.commander = '1:0'
+        seen = sight(create(state.orders, seed, n, { raid }), seed)
         t.commit()
       }
-      strength.append(button('−', () => step(-1), { off: perSide === sizes[0] }), el('b', perSide + ' against ' + perSide), button('+', () => step(1), { off: perSide === sizes.at(-1) }))
+      strength.append(button('−', () => step(-1), { off: size === sizes[0] }), el('b', size + ' against ' + size), button('+', () => step(1), { off: size === sizes.at(-1) }))
       sheet.append(
-        el('h2', 'Single battle'),
-        el('p', 'Drag a squad to move it. Drag the point of its arrow to send it somewhere.'),
+        el('h2', raid ? 'Behind the lines' : 'Single battle'),
+        el('p', raid ? 'Slip past the sentries. Keep the rear post clear for 8 seconds. Lowering the flag alerts the reserve.' : 'Drag a squad to move it. Drag the point of its arrow to send it somewhere.'),
         strength,
         report(seen),
         el('span', '', 'fill'),
-        button('Blow the whistle', () => fight(), { kind: 'primary' }),
+        button(raid ? 'Move out' : 'Blow the whistle', () => fight(), { kind: 'primary' }),
         row(
           sure('Start over', 'Clear my plan', () => {
-            battle.orders = openingPlan(perSide)
-            battle.commander = '1:0'
+            state.orders = raid ? raidPlan(size) : openingPlan(size)
+            state.commander = '1:0'
             t.commit()
           }),
           button('Back', title, { kind: 'plain' }),
@@ -157,15 +163,15 @@ async function skirmish() {
     },
   }
   function fight() {
-    keep()
+    if (!raid) keep()
     audio.init()
-    const [k, i] = battle.commander.split(':').map(Number)
-    const id = (k * perSide) / 5 + i
-    start(battle.orders, { size: perSide, seed, commander: id, lead: id, again: true })
+    const [k, i] = state.commander.split(':').map(Number)
+    const id = (k * size) / 5 + i
+    start(state.orders, { size, seed, raid, commander: id, lead: id, again: true })
   }
   onLeave(() => {
     seed = newSeed()
-    skirmish()
+    skirmish(raid)
   })
   t.open(model)
   show(t)

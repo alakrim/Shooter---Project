@@ -716,6 +716,23 @@ body:not(.touch) :is(#stick, .pad) {
   }
 }
 
+@media (max-height: 430px) {
+  #title {
+    padding-block: 6px;
+    overflow-y: auto;
+    justify-content: safe center;
+  }
+  #title h1 {
+    font-size: min(15vh, 60px);
+  }
+  #title p {
+    margin: 0 0 8px;
+  }
+  #menu {
+    gap: 4px;
+  }
+}
+
 /* speed test */
 #live.testing > * {
   display: none;

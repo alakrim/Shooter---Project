@@ -1,4 +1,4 @@
-import { clamp, distance, field, objectives } from './navigation.js'
+import { clamp, distance, field, objectives, raidPost } from './navigation.js'
 import { arrowOf, arrowOfMan, drills, inRing, manArrow, muster, sentence, setArrow, stand, waits } from './orders.js'
 import { curve } from './relief.js'
 import { button, el, esc } from './ui.js'
@@ -34,6 +34,7 @@ export class Planner {
   }
   open(model) {
     this.model = model
+    this.relief.setRaid(!!model.raid)
     this.squad = -1
     this.man = null
     this.own = null
@@ -72,7 +73,7 @@ export class Planner {
     this.squad = -1
     this.man = null
     this.own = null
-    this.relief.look(0, this.model.live ? 0 : 3, far.span, instant)
+    this.relief.look(0, this.model.raid ? -3 : this.model.live ? 0 : 3, far.span, instant)
     this.refresh()
     this.write()
   }
@@ -161,9 +162,9 @@ export class Planner {
     }
     relief.place(list)
     relief.arrows(arrows)
-    for (const f of objectives) {
-      const wanted = this.drag?.to && inRing(this.drag.to)?.name === f.name
-      relief.flag(f.name, { owner: model.owner?.(f.name) ?? -1, wanted })
+    for (const f of model.raid ? [raidPost] : objectives) {
+      const wanted = this.drag?.to && distance(this.drag.to, f) < 7
+      relief.flag(f.name, { owner: model.owner?.(f.name) ?? (model.raid ? 1 : -1), wanted })
       if (!close) tags.push({ id: 's' + f.name, x: f.x + (f.name === 'C' ? -13.5 : 13.5), z: f.z + 1, text: 'The ' + f.site, tone: 'site' })
       if (wanted) tags.push({ id: 'w', x: f.x, z: f.z + 9, text: 'Take the ' + f.site, tone: 'aim' })
     }
@@ -404,16 +405,18 @@ export class Planner {
     return off < 2.2 ? null : p
   }
   put(hit, to, bend) {
+    const raid = !!this.model.raid
+    if (raid && to && distance(to, raidPost) < 7) to = raidPost
     if (hit.man !== undefined && hit.man !== null) {
       const m = this.manOf(hit.k, hit.man)
-      if (to) m.slot.order = manArrow(to, bend)
+      if (to) m.slot.order = manArrow(to, bend, raid)
       else delete m.slot.order
       delete m.slot.watch
     } else {
       const q = this.find(hit.k)
-      setArrow(q.order, to, bend)
+      setArrow(q.order, to, bend, raid)
     }
-    hit.arrow = to ? { to, bend, flag: inRing(to)?.name ?? null } : null
+    hit.arrow = to ? { to, bend, flag: raid ? null : inRing(to)?.name ?? null } : null
   }
   shift(q, x, z) {
     const { order } = q

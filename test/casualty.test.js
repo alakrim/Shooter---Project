@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { advance, create, plan, wall, cover, firstShell } from '../src/battle.js'
+import { advance, sight, create, plan, wall, cover, firstShell } from '../src/battle.js'
 import { collapse, groundAt } from '../src/casualty.js'
 import { Marks, strikeFace } from '../src/impacts.js'
 import { height } from '../src/ground.js'
@@ -13,8 +13,10 @@ test('the bullet, the wound and the LAN event agree on the point of impact', () 
     p = s.units[0],
     victim = s.units[25]
   Object.assign(p, { x: 0, z: 5, cd: 0 })
-  Object.assign(victim, { x: 0.57, z: -3, hp: 20 })
-  advance(s, { 0: { x: 0, z: 0, pitch: -0.1, yaw: 0, zoom: true, fire: true } })
+  Object.assign(victim, { x: sight.offset(1), z: -3, hp: 20 })
+  // Aim down the current sight line at the chest, including the slope here.
+  const pitch = Math.atan((height(victim.x, victim.z) - height(p.x, p.z) - 0.17 - sight.rise(false)) / (p.z - victim.z))
+  advance(s, { 0: { x: 0, z: 0, pitch, yaw: 0, zoom: true, fire: true } })
   const [shot, hit] = s.events
   assert.ok(hit.dead)
   assert.equal(hit.tick, victim.death)

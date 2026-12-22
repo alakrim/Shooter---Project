@@ -3,7 +3,7 @@
 //   an arrow into a ring is an attack on that flag,
 //   an arrow anywhere else is "go there and hold",
 //   no arrow is "stay where you are".
-import { clamp, distance, field, move, objectives, route } from './navigation.js'
+import { clamp, distance, field, move, objectives, raidPost, route } from './navigation.js'
 
 const round = (v) => Math.round(v * 100) / 100
 const reach = 8.5
@@ -26,14 +26,15 @@ export function arrowOf(order) {
   const f = route(order)
   return { to: { x: f.x, z: f.z }, bend: via[0] ?? null, flag: f.name }
 }
-export function setArrow(order, to, bend = null) {
+export function setArrow(order, to, bend = null, raid = false) {
   delete order.flag
   delete order.via
   if (!to) {
     order.tactic = 'Hold'
     return order
   }
-  const f = inRing(to)
+  // Raid orders are precise holds. The three front-line sites are inactive.
+  const f = !raid && inRing(to)
   if (f) {
     order.flag = f.name
     order.tactic = 'Advance'
@@ -53,9 +54,9 @@ export function arrowOfMan(directive, at) {
   const to = directive.target ?? via.at(-1)
   return to && distance(to, at) > 1.5 ? { to, bend: directive.target ? (via[0] ?? null) : (via.length > 1 ? via[0] : null), flag: null } : null
 }
-export function manArrow(to, bend = null) {
+export function manArrow(to, bend = null, raid = false) {
   if (!to) return { action: 'defend' }
-  const f = inRing(to)
+  const f = !raid && inRing(to)
   return {
     action: f ? 'move' : 'defend',
     ...(f ? { flag: f.name } : { target: clear(to) }),
@@ -120,6 +121,18 @@ export function openingPlan(perSide = 25) {
     squad(25, 35.5, 'Pairs', { x: 31, z: 6 }),
     squad(49, 38, 'Line', { x: 48, z: -7 }),
   ]
+}
+// Rifles draw attention on the left. Raiders cut behind the sentries,
+// supported by a gun line and a delayed second approach from the mill.
+export function raidPlan(perSide = 25) {
+  const orders = openingPlan(perSide)
+  setArrow(orders[0], { x: -47, z: 6 }, null, true)
+  setArrow(orders[1], raidPost, { x: -25, z: -37 }, true)
+  setArrow(orders[2], { x: 5, z: 18 }, null, true)
+  setArrow(orders[3], { x: 32, z: 10 }, null, true)
+  setArrow(orders[4], raidPost, { x: 43, z: -43 }, true)
+  orders[4].wait = 20
+  return orders
 }
 // Change the strength of a plan without disturbing the men already placed.
 export function resize(orders, perSide) {

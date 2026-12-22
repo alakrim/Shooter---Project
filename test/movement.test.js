@@ -91,3 +91,18 @@ test('the firing hand visits the belt, retrieves ammunition and returns to the s
     }
   }
 })
+
+test('boots clear one another and complete their swing without snapping to the next step', () => {
+  for (const [speed, crouch] of [[1.6, false], [3.6, false], [1.3, true], [6, false]]) {
+    const frames = march(speed, { crouch })
+    for (let i = 1; i < frames.length; i++) {
+      const { heels } = frames[i]
+      // Separation includes the width of both half-soles in the bind pose.
+      assert.ok(heels[1].x - heels[0].x > 0.16)
+      for (const side of [0, 1]) {
+        assert.ok(heels[side].y > 0 && heels[side].y < 0.48)
+        assert.ok(heels[side].distanceTo(frames[i - 1].heels[side]) < 0.08 + speed / 36)
+      }
+    }
+  }
+})

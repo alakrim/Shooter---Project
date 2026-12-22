@@ -1,7 +1,7 @@
 import * as T from 'three'
 import gaits from './gaits.json' with { type: 'json' }
 import { clamp } from './navigation.js'
-import { reloadTime, weapons } from './arsenal.js'
+import { reloadPhase } from './arsenal.js'
 
 // One infantryman's skeleton. Captured human gaits drive the body, feet are
 // planted in world space, and both hands reach for the weapon they carry.
@@ -516,21 +516,19 @@ export function stand(rig, g, u, { ground, gun, pitch = 0, facing = g.yaw, time 
   // Follow the simulation clock, including partial clips and handling bonuses.
   // Clearing a stoppage works the action without reaching for fresh ammunition.
   if (out) out.pickup = false
-  if (u.load > 0 && weapons[u.weapon]) {
-    const wpn = weapons[u.weapon]
-    const total = reloadTime(wpn, u.ammo)
-    const elapsed = Math.max(0, total - u.load * (u.handling ?? 1))
-    const progress = wpn.reload === 'clip' ? (elapsed / wpn.clipTime) % 1 : elapsed / total
-    const reach = ease(clamp((progress - 0.05) / 0.27, 0, 1)) * (1 - ease(clamp((progress - 0.44) / 0.35, 0, 1)))
-    const arc = 0.11 * Math.sin(Math.PI * reach)
-    spare.lerp(tmp2V.set(0.265, 0.105, -0.095).applyQuaternion(q[0]).add(p[0]), reach)
+  let reach = 0
+  if (u.load > 0) {
+    const progress = reloadPhase(u)
+    reach = ease(clamp((progress - 0.05) / 0.27, 0, 1)) * (1 - ease(clamp((progress - 0.44) / 0.35, 0, 1)))
+    const arc = (progress < 0.4 ? 0.105 : 0.18) * Math.sin(Math.PI * reach)
+    spare.lerp(tmp2V.set(0.267, 0.153, -0.085).applyQuaternion(q[0]).add(p[0]), reach)
     spare.x += Math.cos(facing) * arc
     spare.z += Math.sin(facing) * arc
     handFrame(qb, rig, 'R', q[0], tmp2V.set(0, -1, -0.18), tmp3V.set(-1, 0, 0))
     handQ.slerp(qb, reach)
     if (out) out.pickup = progress >= 0.37 && progress < 0.81
   }
-  hold(rig, 'R', spare, handQ, facing, 0.55 - 0.25 * steady, -1)
+  hold(rig, 'R', spare, handQ, facing, 0.55 - 0.25 * steady - 0.51 * reach, -1)
   // Left hand under the fore-end.
   spare.set(grips.left.x, grips.left.y, -gun.fore).applyQuaternion(gunQ).add(gunP)
   handFrame(handQ, rig, 'L', gunQ, tmp2V.set(...grips.left.along), tmp3V.set(...grips.left.palm))

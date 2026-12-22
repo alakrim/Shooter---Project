@@ -1,12 +1,25 @@
 # Ashline: Black Ridge
 
-**Version 0.10.1** is an Android-first tactical shooter set on the Western Front in November 1917. You run a small company on a quiet stretch of the line where a secret Russian programme has left something behind. Plan the attack on a relief map, give one man the whistle, and go over the top as one of them. Play the campaign, a single battle of up to 50 a side, or two phones on one Wi-Fi network.
+**Version 0.10.2** is an Android-first tactical shooter set on the Western Front in November 1917. You run a small company on a quiet stretch of the line where a secret Russian programme has left something behind. Plan the attack on a relief map, give one man the whistle, and go over the top as one of them. Play the campaign, a single battle, a raid behind enemy lines with up to 50 a side, or two phones on one Wi-Fi network.
 
-[Install Ashline Field](builds/Ashline-field.apk) · [Watch the advance at the Mill with sound](docs/field-kit.mp4) · [Campaign story](LORE.md) · [Compare devices offline](docs/benchmark.html)
+[Install Ashline Field](builds/Ashline-field.apk) · [Watch the advance at the Mill with sound](docs/close-contact.mp4) · [Campaign story](LORE.md) · [Compare devices offline](docs/benchmark.html)
 
 **Ashline Field** installs alongside Ashline under its own Android application ID. It starts with a separate campaign. The [standard debug APK](builds/Ashline-debug.apk) uses the original 0.9.1 signing key. The 0.9.2 build on main was signed with a different key. Use Ashline Field to keep your current installation and saves intact.
 
-![The company at the parapet in gas masks](docs/v101/title.webp)
+![The company at the parapet in gas masks](docs/v102/title.webp)
+
+## Behind the lines
+
+![Two routes to a single command post on the far side of the enemy patrol](docs/v102/map.webp)
+
+Choose **Behind the lines** on the title screen for a solo raid with 5 to 50 soldiers per side. The red flag is behind the entire garrison. The front sentries face south while a patrol crosses the rear trench. The observer only knows about two of their squads.
+
+- Drag the point of an arrow to choose a destination. Drag the middle to change the route. Tap a squad to position individual soldiers. The blue routes initially send raiders up the left flank and a second group around the Mill 20 seconds later.
+- Tap **Move out**. After the countdown, cross quietly. There is no opening whistle. The red flag on the compass marks the objective. The yellow marker follows your orders, including any bend you placed on the route.
+- Get at least one soldier within 7 m of the post and keep the circle clear of defenders for eight seconds. Extra troops can protect the circle. The timer pauses while contested and drains at double speed when you leave.
+- As the flag comes down, listen for two strikes on a brass shell casing. The reserve and patrol turn back. Artillery starts after the alarm. Take the post before the three-minute clock runs out, even if you have eliminated all the defenders.
+
+Your raid plan stays in memory during the session. Single battle and Wi-Fi co-op keep their own saved deployment and three objectives.
 
 ## The map
 
@@ -23,13 +36,19 @@ That is the whole map. Then press **Blow the whistle**.
 
 ## The fight
 
-[![The squad pushes toward the Mill](docs/v101/battle.jpg)](docs/field-kit.mp4)
+[![The squad pushes toward the Mill](docs/v102/advance.jpg)](docs/close-contact.mp4)
 
-The [six-second clip](docs/field-kit.mp4) follows a marksman in a 25-a-side bot match on seed 8. The game rendered the frames at 960 × 540 with the HUD hidden. The playback rate of 24 fps is independent of device performance. The clip includes gunfire and combat injuries.
+The [six-second clip](docs/close-contact.mp4) follows a marksman in a 25-a-side bot match on seed 8. The game rendered the frames at 960 × 540 with the HUD hidden. The playback rate of 24 fps is independent of device performance. The clip includes gunfire and combat injuries.
 
-The shoulder view uses the original 0.9 camera distances, sight offset and zoom. Recorded gunfire, footsteps, breathing, rain and wounded voices load alongside the models. The watch and whistle still signal the opening of a battle.
+The shoulder camera sits 1.48 m back at a walk, closes to 1.38 m at a sprint and moves to 1.09 m when aiming. The camera slides slightly sideways and down when reloading. The left hand supports the rifle as the right reaches for the pouch. Watch the glove and listen for the leather and metal as each clip goes in.
 
-**Zero hour.** Every battle opens with a silent countdown in the trench, and the whistle.
+| Sprint | Reload |
+| --- | --- |
+| ![Shoulder camera during a sprint](docs/v102/sprint.webp) | ![The firing hand reaches for the pouch](docs/v102/reload.webp) |
+
+**First contact.** The player takes a sharp breath and may whisper when an enemy is confirmed in view within 30 m. Both the soldier and the camera need a clear sight line. The [ten short lines](src/whispers.json) include profanity. They use offline synthetic speech with custom breath processing, packed into one 16 kHz mono [audio file](src/whispers.ogg). A shuffle plays each once before repeating. The voice has a 16-second cooldown, and a fresh encounter needs a 12-second break in visual contact. Only the player hears it. Injuries take priority.
+
+**Zero hour.** The watch counts down to the whistle in regular battles. The raiders in Behind the lines leave in silence.
 
 **The commander.** The man on the brass base carries your orders. While he lives, squads change plans when you change them. If he falls, everybody hears it. Nearby men waver until somebody picks up the whistle.
 
@@ -37,9 +56,9 @@ The shoulder view uses the original 0.9 camera distances, sight offset and zoom.
 
 **No radar.** You have a compass, a point to reach, and your eyes. An enemy is a shape in the fog until you have looked at him long enough to be sure. Marks over enemies your men can see are off by default. You can turn them on in Settings.
 
-Flags change hands when you outnumber the enemy within 7 m. Each one earns a point a second. Reach 100, wipe out the other side, or lead after three minutes.
+In a standard battle, flags change hands when you outnumber the enemy within 7 m. Each one earns a point a second. Reach 100, wipe out the other side, or lead after three minutes.
 
-**Artillery** starts at 23.5 seconds and lands about every seven seconds. When you hear it coming, get 9 m from the orange ring or lie behind something solid. Shells open gaps in walls for the rest of the battle.
+In a standard battle, **artillery** starts at 23.5 seconds and lands about every seven seconds. When you hear it coming, get 9 m from the orange ring or lie behind something solid. Shells open gaps in walls for the rest of the battle.
 
 **On a phone** the left thumb walks and runs when pushed right up. The right thumb looks. Hold the red button to fire and slide on it to follow a target. Tap the round count to reload.
 
@@ -112,7 +131,7 @@ The build produces `out/Ashline-debug.apk` and verifies it with apksigner. The l
 
 ## How it is made
 
-**Soldiers** use the original faceted masks, split greatcoats, ribbed helmets and strapped canvas packs. The field rig has 23 bones, including one for a helmet that can come loose during a fall. The nearest model has 5,708 triangles for Blue and 5,528 for Red. The distant models use 990 and 978. Tint and roughness share four bytes per vertex. Grain and wet mud use the terrain texture. The 16 weapons keep the 0.10 models and individual grips.
+**Soldiers** use the original faceted masks, split greatcoats, ribbed helmets and strapped canvas packs. The field rig has 23 bones, including one for a helmet that can come loose during a fall. The nearest model has 5,892 triangles for Blue and 5,712 for Red. The distant models use 1,078 and 1,066. Tapered breeches, puttees and shaped boots follow the knees and ankles. The magazine and cartridge ride on the existing hand bone and use the same draw call. Tint and roughness share four bytes per vertex. Grain and wet mud use the terrain texture. The 16 weapons keep the 0.10 models and individual grips.
 
 **Movement** blends motion capture from Carnegie Mellon by speed and direction. Planted feet follow the slope. The load shifts on its straps through a turn, and the hands settle as the soldier raises the sights.
 
@@ -135,9 +154,14 @@ Run `node scripts/infantry.js` to regenerate the two shipped soldier meshes from
 | --- | ---: | ---: | ---: |
 | 0.10.0 (`6e850ae`) | 217,166 | 27.8 | 1,960 |
 | 0.10.1 (`0f8cf18`) | 183,000 | 28.0 | 1,960 |
+| 0.10.2 | 173,284 | 27.7 | 1,960 |
 
-The 0.10.1 views submit 15.7% fewer triangles. Draw counts depend on the weapons and detail levels in view. These measurements cover geometry and submission work. Phone FPS, thermal throttling and battery life still need a device run.
+The 0.10.2 views submit 5.3% fewer triangles on average than 0.10.1. Draw counts depend on the weapons and detail levels in view. These measurements cover geometry and submission work. Phone FPS, thermal throttling and battery life still need a device run.
 
-**An untouched plan is close to even.** With nobody at the controls, the opening plan at 25 a side wins 6 of 18 battles and the average score in trials of similar plans is level. Your own shooting and orders are meant to tip it.
+**Simulation cost.** [Three isolated runs at all ten sizes](docs/v102/simulation.csv) using `node scripts/scale.js` on the cloud CPU with Node 24.22.3. Each run samples 900 ticks per size in the benchmark drill. At 50 a side, the 95th percentile ranged from 1.42 to 2.15 ms per tick. The slowest tick across all sizes took 61.7 ms at 35 a side, above the 33.3 ms budget. An earlier run during software rendering had larger spikes. These timings exclude graphics and sound. Use the in-game speed test to check frame pacing on a phone.
+
+**Raid trial.** In 15 bot-only runs of the default raid plan (seeds 1 to 5 at 5, 25 and 50 a side, no countdown), first fire came 12.7 to 22.4 seconds in. Attackers won 3 of 15. The default approach is deliberately hard. This small sample does not predict human win rates.
+
+**Standard battle.** With nobody at the controls, the opening plan at 25 a side wins 6 of 18 battles and the average score in trials of similar plans is level. Your own shooting and orders are meant to tip it.
 
 Pictures and clips of earlier versions stay in [docs](docs). Third-party notices are in [public/NOTICE.txt](public/NOTICE.txt).

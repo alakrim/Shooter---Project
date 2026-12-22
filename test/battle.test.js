@@ -1,7 +1,7 @@
 import { height } from '../src/ground.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { advance, assign, create, plan, route, move, wall, roles, weapons } from '../src/battle.js'
+import { advance, sight, assign, create, plan, route, move, wall, roles, weapons } from '../src/battle.js'
 
 test('all five roles deploy in groups of five, one player, no enemy or dead swaps', () => {
   const s = create(plan(), 17)
@@ -38,8 +38,10 @@ test('manual trigger hits an enemy, respects fire delay and reloads', () => {
   const p = s.units[0],
     victim = s.units[25]
   Object.assign(p, { x: 0, z: 5, cd: 0 })
-  Object.assign(victim, { x: 0.57, z: -3, hp: 20 })
-  const control = { 0: { x: 0, z: 0, pitch: -0.1, yaw: 0, zoom: true, fire: true } }
+  Object.assign(victim, { x: sight.offset(1), z: -3, hp: 20 })
+  // Aim down the current sight line at the chest, including the slope here.
+  const pitch = Math.atan((height(victim.x, victim.z) - height(p.x, p.z) - 0.17 - sight.rise(false)) / (p.z - victim.z))
+  const control = { 0: { x: 0, z: 0, pitch, yaw: 0, zoom: true, fire: true } }
   advance(s, control)
   assert.equal(victim.hp, 0)
   assert.equal(s.alive[1], 24)

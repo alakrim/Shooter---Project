@@ -2,7 +2,7 @@ import { fires } from './fires.js'
 import { clamp, cover, distance, fuze, sight, wall } from './battle.js'
 import { height } from './ground.js'
 import { foley } from './foley.js'
-import { weapons } from './arsenal.js'
+import { reloadPhase, weapons } from './arsenal.js'
 import { flareAge, flareX, rainfall } from './conditions.js'
 import cues from './sounds.json' with { type: 'json' }
 import whispers from './whispers.json' with { type: 'json' }
@@ -153,6 +153,7 @@ export const audio = {
     this.startle = 0
     this.lastContact = -Infinity
     this.loading = false
+    this.reloadPhase = 0
     this.lastTick = -1
     if (this.ctx) {
       this.outside.frequency.setTargetAtTime(18000, this.ctx.currentTime, 0.015)
@@ -278,6 +279,17 @@ export const audio = {
     pea.stop(t + 1.52)
     gain.connect(this.outside)
   },
+  // Two strikes on a suspended shell casing at the command post.
+  alarm(post, p, yaw) {
+    const d = distance(post, p)
+    const pan = bearing(post, p, yaw, d)
+    const level = 0.19 / (1 + 0.09 * d)
+    for (const delay of [d / 343, d / 343 + 0.38]) {
+      this.voice(535, 531, 1.65, level, pan, 'sine', delay)
+      this.voice(1431, 1426, 0.87, level * 0.63, pan, 'sine', delay)
+      this.voice(2950, 820, 0.12, level * 1.2, pan, 'noise', delay)
+    }
+  },
   // One tick of the officer's watch, close to the ear.
   watch() {
     this.voice(3900, 2600, 0.028, 0.09, 0, 'square', 0, true)
@@ -380,6 +392,13 @@ export const audio = {
       this.loading = loading
       this.sample(this.bank ? (loading ? 'bolt1' : 'bolt2') : 'bolt', 0.42, 0.18, loading ? 0.9 : 1.04)
     }
+    if (this.bank && loading) {
+      const phase = reloadPhase(p)
+      const prev = phase < this.reloadPhase ? 0 : this.reloadPhase
+      if (prev < 0.33 && phase >= 0.33) this.sample('gear1', 0.32, 0.26, 0.94, true)
+      if (prev < 0.8 && phase >= 0.8) this.sample('bolt1', 0.28, 0.15, 1.22, true)
+      this.reloadPhase = phase
+    } else this.reloadPhase = 0
     const exertion = Math.max(p.sprinting ? 0.69 : 0, (1 - (p.stamina ?? 1)) * 0.91)
     const nerves = Math.max(pressure, this.panic, this.startle * 0.84, exertion * 0.53)
     if (nerves > 0.22 && t >= this.beat) {

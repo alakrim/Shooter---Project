@@ -8,6 +8,8 @@ export function report(s, frags) {
   const score = s.score.map((v) => Math.min(100, Math.floor(v)))
   const how = !s.alive[0]
     ? 'Nobody came back.'
+    : s.raid
+      ? s.winner === 0 ? 'The command post is ours.' : 'The enemy held their command post until time ran out.'
     : !s.alive[1]
       ? 'There is no one left over there.'
       : Math.max(...score) >= 100

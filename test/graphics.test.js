@@ -29,6 +29,10 @@ test('each army has three detail levels with bounded cost, valid bones and every
       for (let i = 0; i < position.count; i++) {
         seen.add(position.array[i * 4 + 3])
         if (position.getW(i) === kit.helmet) assert.equal(bones.getX(i), bone.helmet)
+        if (position.getW(i) === kit.magazine || position.getW(i) === kit.cartridge) {
+          assert.equal(lod, 0)
+          assert.equal(bones.getX(i), bone.handR)
+        }
         if (position.getW(i) === kit.mask) assert.equal(bones.getX(i), bone.head)
         assert.equal(weights.getZ(i) + weights.getW(i), 0, 'two influences per vertex')
         let sum = 0

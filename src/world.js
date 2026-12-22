@@ -1192,15 +1192,18 @@ export class World {
     }
     this.aim += ((zoom ? 1 : 0) - this.aim) * (1 - Math.exp(-dt * 17))
     this.rest += ((input.fire || p.recoil > 0.02 ? 0 : 1) - this.rest) * (1 - Math.exp(-dt * 24))
+    // Let the belt and working hand come into view during a reload.
+    // Keep the normal sight line when the sights or trigger are engaged.
+    const reloading = playerPose.load * (1 - this.aim) * this.rest
     const eye =
       height(playerPose.x, playerPose.z) +
       sight.eyeHeight(false) +
       sight.rise(false) +
       (sight.eyeHeight(true) + sight.rise(true) - sight.eyeHeight(false) - sight.rise(false)) *
-        playerPose.crouch
+        playerPose.crouch - 0.175 * reloading
     // Stop the lateral shoulder offset as well as the boom at masonry.
     const offset = Math.min(
-      sight.offset(this.aim) + sway,
+      sight.offset(this.aim) + sway + 0.2 * reloading,
       Math.max(0, wall(playerPose.x, eye, playerPose.z, b, 0, a, 1, s.obstacles) - 0.09),
     )
     const slope = Math.tan(input.pitch)
@@ -1253,8 +1256,10 @@ export class World {
     }
     fabric.needsUpdate = true
     this.flags.geometry.computeVertexNormals()
-    for (const f of s.flags)
-      put(this.flags, f.x, height(f.x, f.z) + 4.42, f.z, 0, 0, 0, 1, 1, 1, flagColor(f.owner))
+    for (const f of s.flags) {
+      const drop = s.raid ? 2.75 * s.score[0] / 100 : 0
+      put(this.flags, f.x, height(f.x, f.z) + 4.42 - drop, f.z, 0, 0, 0, 1, 1, 1, flagColor(f.owner))
+    }
     this.marks.draw(s.tick)
     this.showTracks()
     this.effects(s, dt, yaw)

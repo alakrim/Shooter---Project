@@ -1,7 +1,7 @@
 import './shadows.js'
 import * as T from 'three'
 import { craters, height, linkX, links, random, reserveLine } from './ground.js'
-import { cover, objectives } from './navigation.js'
+import { cover, objectives, raidPost } from './navigation.js'
 import { landmark } from './landmarks.js'
 import { Model } from './models.js'
 import { Rig } from './skeleton.js'
@@ -18,7 +18,7 @@ const trench = (x) => 19 + Math.sin(x * 0.5)
 const ink = { blue: '#1c4f9c', red: '#b5281c', sepia: '#5b4632' }
 
 // Everything a cartographer would print on the plaster.
-function print() {
+function print(sites = objectives) {
   const w = 2048,
     h = Math.round((w * halfZ) / halfX),
     canvas = document.createElement('canvas')
@@ -131,7 +131,7 @@ function print() {
     }
   }
   // The ring a flag is held from, seven metres out.
-  for (const o of objectives) {
+  for (const o of sites) {
     c.beginPath()
     c.arc(X(o.x), Z(o.z), 7 * k, 0, Math.PI * 2)
     c.fillStyle = 'rgba(255,253,246,.62)'
@@ -240,6 +240,7 @@ export class Relief {
     scene.add(lamp, new T.HemisphereLight(0xc9d8ea, 0x9b8a72, 1.35))
 
     const plaster = new T.MeshLambertMaterial({ map: print(), vertexColors: true })
+    this.plaster = plaster
     plaster.onBeforeCompile = (shader) => {
       shader.vertexShader = 'varying float vLevel;\n' + shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\nvLevel=position.y/${rise.toFixed(2)};`)
       shader.fragmentShader =
@@ -290,7 +291,7 @@ export class Relief {
     this.rings = this.pool(new T.TorusGeometry(0.72, 0.07, 6, 32).rotateX(Math.PI / 2), new T.MeshLambertMaterial({ emissive: 0x3a2c10 }), 80)
     this.arrowGroup = new T.Group()
     scene.add(this.arrowGroup)
-    this.flags = objectives.map((o) => {
+    this.flags = [...objectives, raidPost].map((o) => {
       const group = new T.Group()
       const pole = new T.Mesh(new T.CylinderGeometry(0.16, 0.2, 9, 8).translate(0, 4.5, 0), new T.MeshLambertMaterial({ color: 0x2b241c }))
       const cloth = new T.Mesh(new T.BoxGeometry(5.2, 3.2, 0.24).translate(2.7, 7.3, 0), new T.MeshLambertMaterial({ color: 0x39434c }))
@@ -298,6 +299,7 @@ export class Relief {
       group.traverse((m) => (m.castShadow = true))
       group.position.set(o.x, land(o.x, o.z), o.z)
       group.rotation.x = -0.8
+      group.visible = o !== raidPost
       scene.add(group)
       return { ...o, group, cloth }
     })
@@ -412,6 +414,14 @@ export class Relief {
       mesh.frustumCulled = false
       this.arrowGroup.add(mesh)
     })
+    this.dirty = true
+  }
+  setRaid(raid) {
+    if (!!this.raid === raid) return
+    this.raid = raid
+    for (const f of this.flags) f.group.visible = (f.name === raidPost.name) === raid
+    this.plaster.map.dispose()
+    this.plaster.map = print(raid ? [raidPost] : objectives)
     this.dirty = true
   }
   flag(name, { owner = -1, wanted = false } = {}) {

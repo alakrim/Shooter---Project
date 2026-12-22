@@ -3,7 +3,7 @@ import { fires } from './fires.js'
 import * as T from 'three'
 import { random, cover, objectives, clamp } from './battle.js'
 import { height, craters, gridZ, reserveLine, linkX, links } from './ground.js'
-import { field } from './navigation.js'
+import { field, raidPost } from './navigation.js'
 import { Model, rounded, shard } from './models.js'
 import { aftermath, patchWall } from './aftermath.js'
 
@@ -614,8 +614,19 @@ export function landscape(scene, material) {
   const surface = surfaces()
   soil(tiles, tile, r, surface)
   woods(tile, r, pick)
-  for (const f of objectives)
+  for (const f of [...objectives, raidPost])
     tile(f.x, f.z).bar(f.x, height(f.x, f.z) - 0.5, f.z, f.x, height(f.x, f.z) + 5, f.z, 0.052, iron)
+  // Brass alarm and its striker hang from the rear post. Pack both into
+  // the existing ground mesh, with no animated parts or extra render pass.
+  const { x: px, z: pz } = raidPost
+  const post = tile(px, pz)
+  const py = height(px, pz)
+  post.box(px - 0.19, py + 2.29, pz, 0.61, 0.075, 0.082, wood[1])
+  post.bar(px - 0.4, py + 2.3, pz, px - 0.4, py + 2.05, pz, 0.014, iron)
+  post.bar(px - 0.4, py + 2.07, pz, px - 0.4, py + 1.71, pz, 0.081, 0x99713e, 1, 8)
+  post.bar(px - 0.4, py + 2.09, pz, px - 0.4, py + 2.05, pz, 0.094, 0xc49953, 1, 8)
+  post.bar(px - 0.14, py + 2.29, pz, px - 0.26, py + 1.66, pz, 0.016, iron)
+  post.box(px - 0.26, py + 1.71, pz, 0.054, 0.13, 0.061, iron, 0, 0, -0.2)
   for (const m of tiles.values()) m.timber = m.p.length / 3
   const repairs = timber(tile, r, pick, surface)
   for (const m of tiles.values()) m.timberEnd = m.p.length / 3
