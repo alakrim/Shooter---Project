@@ -23,7 +23,13 @@ class Gun:
         self.parts = []
 
     def add(self, v, f, colour, kind, hard=50):
-        self.parts.append((np.asarray(v, float), [tuple(q) for q in f], rgb(colour), kind, hard))
+        v, f = np.asarray(v, float), [tuple(q) for q in f]
+        # A closed piece encloses a positive volume. If not, it is inside out.
+        o = v.mean(0)
+        volume = sum(np.dot(v[q[0]] - o, np.cross(v[q[i]] - o, v[q[i + 1]] - o)) for q in f for i in range(1, len(q) - 1))
+        if volume < 0:
+            f = [q[::-1] for q in f]
+        self.parts.append((v, f, rgb(colour), kind, hard))
 
     def loft(self, stations, colour, kind=WOOD, n=12, power=2.6, x=0.0, cap=True):
         """Stations run along z: (z, top, bottom, half width[, x])."""

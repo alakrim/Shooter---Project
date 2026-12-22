@@ -190,8 +190,10 @@ export function cloth(shared, colour, normal, skeleton, detail) {
         float gloss=1.-rough;
         vec3 h=normalize(viewDir+mat3(viewMatrix)*vec3(-.471,.421,-.776));
         float glint=max(0.,dot(normal,h));
-        outgoingLight+=pow(glint,mix(12.,64.,gloss))*(gloss*gloss*.85+wet*.05)*vec3(1.,.88,.7);
-        outgoingLight+=edge*edge*edge*(vec3(.030,.040,.054)*(.35+skyN)+vec3(.46,.31,.16)*max(dot(worldN,vec3(-.471,.421,-.776)),0.)*.8);
+        outgoingLight+=pow(glint,mix(12.,64.,gloss))*(gloss*gloss*.6+wet*.05)*vec3(1.,.88,.7);
+        // Wool has a nap that catches the low sun along its edge. Leather has none.
+        float nap=mix(.22,.8,smoothstep(.02,.085,dot(diffuseColor.rgb,vec3(.333))));
+        outgoingLight+=edge*edge*edge*(vec3(.030,.040,.054)*(.35+skyN)+vec3(.46,.31,.16)*max(dot(worldN,vec3(-.471,.421,-.776)),0.)*nap);
         outgoingLight+=pow(skyN,5.)*(.018+.09*gloss+.05*wet)*vec3(.63,.78,1.);
         if(abs(vHit.y)<.61||abs(vHit.w)<.61){
           vec2 at=dot(vHit.xy,vHit.xy)<dot(vHit.zw,vHit.zw)?vHit.xy:vHit.zw;

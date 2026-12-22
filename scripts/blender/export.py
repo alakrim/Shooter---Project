@@ -210,7 +210,7 @@ for side in (0, 1):
     for p in src['parts']:
         if p['name'] == 'cap':
             c[patch(p, len(c))] *= 0.5 if side == 0 else 0.8
-        want = {'yoke': 0.21, 'ties': 0.21, 'bands': 0.19, 'chinstrap': 0.19, 'belt': 0.23, 'rims': 0.34}.get(p['name'])
+        want = {'yoke': 0.21, 'ties': 0.21, 'bands': 0.19, 'chinstrap': 0.19, 'belt': 0.23, 'rims': 0.34}.get(p['name'], 0.18 if p['name'].startswith('sling') else None)
         if want:
             m = patch(p, len(c))
             now = np.percentile(c[m] @ [0.3, 0.55, 0.15], 70)
@@ -219,6 +219,12 @@ for side in (0, 1):
                 lum = (c[m] @ [0.3, 0.55, 0.15])[:, None]
                 lit = want * (0.62 + 0.38 * np.clip(lum / max(now, 0.01), 0, 1.5))
                 c[m] = lit * np.array([1.32, 0.9, 0.62]) * 1.02
+        # Shoulder tabs are cut from the coat's own cloth.
+        if p['name'] in ('epaulettes', 'flaps'):
+            coat = next(q for q in src['parts'] if q['name'] == 'coat')
+            m, dye = patch(p, len(c)), np.median(c[patch(coat, len(c))], axis=0)
+            lum = (c[m] @ [0.3, 0.55, 0.15])[:, None]
+            c[m] = dye * (0.72 + 0.4 * np.clip(lum / max(np.percentile(lum, 80), 0.01), 0, 1))
     # Months outdoors: pull the dye toward grey and lay a thin film of chalk.
     grey = c @ [0.3, 0.55, 0.15]
     blue = np.clip((c[..., 2] - c[..., 0]) * 4, 0, 1)[..., None] if side == 0 else np.clip((c[..., 1] - c[..., 0]) * 8, 0, 1)[..., None]
