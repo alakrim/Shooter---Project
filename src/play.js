@@ -915,7 +915,7 @@ function frame(now) {
   frames++
   if (now - sample > 2200) {
     const fps = (1000 * frames) / (now - sample)
-    const scale = clamp(world.scale + (fps < 28 ? -0.12 : fps > 54 ? 0.05 : 0), 0.72, 1)
+    const scale = clamp(world.scale + (fps < 28 ? -0.12 : fps > 54 ? 0.05 : 0), 0.6, 1)
     if (scale !== world.scale) {
       world.scale = scale
       world.resize()

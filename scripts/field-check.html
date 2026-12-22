@@ -23,8 +23,8 @@
     import { create, advance } from '../src/battle.js'
     import { random } from '../src/ground.js'
     Math.random = random(99)
-    const { World } = await import('../src/world.js')
-    const world = new World(document.createElement('canvas'))
+    const { field } = await import('./field.js')
+    const world = await field()
     // Use staged sight lines to check the skyline, lighting on the wet ground
     // and destruction. The last two shots use the live simulation.
     function photo(label, s, p, yaw, dt = 0.05) {

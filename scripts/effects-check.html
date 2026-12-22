@@ -23,10 +23,10 @@
     import { create } from '../src/battle.js'
     import { random } from '../src/ground.js'
     Math.random = random(99)
-    const { World } = await import('../src/world.js')
+    const { field } = await import('./field.js')
     // Development only. Inspect the same throw and artillery position at a
     // fixed viewport. The frame counters include the rest of the battlefield.
-    const world = new World(document.createElement('canvas'))
+    const world = await field()
     const s = create(undefined, 17),
       p = s.units[12]
     const input = { yaw: 0, pitch: -0.115 }

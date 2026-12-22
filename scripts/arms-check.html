@@ -31,12 +31,12 @@
   <p id="status">Rendering…</p>
   <main></main>
   <script type="module">
-    import { World } from '../src/world.js'
+    import { field } from './field.js'
     import { create } from '../src/battle.js'
     import { weapons } from '../src/arsenal.js'
 
     // Dev server only. Lines every weapon up in front of the camera.
-    const world = new World(document.createElement('canvas'))
+    const world = await field()
     const order = { x: 20, z: 34, tactic: 'Hold' }
     const members = weapons.map((w, i) => ({ role: [0, 1, 2, 3, 4][w.model] ?? 0, weapon: i }))
     const groups = [members.slice(0, 6), members.slice(6, 11), members.slice(11)]

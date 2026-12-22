@@ -26,8 +26,8 @@
     import { create } from '../src/battle.js'
     import { random } from '../src/ground.js'
     Math.random = random(74)
-    const { World } = await import('../src/world.js')
-    const world = new World(document.createElement('canvas'))
+    const { field } = await import('./field.js')
+    const world = await field()
     const s = create(undefined, 17),
       p = s.units[2]
     const input = { yaw: 0, pitch: -0.24 }

@@ -32,12 +32,12 @@
   <p id="status">Rendering six camera positions…</p>
   <main></main>
   <script type="module">
-    import { World } from '../src/world.js'
+    import { field } from './field.js'
     import { create, plan, advance, roles } from '../src/battle.js'
 
     // Dev server only. Keep the viewport, start state and frame deltas fixed
     // when comparing revisions. Read counters before capturing the frame.
-    const world = new World(document.createElement('canvas'))
+    const world = await field()
     const samples = [
       [12, 0],
       [7, 36],
