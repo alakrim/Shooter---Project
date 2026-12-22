@@ -36,9 +36,9 @@ const poses = {
 const roleOf = { 0: 'walk', 1: 'run', 2: 'kneel', 3: 'aim', 4: 'stand' }
 
 const cache = new Map()
-export function casting(assets, rigs, { side, role = 0, officer = false, helmet = true, weapon = 3, id = 2, pose }) {
+export function casting(assets, rigs, { side, role = 0, officer = false, helmet = true, weapon = 3, id = 2, pose, lod = 1 }) {
   pose ??= officer ? 'stand' : side ? 'aim' : roleOf[role]
-  const name = [side, role, officer, helmet, weapon, pose, id % 3].join()
+  const name = [side, role, officer, helmet, weapon, pose, id % 3, lod].join()
   if (cache.has(name)) return cache.get(name)
   const rig = rigs[side],
     p = poses[pose]
@@ -65,7 +65,7 @@ export function casting(assets, rigs, { side, role = 0, officer = false, helmet 
   const bones = new Float32Array(boneCount * 8)
   rig.write(bones, 0)
 
-  const body = soldierGeometry(assets.sides[side], 1),
+  const body = soldierGeometry(assets.sides[side], lod),
     gun = gunGeometry(assets.guns, weapons[weapon].id, 1)
   const mask = outfit({ id, role, officer, helmet }) & ~(1 << kit.scarf)
   const index = body.index.array,

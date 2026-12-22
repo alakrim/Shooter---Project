@@ -219,9 +219,6 @@ button.plain {
 }
 
 /* the map */
-#table .sheet {
-  background: none;
-}
 .tags b {
   position: absolute;
   left: 0;
@@ -240,6 +237,10 @@ button.plain {
 }
 .tags .chief {
   color: #7c5208;
+}
+.tags .site {
+  font: italic 600 15px/1 Besley, serif;
+  color: #2b241c;
 }
 .tags .aim {
   font: 800 19px/1 Besley, serif;
@@ -355,7 +356,7 @@ dialog {
   margin: auto;
   width: min(560px, calc(100vw - 48px));
   max-height: calc(100vh - 24px);
-  padding: 24px 28px;
+  padding: 20px 26px;
   border: 0;
   border-radius: 4px;
   background: var(--slate);
@@ -375,11 +376,20 @@ dialog[open] {
 dialog > * {
   flex: none;
 }
-dialog > button {
+dialog > button:not(.switch, .plain) {
+  text-align: center;
+}
+dialog .row > * {
+  flex: 1;
   text-align: center;
 }
 dialog .primary {
   margin-top: 6px;
+}
+dialog .switch {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
 }
 dialog label {
   display: flex;

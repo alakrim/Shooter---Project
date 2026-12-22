@@ -281,35 +281,34 @@ async function attack(c) {
 
 // --- settings ---------------------------------------------------------------
 function options() {
-  const sound = button('', () => {
-    audio.toggle()
-    label()
-  })
-  const label = () => (sound.textContent = audio.enabled ? 'Sound is on' : 'Sound is off')
-  label()
-  const mark = button('', () => {
-    remember({ mark: !settings.mark })
-    tell()
-  })
-  const tell = () => (mark.textContent = settings.mark ? 'Spotted enemies are marked' : 'Enemies are not marked')
-  tell()
+  const flip = (name, get, set) => {
+    const b = button('', () => {
+      set()
+      state.textContent = get() ? 'On' : 'Off'
+    }, { kind: 'switch' })
+    const state = el('b', get() ? 'On' : 'Off')
+    b.append(el('span', name), state)
+    return b
+  }
   const speed = el('label', 'Look speed')
   const slider = Object.assign(el('input'), { type: 'range', min: 0.5, max: 2, step: 0.1, value: settings.look })
   slider.oninput = () => remember({ look: Number(slider.value) })
   speed.append(slider)
   dialog(
     el('h2', 'Settings'),
-    sound,
-    mark,
+    flip('Sound', () => audio.enabled, () => audio.toggle()),
+    flip('Mark the enemies your men can see', () => settings.mark, () => remember({ mark: !settings.mark })),
     speed,
-    button('Test the speed of this phone', async () => {
-      if (!(await men())) return
-      $('#modal').close()
-      show(null)
-      const { benchmark } = await import('./benchmark.js')
-      benchmark(title)
-    }),
-    button('Credits', credits),
+    row(
+      button('Speed test', async () => {
+        if (!(await men())) return
+        $('#modal').close()
+        show(null)
+        const { benchmark } = await import('./benchmark.js')
+        benchmark(title)
+      }),
+      button('Credits', credits),
+    ),
     button('Done', () => $('#modal').close(), { kind: 'primary' }),
   )
 }

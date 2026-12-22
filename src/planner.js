@@ -6,7 +6,7 @@ import { button, el, esc } from './ui.js'
 const blue = 0x1550a8,
   gold = 0xc98a12,
   red = 0xb5281c
-const far = { span: 116, size: 3.9, spread: 1.9 },
+const far = { span: 116, size: 3.7, spread: 2.25 },
   near = { span: 33, size: 1.95, spread: 1 }
 const colours = ['Rifle', 'Raider', 'Gunner', 'Marksman', 'Bearer']
 
@@ -131,7 +131,7 @@ export class Planner {
           lift: held || this.drag?.man === m.key ? view.size * 0.35 : 0,
           commander: m.key === chief,
           ring: mine ? 'gold' : held ? 'white' : '',
-          cast: { role: m.role, officer: m.key === chief, helmet: m.helmet !== false, weapon: m.weapon, id: m.id ?? 0 },
+          cast: { lod: close ? 1 : 2, role: m.role, officer: m.key === chief, helmet: m.helmet !== false, weapon: m.weapon, id: m.id ?? 0 },
         })
         const own = arrowOfMan(m.slot?.order, m)
         if (own) {
@@ -144,7 +144,7 @@ export class Planner {
       if (arrow) arrows.push(this.shaft(q, arrow, { tone: q.late ? 0x7f93ad : blue, width: 1.7, faint: !!this.own || (close && this.squad !== q.k) }))
       this.tips.push({ k: q.k, arrow, from: q })
       if (!close && !this.own) {
-        tags.push({ id: 'n' + q.k, x: q.x, z: Math.max(...q.men.filter((m) => !m.down).map((m) => m.sz)) + 2.6, text: q.name, tone: 'ours' })
+        tags.push({ id: 'n' + q.k, x: q.x, z: Math.max(...q.men.filter((m) => !m.down).map((m) => m.sz)) + 4.2, text: q.name, tone: 'ours' })
         if (!arrow) tags.push({ id: 'p' + q.k, x: q.x, z: q.z - 6.5, text: '', tone: 'pull' })
       }
       if (close && this.squad === q.k)
@@ -156,14 +156,15 @@ export class Planner {
     }
     for (const [i, g] of (model.seen?.() ?? []).entries()) {
       for (const u of g.men)
-        list.push({ id: 'r' + u.id, side: 1, x: g.x + (u.x - g.x) * (model.live ? 1 : 1.7), z: g.z + (u.z - g.z) * (model.live ? 1 : 1.7), yaw: Math.PI, size: far.size * (model.live ? 0.86 : 1), cast: { role: u.role, weapon: u.weapon, id: u.id % 3 } })
-      if (g.label && !close) tags.push({ id: 'e' + i, x: g.x, z: g.z - 5, text: g.label, tone: 'theirs' })
+        list.push({ id: 'r' + u.id, side: 1, x: g.x + (u.x - g.x) * (model.live ? 1 : 2), z: g.z + (u.z - g.z) * (model.live ? 1 : 2), yaw: Math.PI, size: far.size * (model.live ? 0.86 : 1), cast: { lod: close ? 1 : 2, role: u.role, weapon: u.weapon, id: u.id % 3 } })
+      if (g.label && !close) tags.push({ id: 'e' + i, x: g.x, z: Math.min(...g.men.map((u) => g.z + (u.z - g.z) * 2)) - 8.5, text: g.label, tone: 'theirs' })
     }
     relief.place(list)
     relief.arrows(arrows)
     for (const f of objectives) {
       const wanted = this.drag?.to && inRing(this.drag.to)?.name === f.name
       relief.flag(f.name, { owner: model.owner?.(f.name) ?? -1, wanted })
+      if (!close) tags.push({ id: 's' + f.name, x: f.x + (f.name === 'C' ? -13.5 : 13.5), z: f.z + 1, text: 'The ' + f.site, tone: 'site' })
       if (wanted) tags.push({ id: 'w', x: f.x, z: f.z + 9, text: 'Take the ' + f.site, tone: 'aim' })
     }
     this.tag(tags)

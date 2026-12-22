@@ -138,11 +138,6 @@ function print() {
     c.strokeStyle = '#2b241c'
     c.lineWidth = 0.22 * k
     c.stroke()
-    const beside = o.name === 'C' ? -1 : 1
-    c.font = 'italic 600 ' + 3.5 * k + 'px Besley, serif'
-    c.textAlign = beside > 0 ? 'left' : 'right'
-    c.fillStyle = '#2b241c'
-    c.fillText('The ' + o.site, X(o.x + beside * 8.2), Z(o.z + (o.name === 'A' ? -4.5 : 6)))
   }
   const t = new T.CanvasTexture(canvas)
   t.colorSpace = T.SRGBColorSpace
@@ -192,7 +187,8 @@ function block(material, side) {
   return [top, new T.Mesh(walls.finish(), side)]
 }
 
-// Cover as cast plaster: sandbag walls rounded, masonry square, timber dark.
+// Cover is cast in the same plaster as the ground. Only men, arrows, flags
+// and the three landmarks carry colour, so the eye finds them first.
 function works() {
   const m = new Model()
   for (const c of cover) {
@@ -207,15 +203,15 @@ function works() {
           z = c.z + (c.w >= c.d ? 0 : t),
           y = land(x, z)
         m.loft(8, [
-          [y - 0.3, 0.72, 0.62, z, 0xb7aa8d, x],
-          [y + h * 0.55, 0.7, 0.58, z, 0xcabd9f, x],
-          [y + h, 0.42, 0.34, z, 0xd8ccaf, x],
+          [y - 0.3, 0.72, 0.62, z, 0xd6cebc, x],
+          [y + h * 0.55, 0.7, 0.58, z, 0xe2dbcb, x],
+          [y + h, 0.42, 0.34, z, 0xeee8da, x],
         ])
       }
     } else {
-      const tone = c.kind === 'timber' ? 0x96774f : 0xb9b2a4
+      const tone = c.kind === 'timber' ? 0xd2c5ab : 0xd3cdc0
       m.box(c.x, floor + h * 0.5 - 0.6, c.z, Math.max(0.9, c.w), h + 1.2, Math.max(0.9, c.d), tone)
-      m.box(c.x, floor + h, c.z, Math.max(0.9, c.w) * 0.94, 0.12, Math.max(0.9, c.d) * 0.94, c.kind === 'timber' ? 0xab8a5f : 0xcfc8ba)
+      m.box(c.x, floor + h, c.z, Math.max(0.9, c.w) * 0.94, 0.12, Math.max(0.9, c.d) * 0.94, c.kind === 'timber' ? 0xe0d6c0 : 0xe6e1d6)
     }
     // Quarry headframe, relay mast and mill, built on their own walls.
     landmark(m, { ...c, top: floor + h - 0.4 })
@@ -229,7 +225,7 @@ export class Relief {
     this.assets = assets
     this.rigs = assets.sides.map((s) => new Rig(s.header.joints, s.header.parents))
     const scene = (this.scene = new T.Scene())
-    scene.background = new T.Color(0x18222b)
+    scene.background = new T.Color(0x141d27)
     this.camera = new T.PerspectiveCamera(20, 1, 40, 900)
     // A reading lamp at the north-west corner, where map-makers put it.
     const lamp = (this.lamp = new T.DirectionalLight(0xffeccf, 3.7))
@@ -296,7 +292,7 @@ export class Relief {
     this.flags = objectives.map((o) => {
       const group = new T.Group()
       const pole = new T.Mesh(new T.CylinderGeometry(0.16, 0.2, 9, 8).translate(0, 4.5, 0), new T.MeshLambertMaterial({ color: 0x2b241c }))
-      const cloth = new T.Mesh(new T.BoxGeometry(5.2, 3.2, 0.24).translate(2.7, 7.3, 0), new T.MeshLambertMaterial({ color: 0xf6f2e6 }))
+      const cloth = new T.Mesh(new T.BoxGeometry(5.2, 3.2, 0.24).translate(2.7, 7.3, 0), new T.MeshLambertMaterial({ color: 0x39434c }))
       group.add(pole, cloth)
       group.traverse((m) => (m.castShadow = true))
       group.position.set(o.x, land(o.x, o.z), o.z)
@@ -419,7 +415,7 @@ export class Relief {
   }
   flag(name, { owner = -1, wanted = false } = {}) {
     const f = this.flags.find((v) => v.name === name)
-    const tone = owner === 0 ? 0x1f66cf : owner === 1 ? 0xd02a1c : 0xfffbef
+    const tone = owner === 0 ? 0x1f66cf : owner === 1 ? 0xd02a1c : 0x39434c
     const scale = wanted ? 1.22 : 1
     if (f.tone === tone && f.scale === scale) return
     f.tone = tone

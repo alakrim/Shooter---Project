@@ -134,7 +134,14 @@ export function resize(orders, perSide) {
 
 // Before a battle the observer in the front sap has seen part of the enemy.
 // Two groups out of five: enough to plan around, never enough to be sure.
-const arms = { 0: 'riflemen', 1: 'raiders', 2: 'a machine-gun team', 3: 'marksmen', 4: 'a reserve' }
+const arms = [
+  ['rifleman', 'riflemen'],
+  ['raider', 'raiders'],
+  ['man with a machine gun', 'men with a machine gun'],
+  ['marksman', 'marksmen'],
+  ['man in reserve', 'men in reserve'],
+]
+const words = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten']
 export function observed(s, seed, all = false) {
   const squads = []
   for (const u of s.units) if (u.side) (squads[u.squad] ??= []).push(u)
@@ -145,6 +152,6 @@ export function observed(s, seed, all = false) {
     const x = men.reduce((t, u) => t + u.x, 0) / men.length,
       z = men.reduce((t, u) => t + u.z, 0) / men.length
     const site = objectives.reduce((a, b) => (Math.abs(a.x - x) < Math.abs(b.x - x) ? a : b))
-    return { men, x, z, text: men.length + ' ' + (men.length === 1 ? 'man' : 'men') + ', ' + arms[men[0].role] + ', behind the ' + site.site }
+    return { men, x, z, text: (words[men.length] ?? men.length) + ' ' + arms[men[0].role][men.length === 1 ? 0 : 1] + ' behind the ' + site.site }
   })
 }
