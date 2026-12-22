@@ -114,11 +114,11 @@ export function openingPlan(perSide = 25) {
     return order
   }
   return [
-    squad(-44, 43, 'Line', { x: -48, z: 7 }),
-    squad(-18, 44, 'Wedge', { x: 0, z: 0 }, { x: -12, z: 14 }),
-    squad(4, 45, 'Pairs', { x: 7, z: 17.5 }),
-    squad(24, 35.5, 'Pairs', { x: 29, z: 16.5 }),
-    squad(46, 44, 'Line', { x: 48, z: -7 }),
+    squad(-44, 38, 'Line', { x: -48, z: 7 }),
+    squad(-14, 38, 'Wedge', { x: 0, z: 0 }, { x: -9, z: 15 }),
+    squad(4, 38, 'Pairs', { x: 0, z: 0 }),
+    squad(28, 35.5, 'Pairs', { x: 33, z: 6 }),
+    squad(46, 38, 'Line', { x: 48, z: -7 }),
   ]
 }
 // Change the strength of a plan without disturbing the men already placed.

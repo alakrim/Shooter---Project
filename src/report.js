@@ -12,7 +12,7 @@ export function report(s, frags) {
       ? 'There is no one left over there.'
       : Math.max(...score) >= 100
         ? 'The flags decided it, ' + score[0] + ' to ' + score[1] + '.'
-        : 'Darkness ended it, ' + score[0] + ' to ' + score[1] + '.'
+        : 'Time ran out at ' + score[0] + ' to ' + score[1] + '.'
   // Squads can be any size, so group the platoon by squad, not by slice.
   const platoon = s.units.slice(0, s.counts?.[0] ?? s.size)
   const squads = []

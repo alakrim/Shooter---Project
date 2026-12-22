@@ -223,7 +223,9 @@ function end() {
   modal.className = ''
   modal.innerHTML = report(s, frags)
   const redo = again && !online && button('Same plan, once more', () => (modal.close(), again()))
-  modal.append(button('Back to the map', exit, { kind: 'primary' }), ...(redo ? [redo] : []))
+  const choice = el('div', '', 'row')
+  choice.append(...(redo ? [redo] : []), button('Back to the map', exit, { kind: 'primary' }))
+  modal.append(choice)
   if (!modal.open) modal.showModal()
 }
 modal.oncancel = (e) => {
