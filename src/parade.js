@@ -109,7 +109,9 @@ export class Parade {
     this.shown = index
     this.turn = 0
     const y = height(photo.x, photo.z - 6)
-    this.aim([photo.x, y + 1.5, photo.z - 3.2], [photo.x, y + 1.36, photo.z - 6], 27, true)
+    // Left of centre and above the words.
+    this.aim([photo.x + 0.42, y + 1.42, photo.z - 3.2], [photo.x + 0.42, y + 1.2, photo.z - 6], 24, true)
+    this.bench = { x: photo.x, y: y + 1.44, z: photo.z - 5.6 }
   }
   group(instant = false) {
     const y = height(photo.x, photo.z),
@@ -168,7 +170,9 @@ export class Parade {
     // Side on, a little toward the lamp.
     q.setFromEuler((this.e0 ??= new T.Euler()).set(0.05, 1.35 + 0.32 * Math.sin(this.time * 0.35), -0.22, 'YXZ'))
     p.set(0, 0, -0.12).applyQuaternion(q).multiplyScalar(-1)
-    p.add(this.look)
+    p.x += this.bench.x
+    p.y += this.bench.y
+    p.z += this.bench.z
     return { gun: this.shown, p, q }
   }
 }

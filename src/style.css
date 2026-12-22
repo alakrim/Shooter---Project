@@ -294,40 +294,48 @@ button.plain {
   padding-bottom: 12px;
   background: var(--night);
 }
-.person,
-.shelf button {
+.item {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 10px;
+  line-height: 1.2;
 }
-.shelf {
-  position: absolute;
-  left: var(--left);
-  top: 68px;
-  bottom: 12px;
-  width: 262px;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  overflow: auto;
-  touch-action: pan-y;
-  scrollbar-width: none;
+.item b {
+  white-space: nowrap;
 }
-.shelf button {
-  flex: none;
-  min-height: 42px;
-  padding: 0 12px;
-  background: #141d27b8;
+.item.later {
+  color: #8c9aa6;
+  background: none;
 }
-.shelf button[aria-pressed='true'] {
+.item.later[aria-pressed='true'] {
   background: var(--chalk);
 }
-.shelf .later {
-  color: #8c9aa6;
+.stores .sheet {
+  gap: 4px;
 }
-.shelf b {
-  white-space: nowrap;
+/* one gun on the bench, what it is and what it costs under it */
+.bench {
+  position: absolute;
+  left: 0;
+  right: calc(var(--sheet) + var(--right));
+  bottom: 0;
+  padding: 64px 20px 18px var(--left);
+  display: flex;
+  align-items: flex-end;
+  gap: 22px;
+  background: linear-gradient(#141d2700, #141d27cc 46%);
+  pointer-events: none;
+}
+.bench > div {
+  flex: 1;
+}
+.bench p {
+  margin-top: 4px;
+}
+.bench button {
+  flex: none;
+  pointer-events: auto;
 }
 article.papers {
   position: absolute;

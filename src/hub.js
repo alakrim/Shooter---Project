@@ -207,33 +207,36 @@ function stores(sheet) {
     w = weapon(shelf),
     available = open.includes(w),
     owned = c.armoury[w.id] ?? 0
-  const list = el('div', '', 'shelf')
   for (const g of weapons.filter((v) => v.price)) {
     const b = button('', () => {
       shelf = g.id
       parade?.gun(weaponIndex(g.id))
-      const at = root().querySelector('.shelf').scrollTop
+      const at = root().querySelector('.sheet').scrollTop
       render()
-      root().querySelector('.shelf').scrollTop = at
-    }, { on: g.id === shelf })
+      root().querySelector('.sheet').scrollTop = at
+    }, { on: g.id === shelf, kind: 'item' })
     b.append(el('span', g.name), el('b', open.includes(g) ? money(g.price) : 'later'))
     if (!open.includes(g)) b.classList.add('later')
-    list.append(b)
+    sheet.append(b)
   }
-  root().append(list)
-  sheet.append(el('h2', w.name), el('p', w.origin + '. ' + w.detail))
-  sheet.append(line('Damage', String(w.pellets ? w.pellets + ' × ' + w.damage : w.damage)), line('Range', w.range + ' m'), line('Magazine', String(w.magazine)))
-  sheet.append(el('p', cap(traits(w).join(', ')) + '.', 'soft'))
-  if (owned) sheet.append(el('p', cap(count(owned, 'one', 'of them')).replace('One one', 'One') + ' in the stores, waiting for a man.', 'brass'))
-  sheet.append(
-    el('span', '', 'fill'),
-    button(available ? 'Buy it for ' + money(w.price) : 'Not to be had yet', () => {
+  const bench = el('div', '', 'bench')
+  const words = el('div')
+  words.append(
+    el('h2', w.name),
+    el('p', w.detail),
+    el('p', [w.origin, (w.pellets ? w.pellets + ' × ' + w.damage : w.damage) + ' damage', w.range + ' m', ...traits(w)].join(', ') + '.', 'soft'),
+  )
+  if (owned) words.append(el('p', cap(count(owned, 'one', 'of them')).replace('One one', 'One') + ' in the stores, waiting for a man.', 'brass'))
+  bench.append(
+    words,
+    button(available ? 'Buy for ' + money(w.price) : 'Not to be had yet', () => {
       if (buyWeapon(c, w.id)) {
         save()
         render()
       }
     }, { kind: 'primary', off: !available || c.money < w.price }),
   )
+  root().append(bench)
 }
 
 // --- volunteers
@@ -246,7 +249,7 @@ function recruits(sheet) {
   if (!s) {
     sheet.append(el('h2', cap(count(c.recruits.length, 'volunteer'))), el('p', 'They came up from the depot last night. Tap a man to talk to him.'))
     for (const r of c.recruits) {
-      const b = button('', () => choose(r.id), { kind: 'person' })
+      const b = button('', () => choose(r.id), { kind: 'item' })
       b.append(el('span', r.name), el('b', money(r.price)))
       sheet.append(b)
     }

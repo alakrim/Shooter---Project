@@ -10,7 +10,7 @@ import numpy as np
 import bpy, human, kit
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFilter
 
 work, out = sys.argv[1], sys.argv[2]
 # A stocky 1.70 m infantryman under heavy cloth: broad for his height, so he
@@ -60,6 +60,15 @@ def flood(image, empty):
         empty &= ~fill
     image[empty] = image[~empty].mean(0)
     return image
+
+
+def patch(p, size):
+    """Texels that belong to one part, with a little bleed."""
+    im = Image.new('L', (size, size))
+    draw = ImageDraw.Draw(im)
+    for t in p['uv'].reshape(-1, 3, 2):
+        draw.polygon([(u * size, (1 - v) * size) for u, v in t], fill=255, outline=255)
+    return np.asarray(im.filter(ImageFilter.MaxFilter(5))) > 0
 
 
 def relax(p, joints):
@@ -183,6 +192,18 @@ for side in (0, 1):
     nr = np.asarray(Image.open(f'{work}/side{side}-normal.png').convert('RGB'))
     empty = (c.max(-1) < 3) | (nr[..., 2] < 3)
     c = flood(c, empty) / 255
+    # Webbing lies so close to the cloth that the bake finds no light there.
+    # Bring it back to worn leather, and dull the new metal of the goggles.
+    for p in src['parts']:
+        want = {'yoke': 0.21, 'ties': 0.21, 'bands': 0.19, 'chinstrap': 0.19, 'belt': 0.23, 'rims': 0.34}.get(p['name'])
+        if want:
+            m = patch(p, len(c))
+            now = np.percentile(c[m] @ [0.3, 0.55, 0.15], 70)
+            c[m] *= want / max(now, 0.01) if p['name'] == 'rims' else 1
+            if p['name'] != 'rims':
+                lum = (c[m] @ [0.3, 0.55, 0.15])[:, None]
+                lit = want * (0.62 + 0.38 * np.clip(lum / max(now, 0.01), 0, 1.5))
+                c[m] = lit * np.array([1.32, 0.9, 0.62]) * 1.02
     # Months outdoors: pull the dye toward grey and lay a thin film of chalk.
     grey = c @ [0.3, 0.55, 0.15]
     blue = np.clip((c[..., 2] - c[..., 0]) * 4, 0, 1)[..., None] if side == 0 else np.clip((c[..., 1] - c[..., 0]) * 8, 0, 1)[..., None]
