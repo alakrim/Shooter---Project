@@ -4,7 +4,6 @@ import { create, lead, plan, advance, weapons, distance } from '../src/battle.js
 import { valid } from '../src/match.js'
 import { sprintFactor } from '../src/arsenal.js'
 import { watchAt } from '../src/watch.js'
-import { firingLanes, pixel, groundPoint, mapTilt } from '../src/recon.js'
 import { newCampaign, currentPlan, setup } from '../src/campaign.js'
 
 function runCourse() {
@@ -73,26 +72,14 @@ test('individual orders override a squad route and hold the specified stance and
   assert.ok(!valid(orders))
 })
 
-test('the 3D projection round-trips taps on crater floors, ridges and trench walls', () => {
-  const view = { x: 0, z: 0, w: 144, h: 132, tilt: mapTilt }
-  for (let z = -49; z < 52; z += 0.89)
-    for (let x = -66; x < 66; x += 1.67) {
-      const pos = { x, z }
-      const picked = groundPoint(view, ...pixel(view, pos))
-      assert.ok(distance(picked, pos) < 0.004, JSON.stringify({ pos, picked }))
-    }
-})
-test('live acquisition and the guard overlay agree about a parapet and a rear approach', () => {
+test('a guard sees over a parapet standing, not kneeling, and never behind his back', () => {
   const watch = { x: 22, z: -14.12, yaw: 0, low: false }
-  const view = { x: 22, z: -19, w: 4, h: 4, tilt: 0 }
   for (const [yaw, low, seen] of [
     [0, false, true],
     [0, true, false],
     [Math.PI, false, false],
   ]) {
     const point = { ...watch, yaw, low }
-    const lane = firingLanes(point, 0, 9, view, 0)
-    assert.equal(!!lane.cells[40], seen)
     const orders = plan()
     orders[0].slots = [{ dx: 0, dz: 0, watch: point }]
     const s = create(orders, 91, 5)

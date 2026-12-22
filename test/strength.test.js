@@ -30,7 +30,7 @@ test('all ten match sizes can host, join, swap and report the correct squad tota
     assert.equal(s.units.length, size * 2)
     s.winner = 0
     const squad = size / roles.length
-    assert.equal(report(s, 0, true).split(squad + ' / ' + squad + '</td>').length - 1, 5)
+    assert.equal(report(s, 0).split(squad + ' of ' + squad + '</td>').length - 1, 5)
     packet.state.units.pop()
     assert.ok(!validPacket(packet, false, size))
   }

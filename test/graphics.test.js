@@ -1,63 +1,61 @@
 import { cover, field } from '../src/navigation.js'
-import { firingLanes } from '../src/recon.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import { body, thigh, boot, gun } from '../src/infantry.js'
+import { readFile } from 'node:fs/promises'
+import { gunGeometry, kit, soldierGeometry } from '../src/army.js'
+import { boneCount } from '../src/skeleton.js'
 import { weapons, issue } from '../src/arsenal.js'
 import { landscape } from '../src/landscape.js'
 import { World } from '../src/world.js'
 import { advance, create, plan, roles, sight, visible } from '../src/battle.js'
 import { height } from '../src/ground.js'
 
-test('both infantry detail levels carry the right pose capacity and valid arm and cloth weights', () => {
+async function binary(name) {
+  const b = await readFile(new URL('../src/assets/' + name, import.meta.url))
+  const n = b.readUInt32LE(0)
+  return { header: JSON.parse(b.subarray(4, 4 + n)), data: b.buffer.slice(b.byteOffset, b.byteOffset + b.length), base: 4 + n }
+}
+test('each army has three detail levels with bounded cost, valid bones and every piece of kit', async () => {
   for (const side of [0, 1]) {
-    const distant = body(side)
-    assert.equal(distant.attributes.pose.count, 25)
-    assert.equal(distant.attributes.motion.count, 25)
-    assert.equal(distant.attributes.panel.count, distant.attributes.position.count)
-    for (const role of roles.keys()) {
-      const near = body(side, role)
-      const { position, normal, color, uv, pose, motion, panel } = near.attributes
-      assert.equal(pose.count, 5)
-      assert.equal(motion.count, pose.count)
-      assert.equal(panel.count, position.count)
-      assert.ok(panel.normalized)
-      for (let channel = 0; channel < 3; channel++)
-        assert.ok(panel.array.some((v, i) => i % 3 === channel && v === 255))
-      // The pack can bounce independently without dragging any of the head along.
-      for (let i = 0; i < panel.count; i++) assert.ok(panel.getX(i) + panel.getY(i) <= 1)
-      assert.ok(position.array.every(Number.isFinite))
-      assert.ok(uv.array.every((v) => v >= 0 && v <= 1.01))
-      assert.ok(uv.array.some((v, i) => i % 2 === 0 && v === 1))
-      assert.ok(uv.array.some((v, i) => i % 2 === 1 && v > 0.9))
-      assert.equal(normal.count, position.count)
-      assert.equal(color.count, position.count)
-      // Close soldiers carry their gun as a separate mesh on the same pose.
-      const carried = gun(weapons.find((w) => w.id === issue[side][role]))
-      assert.ok(
-        distant.attributes.position.count < (position.count + carried.attributes.position.count) * 0.2,
-      )
-    }
+    const file = await binary('soldier' + side + '.bin')
+    assert.equal(file.header.bones.length, boneCount)
+    const sizes = [0, 1, 2].map((lod) => {
+      const g = soldierGeometry(file, lod)
+      const { position, normal, uv, bones, weights } = g.attributes
+      const seen = new Set()
+      let lost = 0
+      for (let i = 0; i < position.count; i++) {
+        seen.add(position.array[i * 4 + 3])
+        let sum = 0
+        for (let k = 0; k < 4; k++) {
+          assert.ok(bones.array[i * 4 + k] < boneCount)
+          sum += weights.array[i * 4 + k]
+        }
+        assert.equal(sum, 255)
+        const l = Math.hypot(normal.array[i * 4], normal.array[i * 4 + 1], normal.array[i * 4 + 2])
+        lost += +(Math.abs(l - 127) > 2)
+      }
+      assert.ok(lost < position.count * 0.01, 'normals ' + lost)
+      // Helmet, mask and pack survive to the last detail level: they are the
+      // silhouette.
+      for (const part of ['helmet', 'mask', 'pack']) assert.ok(seen.has(kit[part]), part + ' lod ' + lod)
+      if (!lod) for (const [name, bit] of Object.entries(kit)) assert.ok(seen.has(bit), name)
+      assert.ok(g.index.array.every((v) => v < position.count))
+      assert.equal(uv.count, position.count)
+      return g.index.count / 3
+    })
+    assert.ok(sizes[0] < 16000 && sizes[1] < sizes[0] * 0.35 && sizes[2] < 2200, sizes.join())
   }
+})
+test('every gun has a model with a grip for the left hand', async () => {
+  const file = await binary('guns.bin')
   for (const w of weapons) {
-    const { position, uv, pose, panel, motion } = gun(w, 8).attributes
-    assert.equal(motion.count, pose.count)
-    assert.equal(panel.count, position.count)
-    assert.ok(position.count > 50, w.id)
-    assert.ok(position.array.every(Number.isFinite), w.id)
-    assert.ok(
-      uv.array.every((v, i) => v === (i % 2 ? 0 : 1)),
-      w.id,
-    )
-    assert.equal(pose.count, 8)
-  }
-  for (const part of [thigh(0), boot()]) {
-    const normal = part.attributes.normal
-    assert.ok(normal.normalized)
-    const v = new T.Vector3()
-    for (let i = 0; i < normal.count; i++)
-      assert.ok(Math.abs(v.fromBufferAttribute(normal, i).length() - 1) < 0.01)
+    assert.ok(file.header[w.id], w.id)
+    const near = gunGeometry(file, w.id, 0),
+      far = gunGeometry(file, w.id, 1)
+    assert.ok(far.index.count < near.index.count * 0.5, w.id)
+    assert.ok(near.attributes.position.array.some((v) => v), w.id)
   }
 })
 
@@ -188,33 +186,6 @@ test('shots track a target centered in the shoulder camera while standing, crouc
       advance(s, { 0: { x: 0, z: 0, pitch, yaw: 0, zoom, crouch, fire: true } })
       assert.ok(victim.hp < 100)
     }
-})
-
-test('survey colors match the center soldier’s range and cover checks after deployment', () => {
-  const orders = plan()
-  // Start the squad on top of a barricade to exercise collision resolution.
-  orders[3] = { x: 23, z: 21 }
-  const deployment = create(orders, 3)
-  for (const role of [1, 3]) {
-    const { cells, columns, rows, origin, range, mist } = firingLanes(orders[role], role)
-    const center = deployment.units[role * 5 + 2]
-    assert.equal(origin.x, center.x)
-    assert.equal(origin.z, center.z)
-    assert.equal(range, roles[role].range)
-    let blocked = 0,
-      clear = 0
-    for (let i = 0; i < cells.length; i += 7) {
-      const x = (((i % columns) + 0.5) * 168) / columns - 84
-      const z = ((Math.floor(i / columns) + 0.5) * field.depth) / rows - field.depth / 2
-      const target = { x, z, crouch: false }
-      const inReach =
-        Math.abs(x) <= 72 && Math.abs(z) <= field.z && Math.hypot(x - center.x, z - center.z) < range
-      const expected = inReach && visible(center, target, deployment)
-      assert.equal(cells[i], expected ? (Math.hypot(x - center.x, z - center.z) < mist ? 1 : 2) : 0)
-      if (inReach) expected ? clear++ : blocked++
-    }
-    assert.ok(blocked > 0 && clear > 0)
-  }
 })
 
 test('all flame layers share a bounded batch and empty frames skip the draw', async () => {

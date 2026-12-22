@@ -216,7 +216,7 @@ export function newMotion(u) {
     glance: 0, nod: 0, shot: -100,
     feet: [-1, 1].map((side) => ({
       x: u.x + side * 0.11 * right, z: u.z + side * 0.11 * ahead, y: 0,
-      fx: 0, fz: 0, yaw: u.yaw, fromYaw: u.yaw, swing: -1, air: 0, pitch: 0, planted: true,
+      fx: 0, fz: 0, yaw: u.yaw, fromYaw: u.yaw, swing: -1, air: 0, pitch: 0,
     })),
   }
 }

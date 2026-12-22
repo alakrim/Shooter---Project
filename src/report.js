@@ -1,86 +1,36 @@
-import { operations } from './command.js'
-import { roles, step, objectives } from './battle.js'
-import { icon, symbols } from './icons.js'
+import { roles, step } from './battle.js'
+import { squadNames } from './orders.js'
 
-// Attribute all squad kills, including any turns the player took as that squad.
-export function report(s, frags, online) {
+// What a skirmish cost, squad by squad. Kills count for the squad whoever
+// was holding the gun.
+export function report(s, frags) {
   const seconds = Math.floor(s.tick * step)
   const score = s.score.map((v) => Math.min(100, Math.floor(v)))
-  const result = !s.alive[0]
-    ? 'YOUR PLATOON ELIMINATED'
+  const how = !s.alive[0]
+    ? 'Nobody came back.'
     : !s.alive[1]
-      ? 'ENEMY PLATOON ELIMINATED'
+      ? 'There is no one left over there.'
       : Math.max(...score) >= 100
-        ? 'OBJECTIVES SECURED'
-        : 'TIME LIMIT'
-  // Squads can be any size now, so group the platoon by squad, not by slice.
+        ? 'The flags decided it, ' + score[0] + ' to ' + score[1] + '.'
+        : 'Darkness ended it, ' + score[0] + ' to ' + score[1] + '.'
+  // Squads can be any size, so group the platoon by squad, not by slice.
   const platoon = s.units.slice(0, s.counts?.[0] ?? s.size)
   const squads = []
   for (const u of platoon) (squads[u.squad ?? 0] ??= []).push(u)
   const rows = squads
     .map((squad, i) => {
       if (!squad?.length) return ''
-      const { tactic, order } = squad[0]
       const alive = squad.filter((u) => u.hp > 0).length
       return (
-        '<tr><td>' +
-        icon(symbols[i % symbols.length]) +
-        (roles[i]?.name ?? 'Section ' + (i + 1)) +
-        '</td><td>' +
-        (tactic === 'Hold' ? 'Hold' : tactic + ' → ' + order) +
-        '</td><td>' +
-        squad.reduce((count, u) => count + u.kills, 0) +
-        '</td><td class="' +
-        (alive ? '' : 'lost') +
-        '">' +
-        alive +
-        ' / ' +
-        squad.length +
-        '</td></tr>'
+        '<tr><td>' + (s.mission ? 'Section ' + (i + 1) : (squadNames[i] ?? roles[i]?.name)) +
+        '</td><td>' + squad.reduce((count, u) => count + u.kills, 0) +
+        '</td><td>' + alive + ' of ' + squad.length + '</td></tr>'
       )
     })
     .join('')
   return (
-    '<section id="report"><label>AFTER ACTION / ' +
-    (s.mission?.name ?? 'BLACK RIDGE').toUpperCase() +
-    '</label><div class="outcome"><h2>' +
-    ['VICTORY', 'DEFEAT', 'STALEMATE'][s.winner] +
-    '</h2><b>' +
-    score[0] +
-    ' <small>—</small> <em>' +
-    score[1] +
-    '</em></b></div><div class="summary">' +
-    result +
-    ' · ' +
-    Math.floor(seconds / 60) +
-    ':' +
-    String(seconds % 60).padStart(2, '0') +
-    ' · ' +
-    frags +
-    ' PERSONAL KILLS</div><table><thead><tr><th>SQUAD</th><th>ORDER</th><th>KILLS</th><th>ALIVE</th></tr></thead><tbody>' +
-    rows +
-    '</tbody></table><div class="sectors">' +
-    s.flags
-      .map(
-        (f, i) =>
-          '<span>' +
-          f.name +
-          ' · ' +
-          objectives[i].site +
-          ' <b>' +
-          Math.floor(f.held[0] * step) +
-          's</b> / <em>' +
-          Math.floor(f.held[1] * step) +
-          's</em></span>',
-      )
-      .join('') +
-    '</div><div class="summary">ENEMY · ' +
-    operations[s.command.index].name.toUpperCase() +
-    (s.command.reserve >= 0 ? '  /  RESERVE → ' + 'ABC'[s.command.reserve] : '') +
-    '</div><div class="actions"><button id="leave">' +
-    (online ? 'RETURN TO MAP' : 'CHANGE ORDERS') +
-    '</button><button class="primary" ' +
-    (online ? 'hidden' : '') +
-    '>REDEPLOY</button></div></section>'
+    '<h2>' + ['The ridge is ours', 'We lost the ridge', 'Nobody holds the ridge'][s.winner] +
+    '</h2><p>' + how + ' It took ' + Math.floor(seconds / 60) + ' min ' + (seconds % 60) + ' s. You killed ' + (frags || 'no one') + (frags ? (frags === 1 ? ' man' : ' men') : '') +
+    ' yourself.</p><table><thead><tr><th>Squad</th><th>Killed</th><th>Came back</th></tr></thead><tbody>' + rows + '</tbody></table>'
   )
 }

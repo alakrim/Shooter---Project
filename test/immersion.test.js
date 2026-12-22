@@ -14,7 +14,7 @@ import {
 import { height } from '../src/ground.js'
 import { flyby } from '../src/sound.js'
 import { foley } from '../src/foley.js'
-import { footfall, solveLeg, stepPose } from '../src/stride.js'
+import { footfall, limbs, solveLeg, stepPose } from '../src/stride.js'
 import { rainfall } from '../src/weather.js'
 
 const still = { x: 0, z: 0, yaw: 0, pitch: 0, crouch: false }
@@ -84,16 +84,19 @@ test('locked movement cannot march in place, planted foot offsets cancel motion'
   for (let i = 0; i < 20; i++) advance(s, { 0: { ...still, z: 1 } })
   assert.equal(p.walking, false)
   assert.equal(footfall(p), 0)
+})
+test('two rigid links always reach the ground they are given', () => {
   const leg = {}
   for (const t of [0, 0.28, 0.46, 0.66]) {
     stepPose(t * Math.PI, 1, 1.02, 1, leg)
     assert.equal(leg.lift, 0)
     assert.ok(Math.abs(leg.forward + 1.02 * t - 0.34 * 1.02) < 1e-6)
   }
+  const { thigh, shin } = limbs
   for (const drop of [0.34, 0.58, 0.69]) {
     solveLeg(drop, 0.17, leg)
-    assert.ok(Math.abs(0.425 * Math.sin(leg.upper) + 0.34 * Math.sin(leg.lower) - 0.17) < 0.00001)
-    assert.ok(Math.abs(0.425 * Math.cos(leg.upper) + 0.34 * Math.cos(leg.lower) - drop) < 0.00001)
+    assert.ok(Math.abs(thigh * Math.sin(leg.upper) + shin * Math.sin(leg.lower) - 0.17) < 0.00001)
+    assert.ok(Math.abs(thigh * Math.cos(leg.upper) + shin * Math.cos(leg.lower) - drop) < 0.00001)
   }
 })
 test('bullet cracks follow the near ear, finite path and relative height', () => {
