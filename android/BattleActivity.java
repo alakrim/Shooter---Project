@@ -102,6 +102,7 @@ public final class BattleActivity extends Activity {
                 switch (ext) {
                     case "js": mime = "text/javascript"; break;
                     case "css": mime = "text/css"; break;
+                    case "bin": mime = "application/octet-stream"; break;
                     case "ogg": mime = "audio/ogg"; break;
                     case "woff": case "woff2": mime = "font/" + ext; break;
                 }

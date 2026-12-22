@@ -68,6 +68,14 @@ test('nobody moves or fires before the whistle, and a held squad waits its turn'
   assert.ok(gone(0) > 8, 'first wave ' + gone(0))
   assert.ok(gone(1) < 4, 'second wave ' + gone(1))
 })
+test('the seconds before the whistle do not come out of the battle', () => {
+  const s = create(openingPlan(5), 3, 5, { zero: 4 })
+  s.limits.time = 2
+  for (let i = 0; i < s.zero + 59; i++) advance(s)
+  assert.equal(s.winner, -1)
+  advance(s)
+  assert.notEqual(s.winner, -1)
+})
 test('orders travel at the speed of a runner and die with the officer', () => {
   const s = create(openingPlan(25), 5, 25, { zero: 0, commander: 5 })
   assert.equal(s.units[5].officer, true)

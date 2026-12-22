@@ -499,7 +499,7 @@ function errand() {
   const holding = p.tactic === 'Hold'
   const flag = objectives.find((f) => f.name === p.order) ?? objectives[0]
   const next = leader ?? turn ?? (holding ? { x: p.gx, z: p.gz } : flag)
-  const text = leader ? 'Stay with ' + (leader.name || 'your leader') : p.action === 'retreat' ? 'Fall back' : holding ? 'Hold here' : 'Take the ' + flag.site
+  const text = leader ? 'Stay with ' + (leader.name || 'your leader') : p.action === 'retreat' ? 'Fall back' : holding ? (distance(p, next) > 2.5 ? 'Your post' : 'Hold here') : 'Take the ' + flag.site
   return { next, text, meters: distance(p, next), holding }
 }
 // A strip of the horizon along the top. It shows where the flags are and
@@ -953,11 +953,11 @@ function frame(now) {
 // A phone room starts its socket read timeout as soon as the peer joins.
 // Prepare geometry and submit the first frame before the handshake.
 export async function prepareWorld(warm = false) {
-  if (world && !warm) return world
   try {
     world ??= new World(stageRenderer())
+    // Two callers may arrive while the men are still loading. Both wait.
     await world.ready
-    if (warm) {
+    if (warm && !active) {
       const preview = create(undefined, 17),
         unit = preview.units[12]
       world.reset()

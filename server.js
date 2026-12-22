@@ -13,6 +13,7 @@ const mime = {
   woff2: 'font/woff2',
   ogg: 'audio/ogg',
   webp: 'image/webp',
+  bin: 'application/octet-stream',
   svg: 'image/svg+xml',
   txt: 'text/plain',
 }

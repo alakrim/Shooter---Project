@@ -603,7 +603,7 @@ td:first-child {
   right: calc(var(--right) + 48px);
 }
 #live #swap {
-  right: calc(var(--right) + 104px);
+  right: calc(var(--right) + 48px);
   top: 10px;
   padding: 0 14px;
   min-height: 46px;

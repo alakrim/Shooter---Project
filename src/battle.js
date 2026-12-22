@@ -1282,7 +1282,7 @@ function control(s) {
       f.held[f.owner]++
     }
   }
-  if (!s.alive[0] || !s.alive[1] || Math.max(...s.score) >= s.limits.score || s.tick >= 30 * s.limits.time) {
+  if (!s.alive[0] || !s.alive[1] || Math.max(...s.score) >= s.limits.score || s.tick >= 30 * s.limits.time + (s.zero ?? 0)) {
     const diff = s.score[0] - s.score[1] || s.alive[0] - s.alive[1]
     s.winner = !s.alive[0] ? 1 : !s.alive[1] ? 0 : diff > 0 ? 0 : diff < 0 ? 1 : 2
   }
