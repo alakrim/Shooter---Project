@@ -1,6 +1,12 @@
 import { sprintFactor } from './arsenal.js'
-import { icon, symbols } from './icons.js'
 import { report } from './report.js'
+import { Relief } from './relief.js'
+import { Planner } from './planner.js'
+import { loadArmy } from './army.js'
+import { arrowOf, sentence, squadNames } from './orders.js'
+import { sections } from './campaign.js'
+import { show, stageRenderer } from './stage.js'
+import { button, dialog, el, settings, sure } from './ui.js'
 import { receive } from './protocol.js'
 import { World } from './world.js'
 import {
@@ -21,6 +27,9 @@ import {
   smokeRadius,
   weapons,
   lead,
+  leaderless,
+  dispatch,
+  runnerTime,
 } from './battle.js'
 import { footfall } from './stride.js'
 import { height } from './ground.js'
@@ -36,8 +45,13 @@ const input = { x: 0, z: 0, pitch: 0, yaw: 0, zoom: false, fire: false, reload: 
 let world,
   s,
   p,
-  orders,
-  drawSound,
+  again = null,
+  leaving = () => {},
+  chart = null,
+  reading = false,
+  counted = 0,
+  news = '',
+  newsUntil = 0,
   active = false,
   paused = false,
   swapAt = 0,
@@ -107,8 +121,7 @@ function take(id) {
   mud.reset()
   confirmed.fill(0)
   for (const u of s.units) footsteps[u.id] = footfall(u)
-  $('#insignia').innerHTML = icon(symbols[p.role])
-  $('#identity b').textContent = p.name || roles[p.role].name + '  #' + String(p.id + 1).padStart(2, '0')
+  $('#self b').textContent = p.name ? p.name.split(' ').at(-1) : squadNames[p.role].replace(/men$/, 'man').replace(/s$/, '')
   for (const id of ['#aim', '#duck']) {
     const on = id === '#duck' && input.crouch
     $(id).classList.toggle('on', on)
@@ -133,15 +146,17 @@ function detach() {
 }
 function exit() {
   detach()
-  active = false
+  active = reading = false
   cancelAnimationFrame(raf)
   document.exitPointerLock?.()
   modal.close()
   clear()
   audio.mix(false)
-  $('#plan').hidden = false
-  $('#live').hidden = $('#portrait').hidden = true
+  $('#live').hidden = true
+  $('#table').hidden = true
+  leaving()
 }
+export const onLeave = (action) => (leaving = action)
 function pause() {
   if (!active || paused) return
   cancelAnimationFrame(raf)
@@ -149,40 +164,35 @@ function pause() {
   clear()
   audio.mix(false)
   document.exitPointerLock?.()
-  modal.innerHTML =
-    '<label>BLACK RIDGE</label><h2>PAUSED</h2><p>' +
-    (touch
-      ? 'Left thumb to move. Drag on the right to look. Hold the bullet button to fire. Tap the canister for smoke or the round grenade for a timed explosion.'
-      : 'WASD to move. Click the field for mouse look, or drag to aim. Fire with left click or Space. Right click to zoom. C crouches, R reloads, G throws smoke, F throws a grenade, Q swaps.') +
-    '</p><p>' +
-    weapons[p.weapon].name +
-    ' · ' +
-    roles[p.role].task +
-    ' · ' +
-    (p.tactic === 'Hold' ? 'Hold position' : p.tactic + ' → ' + p.order) +
-    '</p><button class="primary">RESUME</button><button id="mix"></button><button id="leave">' +
-    (debrief ? 'RETREAT' : 'RETURN TO MAP') +
-    '</button>'
-  if (net) modal.querySelector('h2').textContent = 'CO-OP / MATCH STILL LIVE'
-  const label = () => ($('#mix').textContent = audio.enabled ? 'MUTE SOUND' : 'ENABLE SOUND')
-  label()
-  $('#mix').onclick = () => {
+  const mix = button('', () => {
     audio.toggle()
     label()
-    drawSound()
-  }
+  })
+  const label = () => (mix.textContent = audio.enabled ? 'Sound is on' : 'Sound is off')
+  label()
   // Leaving a campaign mission is a retreat: the survivors come home, the
   // fallen stay where they fell and the mission counts as lost.
-  $('#leave').onclick = debrief
-    ? () => {
+  const leave = debrief
+    ? sure('Order the retreat', 'Retreat: this battle counts as lost', () => {
         modal.close()
         s.winner = 1
         s.retreat = true
         end()
-      }
-    : exit
-  modal.querySelector('.primary').onclick = resume
-  modal.showModal()
+      })
+    : button('Leave the battle', exit, { kind: 'plain' })
+  dialog(
+    el('h2', net ? 'The battle goes on' : 'Paused'),
+    el(
+      'p',
+      touch
+        ? 'Left thumb walks, push it all the way up to run. Right thumb looks. Hold the red button to fire and slide on it to follow a target.'
+        : 'W A S D to walk, Shift to run, mouse to look and fire, right click to aim. C crouches, R reloads, F throws a grenade, G smoke, M opens the map.',
+    ),
+    el('p', weapons[p.weapon].name + '. ' + weapons[p.weapon].detail, 'soft'),
+    mix,
+    button('Back to the fight', resume, { kind: 'primary' }),
+    leave,
+  )
 }
 function resume() {
   modal.close()
@@ -193,10 +203,11 @@ function resume() {
   raf = requestAnimationFrame(frame)
 }
 function end() {
+  const online = !!net
+  if (reading) closeMap()
   if (net) {
     modal.close()
     detach()
-    orders = null
   }
   paused = true
   clear()
@@ -205,18 +216,15 @@ function end() {
   if (debrief) {
     const show = debrief
     active = false
-    $('#plan').hidden = false
-    $('#live').hidden = $('#portrait').hidden = true
+    $('#live').hidden = true
     show(s, frags)
     return
   }
-  modal.innerHTML = report(s, frags, !orders)
-  modal.querySelector('.primary').onclick = () => {
-    exit()
-    if (orders) start(orders, drawSound, null, s.size)
-  }
-  $('#leave').onclick = exit
-  modal.showModal()
+  modal.className = ''
+  modal.innerHTML = report(s, frags)
+  const redo = again && !online && button('Same plan, once more', () => (modal.close(), again()))
+  modal.append(button('Back to the map', exit, { kind: 'primary' }), ...(redo ? [redo] : []))
+  if (!modal.open) modal.showModal()
 }
 modal.oncancel = (e) => {
   if (!active) return
@@ -244,6 +252,7 @@ function toggle(name, id) {
 }
 press('#pause', pause)
 press('#swap', swap)
+press('#chart', () => openMap())
 press('#aim', () => toggle('zoom', '#aim'))
 press('#duck', () => toggle('crouch', '#duck'))
 press('#smoke', () => {
@@ -256,7 +265,7 @@ press('#reload', () => {
   input.reload = true
 })
 function look(dx, dy) {
-  const k = (input.zoom ? 0.56 : 1) * (touch ? 3.1 / innerHeight : 0.0034)
+  const k = settings.look * (input.zoom ? 0.56 : 1) * (touch ? 3.1 / innerHeight : 0.0034)
   input.yaw += dx * k
   input.pitch = clamp(input.pitch - dy * k, -0.73, 0.63)
 }
@@ -335,10 +344,12 @@ document.addEventListener('mouseup', () => {
   if (document.pointerLockElement) input.fire = false
 })
 document.addEventListener('keydown', (e) => {
-  if (!active || paused || e.repeat) return
+  if (reading && !e.repeat && ['KeyM', 'Escape'].includes(e.code)) return closeMap()
+  if (!active || paused || reading || e.repeat) return
   keys.add(e.code)
   if (e.code === 'Escape' || e.code === 'KeyP') pause()
   if (e.code === 'KeyQ') swap()
+  if (e.code === 'KeyM') openMap()
   if (e.code === 'KeyC') $('#duck').click()
   if (e.code === 'KeyG') $('#smoke').click()
   if (e.code === 'KeyF') $('#frag').click()
@@ -376,7 +387,11 @@ function tick() {
   events(s.events)
   if (!p.hp) {
     if (!respawn) respawn = s.tick + 45
-    if (s.tick >= respawn) take(assign(s))
+    // Command passes to whoever picked up the whistle, if anyone has.
+    if (s.tick >= respawn) {
+      const chief = s.units[s.officers?.[0]]
+      take(chief?.hp && chief.id !== p.id ? lead(s, chief.id) : assign(s))
+    }
   }
 }
 function splash(e) {
@@ -390,6 +405,21 @@ function splash(e) {
 }
 function events(list) {
   for (const e of list) {
+    if (e.kind === 'officer') {
+      tell(e.side ? 'Their officer is down. They have stopped.' : 'Your officer is down. The men go to ground.')
+      continue
+    }
+    if (e.kind === 'command') {
+      if (!e.side) {
+        audio.whistle(0.5)
+        tell((s.units[e.id].name || 'A corporal') + ' takes the whistle.')
+      }
+      continue
+    }
+    if (e.kind === 'orders') {
+      tell('The ' + squadName(e.squad).toLowerCase() + ' have their orders.')
+      continue
+    }
     world.event(e, p, s.obstacles)
     audio.event(e, p, input.yaw, s.obstacles, world.field.surface)
     if (e.kind === 'hit') {
@@ -445,14 +475,13 @@ function online(connection) {
   transmit()
   socket.onclose = () => {
     exit()
-    modal.innerHTML =
-      '<h2>CO-OP ENDED</h2><p>Your partner or the host disconnected.</p><button class="primary">RETURN TO MAP</button>'
-    modal.querySelector('button').onclick = () => modal.close()
-    modal.showModal()
+    dialog(el('h2', 'Your friend has gone'), el('p', 'They left, or the connection dropped.'), button('Back', () => modal.close(), { kind: 'primary' }))
   }
 }
 
-const cyan = '#79dcff',
+const ours = '#5ea2ee',
+  theirs = '#e2503b',
+  cyan = '#8fc0f2',
   coral = '#ff7861'
 function dot(x, y, r, c) {
   ctx.fillStyle = c
@@ -463,157 +492,153 @@ function dot(x, y, r, c) {
 function text(node, value) {
   if (node.textContent !== value) node.textContent = value
 }
-function guidance(scale, r, k) {
+// Where this man was told to go, in a few words.
+function errand() {
   const leader = p.followId !== undefined && s.units[p.followId]?.hp > 0 ? s.units[p.followId] : null
   const turn = leader ? null : p.waypoints[0]
   const holding = p.tactic === 'Hold'
-  const suppressing = p.action === 'suppress'
-  const retreating = p.action === 'retreat'
-  const covering = !holding && (p.role === 2 || p.role === 3)
   const flag = objectives.find((f) => f.name === p.order) ?? objectives[0]
-  const next = leader ?? turn ?? (holding || covering || suppressing || retreating ? { x: p.gx, z: p.gz } : flag)
-  const meters = distance(p, next)
-  const label = leader
-    ? (p.action === 'heal' ? 'HEAL ' : 'FOLLOW ') + (leader.name || roles[leader.role].name.toUpperCase())
-    : turn
-      ? 'WAYPOINT'
-      : retreating
-        ? 'FALL BACK'
-        : suppressing
-          ? 'SUPPRESS ' + p.order
-          : holding
-            ? 'HOLD'
-            : p.action === 'heal'
-              ? 'HEAL · ' + p.order
-              : p.action === 'attack'
-                ? 'ATTACK ' + p.order
-                : covering
-                  ? 'COVER ' + p.order
-                  : p.order + ' · ' + flag.site.toUpperCase()
-  const guide = $('#guide')
-  const onWatch = p.watch && meters < 1.6
-  const heading = onWatch ? Math.round((p.watch.yaw * 180) / Math.PI + 360) % 360 : 0
-  text(
-    guide,
-    onWatch
-      ? 'GUARD  ' + String(heading).padStart(3, '0') + '°' + (p.watch.low ? '  LOW' : '')
-      : label + '   ' + Math.round(meters) + ' M',
-  )
-  const directed = !!leader || !!turn || holding || covering || suppressing || retreating || p.customOrder
-  guide.classList.toggle('directed', directed)
-  const color = leader ? '#45d9e8' : retreating ? '#ff7866' : directed ? '#ffbd61' : '#9ddfff'
-  if (onWatch) {
-    ctx.save()
-    ctx.rotate(p.watch.yaw)
-    ctx.beginPath()
-    ctx.moveTo(-4 * k, -r + 11 * k)
-    ctx.lineTo(0, -r + 4 * k)
-    ctx.lineTo(4 * k, -r + 11 * k)
-    ctx.strokeStyle = color
-    ctx.lineWidth = 2 * k
-    ctx.stroke()
-    ctx.restore()
-    return
-  }
-  if (meters < 2) return
-  const factor = Math.min((r - 5 * k) / meters, scale)
-  const x = (next.x - p.x) * factor,
-    y = (next.z - p.z) * factor
-  ctx.save()
-  ctx.beginPath()
-  ctx.moveTo(0, 0)
-  ctx.lineTo(x, y)
-  ctx.strokeStyle = color
-  ctx.lineWidth = 1.4 * k
-  ctx.setLineDash([3 * k, 3 * k])
-  ctx.stroke()
-  ctx.translate(x, y)
-  ctx.rotate(Math.atan2(y, x))
-  ctx.beginPath()
-  ctx.moveTo(4 * k, 0)
-  ctx.lineTo(-3 * k, 3.8 * k)
-  ctx.lineTo(-3 * k, -3.8 * k)
-  ctx.fillStyle = color
-  ctx.fill()
-  ctx.restore()
+  const next = leader ?? turn ?? (holding ? { x: p.gx, z: p.gz } : flag)
+  const text = leader ? 'Stay with ' + (leader.name || 'your leader') : p.action === 'retreat' ? 'Fall back' : holding ? 'Hold here' : 'Take the ' + flag.site
+  return { next, text, meters: distance(p, next), holding }
 }
-function radar(w, h, k) {
-  const r = h * 0.088,
-    scale = r / 33
-  ctx.save()
-  ctx.translate(w * 0.968 - r - Math.min(h * 0.16, w * 0.115), h * 0.128)
-  dot(0, 0, r, '#0d1b25ad')
-  ctx.beginPath()
-  ctx.arc(0, 0, r, 0, Math.PI * 2)
-  ctx.clip()
-  const arc = Math.atan(Math.tan((world.cam.fov * Math.PI) / 360) * world.cam.aspect)
-  ctx.beginPath()
-  ctx.moveTo(0, 0)
-  ctx.arc(0, 0, r, -Math.PI / 2 - arc, -Math.PI / 2 + arc)
-  ctx.fillStyle = '#b9def126'
-  ctx.fill()
-  ctx.strokeStyle = '#c2dfeb42'
-  ctx.lineWidth = 0.85
-  for (const fraction of [0.33, 0.667, 1]) {
-    ctx.beginPath()
-    ctx.arc(0, 0, r * fraction, 0, Math.PI * 2)
-    ctx.stroke()
+// A strip of the horizon along the top. It shows where the flags are and
+// where you were sent. It never shows the enemy.
+function compass(w, h, k) {
+  const half = Math.min(w * 0.2, 210),
+    top = 47,
+    span = 1.05
+  const place = (yaw) => {
+    const a = Math.atan2(Math.sin(yaw - input.yaw), Math.cos(yaw - input.yaw))
+    return Math.abs(a) < span ? (a / span) * half : null
   }
-  ctx.beginPath()
-  ctx.moveTo(-r, 0)
-  ctx.lineTo(r, 0)
-  ctx.moveTo(0, -r)
-  ctx.lineTo(0, r)
-  ctx.stroke()
   ctx.save()
-  ctx.rotate(-input.yaw)
-  ctx.fillStyle = '#c4d2cc6b'
-  for (const c of s.obstacles) {
-    ctx.fillRect((c.x - p.x - c.w * 0.5) * scale, (c.z - p.z - c.d * 0.5) * scale, c.w * scale, c.d * scale)
+  ctx.translate(w / 2, top)
+  ctx.textAlign = 'center'
+  ctx.font = '700 11px "Libre Franklin"'
+  for (let i = 0; i < 24; i++) {
+    const x = place((i * Math.PI) / 12)
+    if (x === null) continue
+    ctx.globalAlpha = 0.75 * (1 - Math.abs(x) / half) + 0.1
+    ctx.fillStyle = '#f1f4f2'
+    if (i % 6) ctx.fillRect(x - 0.6, -4, 1.2, i % 3 ? 3 : 6)
+    else ctx.fillText('NESW'[i / 6], x, 2)
   }
   for (const f of s.flags) {
-    ctx.strokeStyle = [cyan, coral][f.owner] || '#faf3da8c'
-    ctx.strokeRect((f.x - p.x) * scale - k * 3, (f.z - p.z) * scale - k * 3, k * 6, k * 6)
+    const x = place(Math.atan2(f.x - p.x, p.z - f.z))
+    if (x === null) continue
+    ctx.globalAlpha = 1
+    ctx.fillStyle = [ours, theirs][f.owner] ?? '#f1f4f2'
+    ctx.fillRect(x - 0.7, -14, 1.4, 11)
+    ctx.fillRect(x, -14, 8, 5.5)
   }
-  guidance(scale, r, k)
-  for (const g of s.grenades) {
-    const x = (g.x - p.x) * scale,
-      z = (g.z - p.z) * scale
-    dot(x, z, 6 * scale, '#ff994a46')
-    dot(x, z, 3 * k, '#ffbd5e')
-  }
-  for (const cloud of s.screens)
-    dot((cloud.x - p.x) * scale, (cloud.z - p.z) * scale, smokeRadius(s, cloud) * scale, '#f1f1e999')
-  if (s.impact) {
-    const x = (s.impact.x - p.x) * scale,
-      z = (s.impact.z - p.z) * scale
-    dot(x, z, 9 * scale, '#ff630042')
-    dot(x, z, 2.4 * k, '#ffb34e')
+  const e = errand()
+  if (e.meters > 2.5) {
+    const x = place(Math.atan2(e.next.x - p.x, p.z - e.next.z))
+    const at = x ?? (Math.sin(Math.atan2(e.next.x - p.x, p.z - e.next.z) - input.yaw) < 0 ? -half : half)
+    ctx.globalAlpha = 1
+    ctx.fillStyle = '#e6b655'
     ctx.beginPath()
-    ctx.arc(x, z, 9 * scale, -Math.PI / 2, Math.PI * (1.5 - 1.2 * fuze(s.tick)))
-    ctx.strokeStyle = '#ffae55'
-    ctx.lineWidth = 1.6 * k
-    ctx.stroke()
-  }
-  for (const u of s.units) {
-    if (!u.hp || u.id === p.id || (u.side && (confirmed[u.id] < 0.32 || distance(u, p) >= 22))) continue
-    dot((u.x - p.x) * scale, (u.z - p.z) * scale, 2.4 * k, u.side ? coral : u.id === ally ? '#ffbb40' : cyan)
+    ctx.moveTo(at, 5)
+    ctx.lineTo(at + 5, 12)
+    ctx.lineTo(at - 5, 12)
+    ctx.fill()
   }
   ctx.restore()
-  ctx.fillStyle = '#f6faf8'
-  ctx.beginPath()
-  ctx.moveTo(0, -7 * k)
-  ctx.lineTo(5 * k, 5 * k)
-  ctx.lineTo(0, 3 * k)
-  ctx.lineTo(-5 * k, 5 * k)
-  ctx.fill()
-  for (let j = 0; j < 24; j++) {
-    ctx.fillStyle = j % 3 ? '#e1ece568' : '#e1ece5c9'
-    ctx.fillRect(-0.65, -r, 1.3, (j % 3 ? 3 : 6) * k)
-    ctx.rotate(Math.PI / 12)
-  }
-  ctx.restore()
+  text($('#guide'), s.tick < (s.zero ?? 0) ? '' : e.meters > 2.5 ? e.text + ', ' + Math.round(e.meters) + ' m' : e.holding ? e.text : '')
+  void h
+  void k
 }
+function tell(words) {
+  news = words
+  newsUntil = s.tick + 110
+}
+const squadName = (k) => (s.mission ? sections[k] : squadNames[k]) ?? 'men'
+
+// The staff map in the middle of a fight. Alone, time slows to a crawl while
+// you read it. Orders leave by runner and take as long as he does.
+const slow = 0.12
+async function openMap() {
+  if (!active || paused || reading || net || !p.hp || s.tick < (s.zero ?? 0)) return
+  reading = true
+  clear()
+  input.zoom = false
+  $('#aim').classList.remove('on')
+  document.exitPointerLock?.()
+  chart ??= new Planner(new Relief(stageRenderer(), await loadArmy()), $('#table'))
+  const live = plansOf(s)
+  chart.open({
+    live: true,
+    squads: () =>
+      live
+        .map((order, k) => {
+          const men = s.units.filter((u) => !u.side && u.squad === k && u.hp)
+          if (!men.length) return null
+          const x = men.reduce((t, u) => t + u.x, 0) / men.length,
+            z = men.reduce((t, u) => t + u.z, 0) / men.length
+          return {
+            k, order, x, z, name: squadName(k), late: s.runners?.some((r) => r.squad === k),
+            men: men.map((u) => ({ key: u.id, id: u.id, name: u.name, role: u.role, weapon: u.weapon, x: u.x, z: u.z, yaw: u.yaw, helmet: true })),
+          }
+        })
+        .filter(Boolean),
+    commander: () => s.officers?.[0],
+    owner: (name) => s.flags.find((f) => f.name === name).owner,
+    // Only what somebody has actually seen in the last few seconds.
+    seen: () => {
+      const known = s.units.filter((u) => u.side && u.hp && s.intel[0].some((c) => s.tick - c.tick < 200 && Math.hypot(c.x - u.x, c.z - u.z) < 5))
+      return known.length ? [{ x: 0, z: 0, men: known }] : []
+    },
+    changed() {},
+    send(k) {
+      const delay = dispatch(s, k, structuredClone(live[k]))
+      tell(delay < 0 ? 'Nobody left to carry the order.' : delay ? 'A runner is on his way.' : 'They heard you.')
+    },
+    pick(id) {
+      const u = s.units[id]
+      if (!u?.hp || id === p.id) return closeMap()
+      take(lead(s, id))
+      closeMap()
+    },
+    sheet(sheet, t) {
+      const lost = leaderless(s, 0)
+      sheet.append(el('h2', 'The map'), el('p', lost ? 'Nobody has the whistle. Orders have to wait.' : 'Drag an arrow to send a squad somewhere else. Tap a man to fight as him.'))
+      for (const q of t.squads) {
+        const r = s.runners?.find((v) => v.squad === q.k)
+        const f = el('div', '', 'fact')
+        f.append(el('span', q.name), el('b', r ? 'runner, ' + Math.max(1, Math.round((r.at - s.tick) / 30)) + ' s' : String(q.men.length)))
+        sheet.append(f, el('p', sentence(arrowOf(q.order)) + '.', 'soft'))
+      }
+      sheet.append(el('span', '', 'fill'), button('Back to the fight', closeMap, { kind: 'primary' }))
+    },
+  })
+  $('#live').classList.add('reading')
+  chart.eyeOn = 0
+}
+function closeMap() {
+  if (!reading) return
+  reading = false
+  chart.leave()
+  $('#live').classList.remove('reading')
+  world.resize()
+  world.renderer.shadowMap.needsUpdate = true
+  last = performance.now()
+  clear()
+}
+// What each squad is doing now, as arrows.
+function plansOf(s) {
+  const list = []
+  for (const u of s.units) {
+    if (u.side || !u.hp || list[u.squad]) continue
+    const via = u.waypoints.slice(0, 2).map((v) => ({ x: v.x, z: v.z }))
+    list[u.squad] =
+      u.tactic === 'Hold'
+        ? { tactic: 'Hold', via: Math.hypot(u.gx - u.x, u.gz - u.z) > 4 ? [...via.slice(0, 1), { x: u.gx, z: u.gz }] : undefined }
+        : { tactic: 'Advance', flag: u.order, via: via.length ? via.slice(0, 1) : undefined }
+  }
+  return list
+}
+void runnerTime
 
 function paint(dt) {
   const w = innerWidth,
@@ -704,7 +729,7 @@ function paint(dt) {
       if (confirmed[u.id] >= 0.1) audio.contact(s.tick)
     } else confirmed[u.id] = 0
   }
-  radar(w, h, k)
+  compass(w, h, k)
   for (const u of s.units) {
     if (!u.hp || u.id === p.id) continue
     const l = distance(u, p)
@@ -712,7 +737,7 @@ function paint(dt) {
     const loc = world.project(u.x, height(u.x, u.z) + (u.crouch ? 1.67 : 2.11), u.z)
     if (loc) {
       if (!u.side) dot(loc.x, loc.y, (u.id === ally ? 6 : 3) * k, u.id === ally ? '#ffbb40' : cyan)
-      else if (confirmed[u.id] >= 0.32) {
+      else if (settings.mark && confirmed[u.id] >= 0.32) {
         ctx.fillStyle = coral
         ctx.beginPath()
         ctx.moveTo(loc.x - 4 * k, loc.y - 3 * k)
@@ -723,30 +748,25 @@ function paint(dt) {
     }
   }
   ctx.textAlign = 'center'
-  ctx.font = '700 ' + Math.round(k * 17) + 'px Barlow Condensed'
+  ctx.font = '700 ' + Math.round(clamp(k * 17, 11, 20)) + 'px "Libre Franklin"'
+  ctx.shadowColor = '#000a'
+  ctx.shadowBlur = 4
   for (const f of s.flags) {
     const loc = world.project(f.x, height(f.x, f.z) + 5.75, f.z)
-    if (!loc || scoped || loc.y < h * 0.115) continue
-    const tint = [cyan, coral][f.owner] || '#fff3dc'
-    ctx.save()
-    ctx.translate(loc.x, loc.y)
-    ctx.rotate(Math.PI * 0.25)
-    ctx.strokeStyle = tint
-    ctx.fillStyle = '#10181abb'
-    ctx.lineWidth = k
-    ctx.fillRect(-10 * k, -10 * k, 20 * k, 20 * k)
-    ctx.strokeRect(-10 * k, -10 * k, 20 * k, 20 * k)
-    ctx.restore()
-    ctx.fillStyle = tint
-    ctx.fillText(f.name, loc.x, loc.y + 5 * k)
-    ctx.fillRect(loc.x - k * 13, loc.y + 16 * k, 26 * k * Math.abs(f.meter), 3 * k)
+    if (!loc || scoped || loc.y < h * 0.19) continue
+    ctx.fillStyle = [ours, theirs][f.owner] ?? '#f1f4f2'
+    ctx.fillText(f.site, loc.x, loc.y)
+    if (f.meter) ctx.fillRect(loc.x - k * 16, loc.y + 5 * k, 32 * k * Math.abs(f.meter), 2.5 * k)
   }
+  ctx.shadowBlur = 0
   if (s.impact) {
     const loc = world.project(s.impact.x, height(s.impact.x, s.impact.z) + 1, s.impact.z)
     if (loc) {
-      dot(loc.x, loc.y, k * 14, '#bb3000cc')
-      ctx.fillStyle = 'white'
-      ctx.fillText('!', loc.x, loc.y + 5 * k)
+      ctx.strokeStyle = '#ff7a3c'
+      ctx.lineWidth = 2 * k
+      ctx.beginPath()
+      ctx.arc(loc.x, loc.y, k * (12 + 26 * clamp(fuze(s.tick), 0, 1)), 0, Math.PI * 2)
+      ctx.stroke()
     }
   }
   ctx.save()
@@ -784,79 +804,61 @@ function paint(dt) {
   }
   if ($('#frag').disabled === !!p.frag) $('#frag').disabled = !p.frag
   if ($('#smoke').disabled === !!p.smoke) $('#smoke').disabled = !p.smoke
-  const remain = Math.max(0, s.limits.time - Math.floor(s.tick * step))
-  text($('#timer'), Math.floor(remain / 60) + ':' + String(remain % 60).padStart(2, '0'))
-  $('#identity i').style.width = (100 * p.hp) / p.maxHp + '%'
-  text($('#identity span'), s.alive[0] + ' / ' + s.counts[0] + '  ALIVE')
+  const remain = Math.max(0, s.limits.time + (s.zero ?? 0) / 30 - Math.floor(s.tick * step))
+  $('#self s').style.width = (100 * p.hp) / p.maxHp + '%'
   const board =
-    '<b>' +
-    Math.min(100, Math.floor(s.score[0])) +
-    '</b>' +
-    s.flags
-      .map((f) => '<span style="color:' + ([cyan, coral][f.owner] || 'white') + '">' + f.name + '</span>')
-      .join('') +
-    '<b>' +
-    Math.min(100, Math.floor(s.score[1])) +
-    '</b>'
+    '<b>' + Math.min(100, Math.floor(s.score[0])) + '</b><span>' +
+    s.flags.map((f) => '<i class="' + (['ours', 'lost'][f.owner] ?? '') + '"></i>').join('') +
+    '</span><b>' + Math.min(100, Math.floor(s.score[1])) + '</b><time>' +
+    Math.floor(remain / 60) + ':' + String(remain % 60).padStart(2, '0') + '</time>'
   if ($('#score').dataset.board !== board) {
     $('#score').innerHTML = board
     $('#score').dataset.board = board
   }
   const gun = weapons[p.weapon]
-  const sprint = $('#sprint')
-  sprint.hidden = !sprintFactor(gun)
-  if (!sprint.hidden) {
-    text(sprint.querySelector('span'), p.exhausted ? 'WINDED' : p.sprinting ? 'RUNNING' : 'SPRINT')
-    sprint.classList.toggle('running', !!p.sprinting)
-    sprint.classList.toggle('winded', !!p.exhausted)
-    sprint.style.setProperty('--air', Math.round(p.stamina * 100) + '%')
-  }
+  $('#stick').classList.toggle('run', !!p.sprinting)
+  $('#stick').classList.toggle('winded', !!p.exhausted)
   text(
     $('#reload b'),
     p.jam > 0
-      ? 'JAMMED'
+      ? 'Jammed'
       : p.overheat
-        ? 'OVERHEATED'
+        ? 'Too hot'
         : p.load && gun.reload !== 'single'
-          ? 'RELOADING'
+          ? 'Loading'
           : p.ammo + ' / ' + gun.magazine,
   )
+  // Two players cannot stop the clock to read a map, so they swap directly.
+  if ($('#swap').hidden === !!net) $('#swap').hidden = !net
+  if ($('#chart').hidden !== !!net) $('#chart').hidden = !!net
   const disabled = s.tick < swapAt || s.alive[0] < 2 || !p.hp
   if ($('#swap').disabled !== disabled) $('#swap').disabled = disabled
-  text($('#swap span'), s.tick < swapAt ? Math.ceil((swapAt - s.tick) / 30) + 's' : 'SWAP')
   const capture = s.flags.find((f) => distance(f, p) < 7)
-  const status = !p.hp
-    ? 'KILLED IN ACTION  /  SWITCHING SOLDIER'
-    : s.impact && distance(s.impact, p) < 9
-      ? p.crouch
-        ? 'INCOMING  /  STAY LOW'
-        : 'INCOMING  /  CROUCH'
-      : p.aid > 0 && s.tick - p.aid < 22
-        ? '+  FIELD DRESSING'
-        : insideSmoke > 0.4
-          ? 'SMOKE SCREEN'
-          : obstructed && (input.zoom || input.fire)
-            ? 'MUZZLE BLOCKED'
-            : s.grenades.some((g) => distance(g, p) < 6)
-              ? 'GRENADE / TAKE COVER'
-              : p.jam > 0
-                ? 'STOPPAGE  /  CLEARING'
-                : p.overheat
-                  ? 'BARREL OVERHEATED  /  LET IT COOL'
-                  : p.suppression > 0.7
-                    ? 'SUPPRESSED'
-                    : capture
-                      ? (capture.owner === 0 ? 'DEFENDING ' : 'CAPTURING ') + capture.name
-                      : s.tick < 125
-                        ? touch
-                          ? 'LEFT TO MOVE    ·    RIGHT TO LOOK    ·    HOLD TO FIRE'
-                          : 'WASD MOVE   /   CLICK TO AIM & FIRE   /   P PAUSE'
-                        : ''
-  const hint = status.startsWith('LEFT') || status.startsWith('WASD')
-  $('#status').classList.toggle('hint', hint)
-  text($('#status'), hint && (input.fire || input.zoom || p.walking) ? '' : status)
+  const wait = (s.zero ?? 0) - s.tick
+  const status =
+    wait > 0
+      ? 'Zero in ' + Math.ceil(wait / 30)
+      : !p.hp
+        ? 'You are hit'
+        : s.impact && distance(s.impact, p) < 9
+          ? p.crouch
+            ? 'Incoming. Stay down.'
+            : 'Incoming. Get down.'
+          : s.grenades.some((g) => distance(g, p) < 6)
+            ? 'Grenade'
+            : p.jam > 0
+              ? 'Clearing a jam'
+              : obstructed && (input.zoom || input.fire)
+                ? 'The muzzle is blocked'
+                : s.tick < newsUntil
+                  ? news
+                  : capture && capture.owner !== 0
+                    ? 'Taking the ' + capture.site
+                    : ''
+  $('#status').classList.toggle('count', wait > 0)
+  text($('#status'), status)
   $('#reload').classList.toggle('low', (!p.load && p.ammo <= gun.magazine * 0.24) || p.jam > 0 || p.overheat)
-  $('#identity').classList.toggle('low', p.hp < 36)
+  $('#self').classList.toggle('low', p.hp < 36)
 }
 
 function frame(now) {
@@ -878,10 +880,20 @@ function frame(now) {
   insideSmoke = 0
   for (const cloud of s.screens)
     insideSmoke = Math.max(insideSmoke, clamp((smokeRadius(s, cloud) - distance(cloud, p)) / 2, 0, 1))
-  bank += dt
+  bank += reading ? dt * slow : dt
   while (bank >= step && s.winner === -1) {
     tick()
     bank -= step
+  }
+  // The last seconds before the whistle are counted on a wristwatch.
+  const left = Math.ceil(((s.zero ?? 0) - s.tick) / 30)
+  if (left !== counted) {
+    if (left > 0) audio.watch()
+    else if (counted > 0) {
+      audio.whistle(1)
+      tell('Over the top.')
+    }
+    counted = left
   }
   audio.update(s, p, input.yaw)
   for (const u of s.units) {
@@ -905,63 +917,91 @@ function frame(now) {
     sample = now
   }
   // Resizing clears WebGL, so always draw after adjusting resolution.
-  world.render(s, p, input, dt)
-  paint(dt)
+  if (reading && chart) {
+    chart.eyeOn = (chart.eyeOn ?? 0) + dt
+    if (chart.eyeOn > 0.12) {
+      chart.eyeOn = 0
+      if (!chart.drag) {
+        chart.refresh()
+        if (!chart.start) chart.write()
+      }
+    }
+    ctx.clearRect(0, 0, innerWidth, innerHeight)
+    if (chart.step(dt) || chart.dirty) {
+      chart.dirty = false
+      chart.draw(world.renderer)
+    }
+    if (!p.hp) closeMap()
+  } else {
+    world.render(s, p, input, dt)
+    paint(dt)
+  }
   if (s.winner !== -1) end()
   else raf = requestAnimationFrame(frame)
 }
 // A phone room starts its socket read timeout as soon as the peer joins.
 // Prepare geometry and submit the first frame before the handshake.
-export function prepareWorld(warm = false) {
-  if (world && !warm) return true
+export async function prepareWorld(warm = false) {
+  if (world && !warm) return world
   try {
-    world ??= new World($('#view'))
+    world ??= new World(stageRenderer())
+    await world.ready
     if (warm) {
       const preview = create(undefined, 17),
         unit = preview.units[12]
+      world.reset()
       world.render(preview, unit, { yaw: 0, pitch: -0.152 }, 0.1)
+      world.reset()
     }
-    return true
+    return world
   } catch (err) {
     world = null
     audio.mix(false)
     console.error(err)
-    modal.innerHTML =
-      '<h2>3D UNAVAILABLE</h2><p>Use a current WebGL 2 browser with hardware acceleration enabled.</p><button class="primary">RETURN</button>'
-    modal.querySelector('button').onclick = () => modal.close()
-    if (!modal.open) modal.showModal()
-    return false
+    dialog(el('h2', 'This phone cannot draw the field'), el('p', 'Ashline needs WebGL 2. Update Android System WebView or your browser and try again.'), button('Back', () => modal.close(), { kind: 'primary' }))
+    return null
   }
 }
-// A campaign passes a muster object as the plan and options with the
-// soldier to lead and a debrief callback that replaces the skirmish report.
-export function start(plan, updateSound, connection = null, size = 25, options = {}) {
-  orders = plan
-  drawSound = updateSound
+// The plan is a list of squad orders or a campaign muster. Options: size,
+// seed, commander and lead (unit index or campaign ref), debrief(s) in place
+// of the report, connection for two players, again to offer a rematch.
+export async function start(plan, options = {}) {
+  const { connection = null, size = 25, seed } = options
   debrief = options.debrief ?? null
-  if (!prepareWorld()) {
+  // Listen before anything slow, or the first packet of a room is lost.
+  const early = []
+  if (connection) connection.socket.onmessage = (e) => early.push(e)
+  if (!(await prepareWorld())) {
     if (connection) {
       connection.socket.onclose = null
       connection.socket.close()
     }
     return
   }
-  $('#plan').hidden = true
-  $('#live').hidden = $('#portrait').hidden = false
-  s = create(orders, undefined, connection?.msg.state.size ?? size)
+  show(null)
+  for (const id of ['title', 'hub', 'table']) $('#' + id).hidden = true
+  $('#live').hidden = false
+  $('#live').classList.remove('reading')
+  reading = false
+  again = options.again ? () => start(plan, options) : null
+  s = create(plan, connection ? undefined : seed, connection?.msg.state.size ?? size, connection ? {} : { zero: 7, commander: options.commander })
+  counted = 0
+  newsUntil = 0
   active = true
   bank = hit = swapAt = frags = 0
   ally = -1
-  if (connection) online(connection)
-  else {
-    const chosen = options.lead === undefined ? -1 : s.units.findIndex((u) => u.ref === options.lead)
+  world.reset()
+  if (connection) {
+    online(connection)
+    for (const e of early) connection.socket.onmessage(e)
+  } else {
+    const chosen = options.lead === undefined ? -1 : s.units.findIndex((u) => !u.side && (u.ref ?? u.id) === options.lead)
     take(chosen >= 0 ? lead(s, chosen) : assign(s))
   }
-  world.reset()
   resize()
   resume()
 }
 
 export function benchmarkWorld() {
-  return prepareWorld() ? world : null
+  return world
 }

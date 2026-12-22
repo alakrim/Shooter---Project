@@ -217,6 +217,40 @@ export const audio = {
       cue ? cue[0] : 0,
     )
   },
+  // A pea whistle: two notes a few hertz apart, chopped by the pea.
+  whistle(volume = 1) {
+    const c = this.ctx
+    if (!c || !this.enabled || !this.active) return
+    const t = c.currentTime,
+      gain = c.createGain(),
+      pea = c.createOscillator(),
+      depth = c.createGain()
+    gain.gain.setValueAtTime(0.0001, t)
+    gain.gain.exponentialRampToValueAtTime(0.11 * volume, t + 0.05)
+    gain.gain.setValueAtTime(0.11 * volume, t + 1.05)
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 1.5)
+    pea.frequency.setValueAtTime(29, t)
+    pea.frequency.linearRampToValueAtTime(37, t + 1.3)
+    depth.gain.value = 0.045 * volume
+    pea.connect(depth).connect(gain.gain)
+    for (const hz of [2310, 2368]) {
+      const o = c.createOscillator()
+      o.type = 'triangle'
+      o.frequency.setValueAtTime(hz * 0.94, t)
+      o.frequency.exponentialRampToValueAtTime(hz, t + 0.09)
+      o.connect(gain)
+      o.start(t)
+      o.stop(t + 1.52)
+    }
+    pea.start(t)
+    pea.stop(t + 1.52)
+    gain.connect(this.outside)
+  },
+  // One tick of the officer's watch, close to the ear.
+  watch() {
+    this.voice(3900, 2600, 0.028, 0.09, 0, 'square', 0, true)
+    this.voice(2700, 1900, 0.03, 0.05, 0, 'square', 0.14, true)
+  },
   voice(freq, end, duration, volume, pan = 0, mode = 'noise', delay = 0, close = false) {
     const c = this.ctx
     if (!c || !this.enabled || !this.active || this.voices >= 48) return

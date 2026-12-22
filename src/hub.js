@@ -1,55 +1,15 @@
-// Company headquarters between battles: the roster, the quartermaster, the
-// recruiting depot, the archive and the next mission's briefing.
+// The company between battles: its photograph, its stores, the men waiting to
+// join it and its papers. Everything happens in front of the men themselves.
 import {
-  newCampaign,
-  valid,
-  mission,
-  missions,
-  ranks,
-  duties,
-  dutyOf,
-  stock,
-  buyWeapon,
-  equip,
-  buyGear,
-  toggleMedic,
-  hire,
-  dismiss,
-  settle,
-  setup,
-  deployed,
-  fit,
-  currentPlan,
+  buyGear, buyWeapon, currentPlan, depot, dismiss, duties, dutyOf, equip, fit, hire, mission, missions,
+  newCampaign, ranks, settle, stock, toggleMedic, valid,
 } from './campaign.js'
-import { weapons, weapon, gear } from './arsenal.js'
+import { gear, weapon, weaponIndex, weapons } from './arsenal.js'
 import { codex } from './lore.js'
-import { icon, symbols } from './icons.js'
+import { $, button, dialog, el, sure } from './ui.js'
 
 const store = 'ashline.campaign.v1'
-const $ = (q) => document.querySelector(q)
 const money = (v) => v + ' fr'
-const esc = (t) =>
-  String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch])
-
-// Two pre-rendered sheets made from the combat meshes in scripts/kit.html.
-// A stable plate number keeps the same portrait through wounds and promotion.
-function portrait(s) {
-  const i = (s.id * 3) % 8
-  return (
-    '<span class="portrait" aria-hidden="true" style="--column:' +
-    ((i % 4) * 100) / 3 +
-    '%;--row:' +
-    (i >= 4 ? 100 : 0) +
-    '%">' +
-    icon(symbols[dutyOf(s)]) +
-    '</span>'
-  )
-}
-function profile(w) {
-  const row = (weapons.indexOf(w) * 100) / (weapons.length - 1)
-  return '<div class="profile" aria-hidden="true"><i style="background-position:0 ' + row + '%"></i></div>'
-}
-
 export function loadCampaign() {
   try {
     const c = JSON.parse(localStorage.getItem(store) ?? 'null')
@@ -65,487 +25,343 @@ export function saveCampaign(c) {
     // Storage can be full or disabled; the campaign still runs this session.
   }
 }
-
-// Plain-language characteristics of a gun for the quartermaster's ledger.
+// How a gun behaves, in the words of someone who has carried it.
 export function traits(w) {
   const list = []
   const rate = Math.round(60 / w.delay)
-  list.push(w.auto ? rate + ' rpm' : w.delay >= 1 ? 'single shot' : 'bolt ' + rate + ' rpm')
-  list.push(
-    w.reload === 'single'
-      ? 'loads a round at a time'
-      : w.reload === 'clip'
-        ? 'clips of ' + w.clip
-        : 'box ' + w.reloadTime + ' s',
-  )
-  if (w.pellets) list.push(w.pellets + ' pellets')
+  list.push(w.auto ? rate + ' rounds a minute' : w.delay >= 1 ? 'single shots' : 'bolt action, ' + rate + ' a minute')
+  list.push(w.reload === 'single' ? 'loads a round at a time' : w.reload === 'clip' ? 'clips of ' + w.clip : w.reloadTime + ' s to reload')
+  if (w.pellets) list.push(w.pellets + ' pellets a shot')
   if (w.jam) list.push(w.jam >= 0.02 ? 'jams often' : 'can jam')
   if (w.heat) list.push('overheats')
-  if (w.brace) list.push('needs a bipod rest')
+  if (w.brace) list.push('needs a rest')
   if (w.scope) list.push('telescopic sight')
-  if (w.pierce) list.push('punches through cover')
+  if (w.pierce) list.push('goes through cover')
   return list
 }
-function stat(label, value, max, min = 0.8, text) {
-  const pct = Math.max(4, Math.min(100, ((value - min) / (max - min)) * 100))
-  return (
-    '<div class="stat"><span>' +
-    label +
-    '</span><i><b style="width:' +
-    pct +
-    '%"></b></i><em>' +
-    (text ?? value.toFixed(2)) +
-    '</em></div>'
+const grade = (v, lo, hi) => ['poor', 'fair', 'good', 'very good', 'exceptional'][Math.max(0, Math.min(4, Math.floor(((v - lo) / (hi - lo)) * 5)))]
+const count = (n, one, many = one + 's') => (n === 1 ? 'one ' + one : ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'][n] ? ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'][n] + ' ' + many : n + ' ' + many)
+const cap = (t) => t[0].toUpperCase() + t.slice(1)
+const surname = (s) => s.name.split(' ').at(-1)
+
+let c = loadCampaign(),
+  parade,
+  go,
+  tab = 'company',
+  who = null
+const root = () => $('#hub')
+const save = () => saveCampaign(c)
+
+function line(text, value) {
+  const r = el('div', '', 'fact')
+  r.append(el('span', text), el('b', value))
+  return r
+}
+function lastLoss() {
+  const l = c.log.at(-1)
+  return l ? l.lost : 0
+}
+const line_up = () => c.roster.filter((s) => s.status === 'fit').slice(0, 26)
+function pose(instant) {
+  if (!parade) return
+  if (tab === 'stores') return parade.gun(weaponIndex(shelf))
+  if (tab === 'recruits') parade.company(c.recruits, 0, true)
+  else if (tab === 'company') parade.company(line_up(), lastLoss(), instant ?? true)
+}
+function render() {
+  const r = root()
+  r.className = 'screen ' + tab
+  r.replaceChildren()
+  const top = el('header')
+  const nav = el('nav')
+  for (const [id, name] of [['company', 'The company'], ['stores', 'Stores'], ['recruits', 'Recruits'], ['papers', 'Papers']])
+    nav.append(
+      button(name, () => {
+        tab = id
+        who = null
+        pose()
+        render()
+      }, { on: tab === id }),
+    )
+  top.append(nav, el('b', money(c.money), 'money'))
+  const touch = el('div', '', 'touch')
+  touch.onpointerup = (e) => {
+    if (tab !== 'company' && tab !== 'recruits') return
+    const hit = parade?.at(e.clientX, e.clientY)
+    if (hit === undefined && who === null) return
+    choose(hit === who || hit === undefined ? null : hit)
+  }
+  const sheet = el('aside', '', 'sheet')
+  r.append(touch, top, sheet)
+  if (tab === 'company') who === null ? orders(sheet) : man(sheet)
+  else if (tab === 'stores') stores(sheet)
+  else if (tab === 'recruits') recruits(sheet)
+  else papers(r, sheet)
+}
+function choose(id) {
+  who = id
+  if (id === null) parade?.group()
+  else parade?.face(id)
+  render()
+}
+
+// --- the next attack
+function orders(sheet) {
+  const m = mission(c),
+    ready = fit(c).length,
+    hurt = c.roster.filter((s) => s.status === 'wounded')
+  sheet.append(el('h2', m.name), el('p', m.brief))
+  sheet.append(line('Pay if we win', money(m.reward)), line('Fit to fight', String(ready)))
+  if (hurt.length) sheet.append(el('p', cap(count(hurt.length, 'man', 'men')) + ' in hospital: ' + hurt.map(surname).join(', ') + '.', 'soft'))
+  sheet.append(
+    el('span', '', 'fill'),
+    button('Plan the attack', () => {
+      currentPlan(c)
+      save()
+      go.plan(c)
+    }, { kind: 'primary', off: !ready }),
+    button('Leave', go.leave, { kind: 'plain' }),
   )
 }
-const gunStats = (w) =>
-  stat(
-    'Damage',
-    w.damage * (w.pellets ?? 1),
-    160,
-    0,
-    String(w.pellets ? w.pellets + '×' + w.damage : w.damage),
-  ) +
-  stat('Range', w.range, 70, 0, w.range + ' m') +
-  stat('Magazine', w.magazine, 100, 0, String(w.magazine)) +
-  stat('Handling', w.speed ?? 1, 1.05, 0.7, Math.round((w.speed ?? 1) * 100) + '%')
 
-export function campaignHub({ onDeploy, onLeave, modal }) {
-  let c = loadCampaign()
-  let tab = 'company'
-  const root = $('#hub')
-  function save() {
-    saveCampaign(c)
-  }
-  function header() {
-    const m = mission(c)
-    const chapter =
-      c.chapter < missions.length ? 'MISSION ' + (c.chapter + 1) + ' / ' + missions.length : 'THE LONG WAR'
-    root.querySelector('.bar').innerHTML =
-      '<h1><i class="brand"></i>ASHLINE COMPANY</h1><span class="funds">' +
-      money(c.money) +
-      '</span><span>' +
-      fit(c).length +
-      ' FIT · ' +
-      c.roster.length +
-      ' ON ROLL</span><button id="hub-leave">SKIRMISH</button>'
-    $('#hub-leave').onclick = () => {
-      root.hidden = true
-      onLeave()
-    }
-    const count = deployed(c).length
-    const spec = setup(c)
-    root.querySelector('.brief').innerHTML =
-      '<button class="read-brief" aria-label="Read the full mission briefing"><label>' +
-      chapter +
-      '</label><h2>' +
-      esc(m.name) +
-      '</h2><p>' +
-      esc(m.brief) +
-      '</p><small>' +
-      count +
-      ' deployed · about ' +
-      spec.enemy.count +
-      ' enemy' +
-      ' · pays ' +
-      money(m.reward) +
-      '</small><span>BRIEFING ' +
-      icon('next') +
-      '</span></button><button class="primary" id="deploy"' +
-      (count ? '' : ' disabled') +
-      '>PLAN DEPLOYMENT ' +
-      icon('next') +
-      '</button>'
-    root.querySelector('.read-brief').onclick = () => {
-      modal.innerHTML =
-        '<label>' +
-        chapter +
-        '</label><h2>' +
-        esc(m.name) +
-        '</h2><p>' +
-        esc(m.brief) +
-        '</p><button class="primary">BACK TO COMPANY</button>'
-      modal.querySelector('button').onclick = () => modal.close()
-      modal.showModal()
-    }
-    $('#deploy').onclick = () => {
-      root.hidden = true
-      onDeploy(c)
-    }
-  }
-  function tabs() {
-    const nav = root.querySelector('nav')
-    nav.innerHTML = ''
-    for (const [id, name] of [
-      ['company', 'Company'],
-      ['quartermaster', 'Quartermaster'],
-      ['depot', 'Depot'],
-      ['archive', 'Archive'],
-    ]) {
-      const b = document.createElement('button')
-      b.textContent = name
-      b.setAttribute('aria-pressed', String(tab === id))
-      b.onclick = () => {
-        tab = id
-        render()
-      }
-      nav.append(b)
-    }
-  }
-  function card(s, extra = '') {
-    const w = weapon(s.weapon)
-    const next = ranks[s.rank + 1]
-    const tags = []
-    if (s.status === 'wounded') tags.push('<em class="hurt">WOUNDED</em>')
-    if (s.reserve) tags.push('<em>RESERVE</em>')
-    return (
-      '<button class="soldier" data-id="' +
-      s.id +
-      '">' +
-      portrait(s) +
-      '<div><strong>' +
-      ranks[s.rank].short +
-      ' ' +
-      esc(s.name) +
-      '</strong><small>' +
-      duties[dutyOf(s)] +
-      ' · ' +
-      w.name +
-      '</small><span class="tags">' +
-      tags.join('') +
-      '</span>' +
-      (next
-        ? '<i class="xp"><b style="width:' +
-          Math.min(100, ((s.xp - ranks[s.rank].xp) / (next.xp - ranks[s.rank].xp)) * 100) +
-          '%"></b></i>'
-        : '') +
-      '</div>' +
-      extra +
-      '</button>'
+// --- one man
+function man(sheet) {
+  const s = c.roster.find((v) => v.id === who)
+  if (!s) return choose(null)
+  const next = ranks[s.rank + 1],
+    w = weapon(s.weapon)
+  sheet.append(el('h2', s.name), el('p', ranks[s.rank].name + ', ' + duties[dutyOf(s)].toLowerCase() + '. ' + (s.battles ? cap(count(s.battles, 'battle')) + ', ' + count(s.kills, 'kill') + '.' : 'Has not seen action.') + (next && s.battles ? ' ' + next.name + ' in ' + Math.max(1, next.xp - s.xp) + ' points.' : '')))
+  sheet.append(
+    line('Aim', grade(s.aim, 0.9, 1.35)),
+    line('Nerve', grade(s.nerve, 0.85, 1.45)),
+    line('Hands', grade(s.handling, 0.94, 1.3)),
+    line('Health', String(s.maxHp)),
+  )
+  sheet.append(el('h3', w.name))
+  const spare = Object.entries(c.armoury).filter(([id, n]) => n > 0 && id !== s.weapon)
+  if (!spare.length) sheet.append(el('p', 'No other guns in the stores.', 'soft'))
+  for (const [id, n] of spare)
+    sheet.append(
+      button('Give him the ' + weapon(id).name + (n > 1 ? ' (' + n + ' left)' : ''), () => {
+        equip(c, s.id, id)
+        changed()
+      }),
     )
-  }
-  function company(pane) {
-    pane.innerHTML =
-      '<div class="cards roll">' +
-      c.roster
-        .map((s) => card(s, '<span class="record">' + s.kills + ' K · ' + s.battles + ' B</span>'))
-        .join('') +
-      '</div>'
-    for (const el of pane.querySelectorAll('.soldier')) el.onclick = () => soldierSheet(Number(el.dataset.id))
-  }
-  function soldierSheet(id) {
-    const s = c.roster.find((v) => v.id === id)
-    if (!s) return
-    const w = weapon(s.weapon)
-    const next = ranks[s.rank + 1]
-    modal.innerHTML =
-      '<label>' +
-      ranks[s.rank].name.toUpperCase() +
-      ' · ' +
-      duties[dutyOf(s)].toUpperCase() +
-      '</label><h2>' +
-      esc(s.name) +
-      '</h2>' +
-      profile(w) +
-      '<div class="stats">' +
-      stat('Aim', s.aim, 1.35) +
-      stat('Nerve', s.nerve, 1.45) +
-      stat('Handling', s.handling, 1.3) +
-      stat('Pace', s.pace, 1.12, 0.9) +
-      stat('Health', s.maxHp, 165, 60, String(s.maxHp)) +
-      '</div><p>' +
-      s.battles +
-      ' battles · ' +
-      s.kills +
-      ' kills · ' +
-      s.xp +
-      ' XP' +
-      (next ? ' · ' + next.name + ' at ' + next.xp : '') +
-      (s.status === 'wounded' ? ' · <strong>Wounded, back after the next mission</strong>' : '') +
-      '</p><h3>' +
-      w.name +
-      '</h3><p class="note">' +
-      traits(w).join(' · ') +
-      '</p><div class="choices" id="arms"></div><h3>Kit</h3><div class="choices" id="kit"></div><div class="choices" id="duty"></div><button class="primary">BACK</button>'
-    const arms = $('#arms')
-    const racks = Object.entries(c.armoury).filter(([gid, n]) => n > 0 && gid !== s.weapon)
-    if (!racks.length)
-      arms.innerHTML = '<small>No spare guns in the armoury. Buy them from the quartermaster.</small>'
-    for (const [gid, n] of racks) {
-      const b = document.createElement('button')
-      b.textContent = 'Take ' + weapon(gid).name + ' (' + n + ')'
-      b.onclick = () => {
-        equip(c, s.id, gid)
-        save()
-        soldierSheet(id)
-        render()
-      }
-      arms.append(b)
-    }
-    const kit = $('#kit')
-    for (const g of gear) {
-      const b = document.createElement('button')
-      b.innerHTML = s[g.id] ? '✓ ' + g.name : g.name + ' · ' + money(g.price)
-      b.title = g.detail
-      b.disabled = !!s[g.id] || c.money < g.price
-      b.onclick = () => {
+  sheet.append(el('h3', 'Kit'))
+  for (const g of gear)
+    if (s[g.id]) sheet.append(el('p', g.name))
+    else {
+      const b = button(g.name + ', ' + money(g.price), () => {
         buyGear(c, s.id, g.id)
-        save()
-        soldierSheet(id)
-        render()
-      }
-      kit.append(b)
+        changed()
+      }, { off: c.money < g.price })
+      b.title = g.detail
+      sheet.append(b)
     }
-    const duty = $('#duty')
-    const medic = document.createElement('button')
-    medic.textContent = s.medic ? 'Stand down as medic' : 'Carry the medical bag'
-    medic.disabled = !s.medic && dutyOf({ weapon: s.weapon }) !== 0
-    medic.onclick = () => {
+  sheet.append(el('h3', 'Duty'))
+  sheet.append(
+    button(c.lead === s.id ? 'Carries the whistle' : 'Give him the whistle', () => {
+      c.lead = c.lead === s.id ? undefined : s.id
+      changed()
+    }, { on: c.lead === s.id }),
+    button(s.medic ? 'Take back the medical bag' : 'Give him the medical bag', () => {
       toggleMedic(c, s.id)
-      save()
-      soldierSheet(id)
-      render()
-    }
-    const bench = document.createElement('button')
-    bench.textContent = s.reserve ? 'Return to the line' : 'Keep in reserve'
-    bench.onclick = () => {
+      changed()
+    }, { off: !s.medic && dutyOf({ weapon: s.weapon }) !== 0 }),
+    button(s.reserve ? 'Bring him back into the line' : 'Rest him next time', () => {
       s.reserve = !s.reserve
       const plan = currentPlan(c)
       if (s.reserve) delete plan.posts[s.id]
       currentPlan(c)
-      save()
-      soldierSheet(id)
-      render()
-    }
-    const leave = document.createElement('button')
-    leave.textContent = 'Discharge'
-    leave.disabled = c.roster.length <= 1
-    leave.onclick = () => {
-      leave.textContent = 'Tap again to discharge ' + s.name
-      leave.onclick = () => {
+      changed()
+    }),
+  )
+  if (c.roster.length > 1)
+    sheet.append(
+      sure('Send him home', 'Send ' + surname(s) + ' home for good', () => {
         dismiss(c, s.id)
         currentPlan(c)
         save()
-        modal.close()
+        who = null
+        pose()
         render()
-      }
-    }
-    duty.append(medic, bench, leave)
-    modal.querySelector('.primary').onclick = () => modal.close()
-    if (!modal.open) modal.showModal()
-  }
-  function quartermaster(pane) {
-    const open = stock(c)
-    pane.innerHTML =
-      '<p class="lead">Sergeant Corrigan will get you anything, for a price. Guns go to the armoury; hand them out from a soldier’s sheet. Kit is bought per man.</p><div class="cards wide"></div>'
-    const list = pane.querySelector('.cards')
-    for (const w of weapons) {
-      if (!w.price) continue
-      const available = open.includes(w)
-      const owned = c.armoury[w.id] ?? 0
-      const el = document.createElement('div')
-      el.className = 'gun' + (available ? '' : ' locked')
-      el.innerHTML =
-        '<div><strong>' +
-        w.name +
-        '</strong><small>' +
-        w.origin +
-        ' · ' +
-        w.kind +
-        (owned ? ' · ' + owned + ' in armoury' : '') +
-        '</small>' +
-        profile(w) +
-        '<p>' +
-        w.detail +
-        '</p><div class="stats">' +
-        gunStats(w) +
-        '</div><small class="note">' +
-        traits(w).join(' · ') +
-        '</small></div>'
-      const b = document.createElement('button')
-      b.className = 'buy'
-      b.textContent = available ? 'BUY · ' + money(w.price) : 'LATER IN THE WAR'
-      b.disabled = !available || c.money < w.price
-      b.onclick = () => {
-        if (buyWeapon(c, w.id)) {
-          save()
-          render()
-        }
-      }
-      el.append(b)
-      list.append(el)
-    }
-  }
-  function depot(pane) {
-    pane.innerHTML =
-      '<p class="lead">Volunteers waiting at the depot. A new group arrives after every battle. Later on, the odd corporal back from hospital asks to join, and he knows his worth.</p><div class="cards"></div>'
-    const list = pane.querySelector('.cards')
-    if (!c.recruits.length)
-      list.innerHTML = '<p class="lead">No one is waiting. Check after the next battle.</p>'
-    for (const r of c.recruits) {
-      const el = document.createElement('div')
-      el.className = 'recruit'
-      el.innerHTML =
-        card(r) +
-        '<div class="stats">' +
-        stat('Aim', r.aim, 1.35) +
-        stat('Nerve', r.nerve, 1.45) +
-        stat('Handling', r.handling, 1.3) +
-        stat('Health', r.maxHp, 165, 60, String(r.maxHp)) +
-        '</div>'
-      const b = document.createElement('button')
-      b.className = 'buy'
-      b.textContent = 'HIRE · ' + money(r.price)
-      b.disabled = c.money < r.price || c.roster.length >= 40
-      b.onclick = () => {
-        if (hire(c, r.id)) {
-          currentPlan(c)
-          save()
-          render()
-        }
-      }
-      el.append(b)
-      list.append(el)
-    }
-  }
-  function archive(pane) {
-    pane.innerHTML =
-      codex
-        .map(
-          (e) =>
-            '<article><h3>' +
-            e.title +
-            '</h3>' +
-            e.text.map((t) => '<p>' + t + '</p>').join('') +
-            '</article>',
-        )
-        .join('') +
-      '<article><h3>Roll of Honour</h3>' +
-      (c.fallen.length
-        ? c.fallen
-            .map(
-              (f) =>
-                '<p>' +
-                ranks[f.rank].short +
-                ' ' +
-                esc(f.name) +
-                ' · ' +
-                f.kills +
-                ' kills · fell at ' +
-                esc(f.mission) +
-                '</p>',
-            )
-            .join('')
-        : '<p>No names yet.</p>') +
-      '</article><article><h3>War Diary</h3>' +
-      (c.log.length
-        ? c.log
-            .map(
-              (l) =>
-                '<p>' +
-                esc(l.mission) +
-                ' · ' +
-                (l.won ? 'Victory' : 'Repulsed') +
-                ' · ' +
-                money(l.pay) +
-                ' · ' +
-                l.lost +
-                ' lost</p>',
-            )
-            .join('')
-        : '<p>The diary is empty.</p>') +
-      '</article><button id="restart">START A NEW CAMPAIGN</button>'
-    $('#restart').onclick = () => {
-      $('#restart').textContent = 'TAP AGAIN: THE CURRENT COMPANY WILL BE LOST'
-      $('#restart').onclick = () => {
-        c = newCampaign()
-        save()
-        tab = 'company'
-        render()
-      }
-    }
-  }
-  function render() {
-    header()
-    tabs()
-    const pane = root.querySelector('.pane')
-    pane.scrollTop = 0
-    ;({ company, quartermaster, depot, archive })[tab](pane)
-  }
-  return {
-    get campaign() {
-      return c
-    },
-    open() {
-      c ??= loadCampaign()
-      if (!c) {
-        c = newCampaign()
-        save()
-        root.hidden = false
-        render()
-        intro()
-        return
-      }
-      root.hidden = false
-      render()
-    },
-    save,
-    // Settle the battle, save, and show what it cost and what it earned.
-    debrief(s) {
-      const name = mission(c).name
-      const report = settle(c, s)
-      save()
-      root.hidden = false
-      tab = 'company'
-      render()
-      const line = (e) =>
-        '<li><strong>' +
-        esc(e.name) +
-        '</strong> · ' +
-        e.kills +
-        ' kills · +' +
-        e.xp +
-        ' XP' +
-        (e.promoted ? ' · <b class="up">promoted ' + e.promoted + '</b>' : '') +
-        (e.boosts.length ? ' · ' + e.boosts.filter(Boolean).join(', ') + ' up' : '') +
-        '</li>'
-      modal.innerHTML =
-        '<label>AFTER ACTION / ' +
-        esc(name).toUpperCase() +
-        '</label><h2>' +
-        (report.won ? 'VICTORY' : report.winner === 2 ? 'STALEMATE' : 'REPULSED') +
-        '</h2><p>Pay ' +
-        money(report.pay.base) +
-        ' · bounties ' +
-        money(report.pay.kills) +
-        ' · ground ' +
-        money(report.pay.flags) +
-        ' · <strong>' +
-        money(report.pay.total) +
-        '</strong></p>' +
-        (report.soldiers.length
-          ? '<h3>Came back</h3><ul>' + report.soldiers.map(line).join('') + '</ul>'
-          : '') +
-        (report.wounded.length ? '<h3>Wounded</h3><ul>' + report.wounded.map(line).join('') + '</ul>' : '') +
-        (report.fallen.length
-          ? '<h3>Killed in action</h3><ul class="fallen">' + report.fallen.map(line).join('') + '</ul>'
-          : '') +
-        (report.replacements
-          ? '<p>The depot sent ' + report.replacements + ' conscripts to keep the company alive.</p>'
-          : '') +
-        '<button class="primary">RETURN TO COMPANY</button>'
-      modal.classList.add('debrief')
-      modal.addEventListener('close', () => modal.classList.remove('debrief'), { once: true })
-      modal.querySelector('.primary').onclick = () => modal.close()
-      if (!modal.open) modal.showModal()
-    },
-  }
-  function intro() {
-    modal.innerHTML =
-      '<label>PICARDY, NOVEMBER 1917 · BLACK RIDGE</label><h2>THE ASHLINE COMPANY</h2>' +
-      codex[0].text.map((t) => '<p>' + t + '</p>').join('') +
-      '<p>You have five men, five old Lebel rifles and a ridge to hold for people who will not tell you why. Win missions to earn the Bureau’s pay, buy better guns from the quartermaster and recruit at the depot. Soldiers who live grow into veterans. The dead stay dead.</p><button class="primary">TAKE COMMAND</button>'
-    modal.querySelector('.primary').onclick = () => modal.close()
-    modal.showModal()
-  }
+      }),
+    )
+  sheet.append(button('Back to the company', () => choose(null), { kind: 'plain stay' }))
 }
+function changed() {
+  save()
+  const keep = root().querySelector('.sheet').scrollTop
+  if (parade && tab === 'company') {
+    parade.company(line_up(), lastLoss(), false)
+    parade.face(who)
+  }
+  render()
+  root().querySelector('.sheet').scrollTop = keep
+}
+
+// --- one gun at a time on the bench
+let shelf = 'smle'
+function stores(sheet) {
+  const open = stock(c),
+    w = weapon(shelf),
+    available = open.includes(w),
+    owned = c.armoury[w.id] ?? 0
+  const list = el('div', '', 'shelf')
+  for (const g of weapons.filter((v) => v.price)) {
+    const b = button('', () => {
+      shelf = g.id
+      parade?.gun(weaponIndex(g.id))
+      const at = root().querySelector('.shelf').scrollTop
+      render()
+      root().querySelector('.shelf').scrollTop = at
+    }, { on: g.id === shelf })
+    b.append(el('span', g.name), el('b', open.includes(g) ? money(g.price) : 'later'))
+    if (!open.includes(g)) b.classList.add('later')
+    list.append(b)
+  }
+  root().append(list)
+  sheet.append(el('h2', w.name), el('p', w.origin + '. ' + w.detail))
+  sheet.append(line('Damage', String(w.pellets ? w.pellets + ' × ' + w.damage : w.damage)), line('Range', w.range + ' m'), line('Magazine', String(w.magazine)))
+  sheet.append(el('p', cap(traits(w).join(', ')) + '.', 'soft'))
+  if (owned) sheet.append(el('p', cap(count(owned, 'one', 'of them')).replace('One one', 'One') + ' in the stores, waiting for a man.', 'brass'))
+  sheet.append(
+    el('span', '', 'fill'),
+    button(available ? 'Buy it for ' + money(w.price) : 'Not to be had yet', () => {
+      if (buyWeapon(c, w.id)) {
+        save()
+        render()
+      }
+    }, { kind: 'primary', off: !available || c.money < w.price }),
+  )
+}
+
+// --- volunteers
+function recruits(sheet) {
+  if (!c.recruits.length) {
+    sheet.append(el('h2', 'Nobody waiting'), el('p', 'More men come up the road after the next battle.'))
+    return
+  }
+  const s = c.recruits.find((r) => r.id === who)
+  if (!s) {
+    sheet.append(el('h2', cap(count(c.recruits.length, 'volunteer'))), el('p', 'They came up from the depot last night. Tap a man to talk to him.'))
+    for (const r of c.recruits) {
+      const b = button('', () => choose(r.id), { kind: 'person' })
+      b.append(el('span', r.name), el('b', money(r.price)))
+      sheet.append(b)
+    }
+    return
+  }
+  sheet.append(
+    el('h2', s.name),
+    el('p', s.rank ? ranks[s.rank].name + ', back from hospital. He knows his worth.' : 'Private. Fresh from the depot.'),
+    line('Aim', grade(s.aim, 0.9, 1.35)),
+    line('Nerve', grade(s.nerve, 0.85, 1.45)),
+    line('Hands', grade(s.handling, 0.94, 1.3)),
+    line('Health', String(s.maxHp)),
+    el('span', '', 'fill'),
+    button('Take him on for ' + money(s.price), () => {
+      if (!hire(c, s.id)) return
+      currentPlan(c)
+      save()
+      who = null
+      pose()
+      render()
+    }, { kind: 'primary', off: c.money < s.price || c.roster.length >= 40 }),
+    button('Back', () => choose(null), { kind: 'plain' }),
+  )
+}
+
+// --- papers
+function papers(r, sheet) {
+  sheet.remove()
+  const page = el('article', '', 'papers')
+  const part = (title, ...text) => {
+    const s = el('section')
+    s.append(el('h2', title), ...text.map((t) => el('p', t)))
+    page.append(s)
+  }
+  part('War diary', ...(c.log.length ? c.log.map((l) => l.mission + '. ' + (l.won ? 'We held.' : 'We were driven off.') + ' ' + (l.lost ? cap(count(l.lost, 'man', 'men')) + ' lost.' : 'No one lost.')) : ['Nothing written yet.']))
+  part('Fallen', ...(c.fallen.length ? c.fallen.map((f) => ranks[f.rank].name + ' ' + f.name + ', at ' + f.mission + ', after ' + count(f.battles, 'battle') + '.') : ['No names. Long may it last.']))
+  for (const e of codex) part(e.title, ...e.text)
+  const end = el('section')
+  end.append(
+    sure('Begin a new campaign', 'This company will be gone. Begin again', () => {
+      c = newCampaign()
+      hub.campaign = c
+      save()
+      tab = 'company'
+      who = null
+      pose()
+      render()
+      intro()
+    }),
+  )
+  page.append(end)
+  r.append(page)
+}
+function intro() {
+  dialog(
+    el('h2', 'Five men and a ridge'),
+    ...codex[0].text.map((t) => el('p', t)),
+    el('p', 'You have five men and five old Lebel rifles, and people who pay in francs and will not say why the ridge matters. Win, and there is money for guns and recruits. Men who live get better. Men who die stay dead.'),
+    button('Take command', () => $('#modal').close(), { kind: 'primary' }),
+  )
+}
+
+// --- what it cost
+function result(s) {
+  const report = settle(c, s)
+  save()
+  tab = 'company'
+  who = null
+  pose()
+  render()
+  const m = $('#modal')
+  const list = el('div', '', 'names')
+  const add = (e, text, tone = '') => {
+    const p = el('p', '', tone)
+    p.append(el('b', e.name), ' ' + text)
+    list.append(p)
+  }
+  for (const e of report.fallen) add(e, 'was killed.', 'lost')
+  for (const e of report.wounded) add(e, 'was wounded and misses the next battle.', 'hurt')
+  for (const e of report.soldiers) {
+    const up = e.boosts.filter(Boolean)
+    add(e, (e.promoted ? 'is now ' + e.promoted + '. ' : 'came back. ') + (e.kills ? cap(count(e.kills, 'kill')) + '. ' : '') + (up.length ? 'Better ' + up.join(', ').toLowerCase() + '.' : ''), e.promoted ? 'brass' : '')
+  }
+  if (report.replacements) list.append(el('p', 'The depot has sent ' + count(report.replacements, 'conscript') + ' to keep the company alive.'))
+  dialog(
+    el('h2', report.won ? 'We held the ridge' : s.retreat ? 'We fell back' : report.winner === 2 ? 'Nobody won' : 'They took the ridge'),
+    el('p', report.fallen.length ? cap(count(report.fallen.length, 'man', 'men')) + ' will not be in the next photograph.' : 'Everyone is accounted for.'),
+    list,
+    line('Paid', money(report.pay.total)),
+    button('Back to the company', () => m.close(), { kind: 'primary' }),
+  )
+}
+
+export const hub = {
+  campaign: c,
+  save,
+  open(p, routes) {
+    parade = p
+    go = routes
+    who = null
+    tab = 'company'
+    const fresh = !c
+    if (fresh) {
+      c = hub.campaign = newCampaign()
+      save()
+    }
+    pose()
+    render()
+    if (fresh) intro()
+  },
+  debrief(p, s, routes) {
+    parade = p
+    go = routes
+    result(s)
+  },
+}
+void depot
+void missions

@@ -6,117 +6,39 @@
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no"
     />
-    <meta name="theme-color" content="#101416" />
+    <meta name="theme-color" content="#141d27" />
     <link rel="icon" href="/insignia.svg" />
-    <title>Ashline • Black Ridge</title>
+    <title>Ashline</title>
   </head>
   <body>
-    <main id="plan">
-      <aside>
-        <header>
-          <h1><i class="brand"></i>ASHLINE</h1>
-        </header>
-        <section>
-          <div class="modes">
-            <button data-mode="skirmish" aria-pressed="true">SKIRMISH</button>
-            <button data-mode="campaign" aria-pressed="false">CAMPAIGN</button>
-          </div>
-          <div class="roster">
-            <label for="strength" id="size-label">MATCH SIZE</label><select id="strength" aria-label="Match size"></select>
-            <label id="mission-label" hidden></label><button id="company" hidden>COMPANY</button>
-          </div>
-          <div id="roster-nav" hidden></div>
-          <div id="roles"></div>
-          <button id="start">BEGIN ASSAULT <i data-icon="next"></i></button>
-          <div class="lottery"><i data-icon="random"></i>Random soldier on deployment</div>
-        </section>
-      </aside>
-      <div id="map">
-        <canvas id="model" width="1344" height="896" aria-hidden="true" hidden></canvas>
-        <canvas id="terrain" aria-hidden="true" width="1080" height="720" hidden></canvas>
-        <div class="grid"></div>
-        <div class="location">
-          <label><b></b><span id="sector">SECTOR 07</span></label>
-          <h2>BLACK RIDGE</h2>
-        </div>
-        <div class="tools">
-          <button id="roster-toggle" aria-label="Browse all individual soldiers" aria-pressed="false" title="Individual soldiers" data-icon="people"></button>
-          <button id="unit-count" aria-label="Force count" title="Deployed soldiers">25</button>
-          <button
-            id="routes"
-            aria-label="Show all routes"
-            aria-pressed="true"
-            title="Show all routes"
-            data-icon="routes"
-          ></button>
-          <button
-            id="sight"
-            data-icon="binoculars"
-            aria-pressed="false"
-            aria-label="Inspect terrain and firing lanes"
-            title="Terrain and firing lanes"
-          ></button>
-          <button id="labels-btn" aria-label="Cycle tactical labels" title="Toggle tactical labels" data-icon="labels"></button>
-          <button id="tilt" aria-label="Toggle angled 3D terrain" aria-pressed="true" title="Toggle angled terrain">3D</button>
-          <button aria-label="Toggle audio" id="sound"></button>
-          <button aria-label="Field manual" id="help" data-icon="help"></button>
-        </div>
-        <div class="zoom-bar">
-          <button id="zoom-in" aria-label="Zoom in" title="Zoom in" data-icon="zoomIn"></button>
-          <button id="zoom-reset" aria-label="Reset map zoom" title="Reset zoom">1×</button>
-          <button id="zoom-out" aria-label="Zoom out" title="Zoom out" data-icon="zoomOut"></button>
-        </div>
-        <div class="zone hostile"><span>ENEMY LINE</span></div>
-        <div class="zone home"><span>DEPLOYMENT ZONE</span></div>
-        <svg id="paths" width="100%" height="100%"></svg>
-        <div id="markers"></div>
-        <div id="callouts"></div>
-        <div id="sub-bar" hidden></div>
-        <div id="form-pop" hidden></div>
-        <footer>
-          <button id="plans"><i data-icon="routes"></i> PLANS</button>
-          <div id="command-bar" role="toolbar" aria-label="Tactical orders">
-            <button data-order="move"><i data-icon="move"></i><span>MOVE</span></button>
-            <button data-order="attack"><i data-icon="attack"></i><span>ATTACK</span></button>
-            <button data-order="defend"><i data-icon="shield"></i><span>DEFEND</span></button>
-            <button data-order="heal"><i data-icon="plus"></i><span>HEAL</span></button>
-            <button data-order="retreat"><i data-icon="retreat"></i><span>RETREAT</span></button>
-          </div>
-          <button id="benchmark"><i data-icon="gauge"></i> BENCHMARK</button>
-        </footer>
-      </div>
-    </main>
-    <div id="live" hidden>
-      <canvas id="view"></canvas>
+    <canvas id="view"></canvas>
+    <section id="title" class="screen">
+      <h1>Ashline</h1>
+      <p id="where"></p>
+      <nav id="menu"></nav>
+    </section>
+    <section id="hub" class="screen" hidden></section>
+    <section id="table" class="screen" hidden></section>
+    <section id="live" hidden>
       <canvas id="overlay"></canvas>
       <div id="input"></div>
-      <div id="identity">
-        <div class="tag"><em id="insignia"></em><b></b></div>
-        <div class="health"><i></i></div>
-        <div class="count"><em data-icon="people"></em><span></span></div>
-        <div id="guide" class="count"></div>
-      </div>
+      <div id="self"><b></b><i><s></s></i></div>
       <div id="score"></div>
-      <div id="timer"></div>
-      <button id="pause" aria-label="Pause" data-icon="pause"></button>
-      <button id="swap"><i data-icon="random"></i><span>SWAP</span></button>
-      <div id="status"></div>
-      <div id="stick"><i></i><div id="sprint" hidden><span>SPRINT</span></div></div>
+      <div id="guide"></div>
+      <div id="status" role="status"></div>
+      <button id="chart" data-icon="map" aria-label="Open the map"></button>
+      <button id="pause" data-icon="pause" aria-label="Pause"></button>
+      <button id="swap">Change soldier</button>
+      <div id="stick"><i></i></div>
       <button class="pad" id="smoke" data-icon="smoke" aria-label="Throw smoke"></button>
-      <button class="pad" id="frag" data-icon="frag" aria-label="Throw fragmentation grenade"></button>
+      <button class="pad" id="frag" data-icon="frag" aria-label="Throw a grenade"></button>
       <button class="pad" id="duck" data-icon="duck" aria-label="Crouch"></button>
       <button class="pad" id="aim" data-icon="scope" aria-label="Aim"></button>
       <button class="pad" id="fire" data-icon="bullet" aria-label="Fire"></button>
-      <button id="reload" aria-label="Reload"><i data-icon="reset"></i><b></b></button>
-    </div>
-    <div id="hub" hidden>
-      <div class="bar"></div>
-      <nav></nav>
-      <div class="pane"></div>
-      <div class="brief"></div>
-    </div>
+      <button id="reload" aria-label="Reload"><b></b></button>
+    </section>
     <dialog id="modal"></dialog>
-    <div id="portrait" hidden>ROTATE TO LANDSCAPE</div>
+    <div id="portrait"><p>Turn your phone on its side.</p></div>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

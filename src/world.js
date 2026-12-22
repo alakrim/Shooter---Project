@@ -110,14 +110,9 @@ function put(mesh, x, y, z, rx, ry, rz, w = 1, h = 1, d = 1, tint) {
   mesh.setMatrixAt(mesh.count++, obj.matrix)
 }
 export class World {
-  constructor(canvas) {
-    const renderer = (this.renderer = new T.WebGLRenderer({
-      canvas,
-      antialias: true,
-      powerPreference: 'high-performance',
-      alpha: false,
-      stencil: true,
-    }))
+  constructor(renderer) {
+    // Menus and battle share one WebGL context. See stage.js.
+    this.renderer = renderer
     this.scale = 1
     this.resize()
     this.cam = new T.PerspectiveCamera(54, innerWidth / innerHeight, 0.055, 76)
@@ -1158,6 +1153,7 @@ export class World {
     // Interpolate between host ticks without advancing the simulation.
     this.renderTick = clamp(this.renderTick + dt * 30, s.tick, s.tick + 1)
     // Smooth only visual poses between simulation ticks. Bullet tests stay authoritative.
+    this.renderer.toneMapping = T.NoToneMapping
     if (this.follow !== p.id) {
       this.follow = p.id
       if (this.motions?.length !== s.units.length || !this.renderTick) this.motions = s.units.map(newMotion)
@@ -1269,6 +1265,53 @@ export class World {
   }
   // Pose and draw one man. Everything here is presentation: the simulation
   // only knows where he stands, where he looks and what he is doing.
+  // The men on their own, for the menus: no player, no shoulder camera.
+  // props are guns laid out in the open: [{ gun, p, q }].
+  tableau(s, { eye, look, fov }, dt, props = []) {
+    const { cam } = this,
+      yaw = Math.atan2(look.x - eye.x, eye.z - look.z)
+    this.renderer.toneMapping = T.NoToneMapping
+    this.obstacles = s.obstacles
+    this.renderTick = s.tick
+    this.follow = -1
+    if (this.motions?.owner !== s.units) {
+      this.motions = s.units.map(newMotion)
+      this.motions.owner = s.units
+      this.outfits = []
+      // Let everyone find his feet before the shutter opens.
+      for (const u of s.units) for (let i = 0; i < 40; i++) drive(Object.assign(this.motions[u.id], { dt: 0.05 }), u, 0.05, { ready: u.ready })
+    }
+    for (const u of s.units) {
+      const g = this.motions[u.id]
+      g.dt = dt
+      drive(g, u, dt, { ready: u.ready })
+    }
+    cam.position.set(eye.x, Math.max(eye.y, height(eye.x, eye.z) + 0.3), eye.z)
+    cam.rotation.set(Math.atan2(look.y - eye.y, Math.hypot(look.x - eye.x, look.z - eye.z)), -yaw, 0, 'YXZ')
+    this.sky.position.copy(cam.position)
+    this.time.value += dt
+    this.weather(s.tick, 1, eye.x)
+    cam.aspect = innerWidth / innerHeight
+    cam.fov = fov
+    cam.updateProjectionMatrix()
+    cam.updateMatrixWorld()
+    for (const mesh of this.pools) mesh.count = 0
+    this.army.begin()
+    const a = Math.sin(yaw),
+      b = Math.cos(yaw)
+    for (const u of s.units) this.soldier(s, u, null, {}, { a, b, yaw, back: 0, zoom: fov < 38 })
+    for (const v of props) this.army.arm(v.gun, 0, v.p, v.q)
+    this.army.finish()
+    this.effects(s, dt, yaw)
+    for (const mesh of this.pools) {
+      mesh.visible = mesh.count > 0
+      if (!mesh.visible) continue
+      mesh.instanceMatrix.needsUpdate = true
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+    }
+    this.field.cull(cam, this.renderer.shadowMap.needsUpdate, s.destroyed)
+    this.renderer.render(this.scene, cam)
+  }
   soldier(s, u, p, input, { a, b, yaw, back, zoom }) {
     const { army, cam } = this
     const g = this.motions[u.id],
@@ -1287,7 +1330,7 @@ export class World {
       wound = this.wounds[u.id]
     const lod = own || forward < (zoom ? 15 : 7) ? 0 : forward < (zoom ? 42 : 20) ? 1 : 2
     const tone = (u.id * 0.618034) % 1,
-      mask = (this.outfits[u.id] ??= outfit({
+      mask = u.kit ?? (this.outfits[u.id] ??= outfit({
         id: u.id + (u.name?.length ?? 0) * 31,
         role: u.role,
         // Soft caps are for campaign men nobody has bought a helmet for.

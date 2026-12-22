@@ -1,8 +1,8 @@
 import { advance, step } from './battle.js'
 import { sizes, drill, frameStats } from './drill.js'
 import { benchmarkWorld } from './play.js'
+import { button, el } from './ui.js'
 import { version } from '../package.json'
-import './benchmark.css'
 
 const key = 'ashline.benchmark.' + version
 const warmup = 1500,
@@ -79,7 +79,6 @@ async function copy(button, report) {
 
 export function benchmark() {
   const modal = $('#modal'),
-    plan = $('#plan'),
     live = $('#live')
   let frame = 0,
     world,
@@ -96,7 +95,6 @@ export function benchmark() {
       world.resize()
       world = null
     }
-    plan.hidden = false
     live.hidden = true
     live.classList.remove('testing')
     modal.classList.remove('running')
@@ -149,7 +147,7 @@ export function benchmark() {
       resolution: view.width + '×' + view.height,
       rows: [],
     }
-    plan.hidden = true
+    for (const id of ['title', 'hub', 'table']) $('#' + id).hidden = true
     live.hidden = false
     live.classList.add('testing')
     modal.classList.add('running')
