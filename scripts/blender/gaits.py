@@ -12,11 +12,10 @@ import numpy as np
 
 CLIPS = {
     'walk': ['139_28', '139_30', '02_01', '07_01', '08_01', '35_01'],
-    'jog': ['127_04', '16_35', '16_45', '35_24', '104_01'],
-    'run': ['09_01', '09_02', '09_03', '16_55', '127_03', '139_10'],
+    'run': ['09_01', '09_02', '09_03', '16_55', '127_03', '139_10', '16_35', '16_45', '35_24', '104_01'],
     'crouch': ['136_09', '136_10'],
 }
-SPEED = {'walk': (0.9, 1.9), 'jog': (2.2, 3.6), 'run': (3.6, 7), 'crouch': (0.5, 1.6)}
+SPEED = {'walk': (0.9, 1.9), 'run': (2.6, 7), 'crouch': (0.5, 1.6)}
 
 
 def load(path):
@@ -90,13 +89,13 @@ for gait, clips in CLIPS.items():
         strikes = {}
         for s in 'lr':
             a = smooth(ahead[s][:, None], 3)[:, 0]
-            strikes[s] = [i for i in range(4, len(a) - 4) if a[i] == a[i - 4:i + 5].max() and a[i] > 0.05]
+            strikes[s] = [i for i in range(2, len(a) - 2) if a[i] == a[max(0, i - 9):i + 10].max() and a[i] > 0.05]
         for i, k in zip(strikes['l'], strikes['l'][1:]):
             T = (k - i) * dt
             v = speed[i:k].mean()
             lo, hi = SPEED[gait]
             turn = abs(np.arctan2(np.sin(head[k] - head[i]), np.cos(head[k] - head[i])))
-            if not 0.3 < T < 1.9 or not lo < v < hi or turn > 0.22:
+            if not (0.55 if gait == 'run' else 0.8) < T < 1.9 or not lo < v < hi or turn > 0.22:
                 continue
             h = head[i] + np.linspace(0, 1, k - i + 1) * np.arctan2(np.sin(head[k] - head[i]), np.cos(head[k] - head[i]))
             c, s_ = np.cos(h), np.sin(h)

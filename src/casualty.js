@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { clamp } from './navigation.js'
 import { height, random } from './ground.js'
-import { solveLeg, stepPose, strideLength } from './stride.js'
+import { limbs, solveLeg, stepPose, strideLength } from './stride.js'
 
 const up = new T.Vector3(0, 1, 0),
   down = new T.Vector3(0, -1, 0)
@@ -12,6 +12,8 @@ const delta = new T.Vector3(),
   pivot = new T.Vector3()
 const spin = new T.Quaternion(),
   swivel = new T.Quaternion()
+// Hips to the base of the skull.
+const trunk = 0.62
 const hz = 45,
   frames = 63
 const ease = (t) => {
@@ -82,24 +84,24 @@ export function collapse(u, hit, field, obstacles) {
   const vx = Math.sin(gait) * momentum + (hit?.dx ?? -sn) * shove + cs * bias
   const vz = -Math.cos(gait) * momentum + (hit?.dz ?? cs) * shove + sn * bias
   const hop = hit?.blast ? hit.power * 0.94 : 0
-  const y = ground(x, z) + 0.852 - 0.34 * crouch - 0.07 * u.suppression
-  const hip = joint(x, y, z, 0.189, vx * 0.71, hop - 0.21, vz * 0.71)
-  const neck = joint(x + sn * 0.083, y + 0.741, z - cs * 0.083, 0.222, vx * 1.41, hop, vz * 1.41)
+  const y = ground(x, z) + limbs.hip - 0.3 * crouch - 0.07 * u.suppression
+  const hip = joint(x, y, z, 0.15, vx * 0.71, hop - 0.21, vz * 0.71)
+  const neck = joint(x + sn * 0.083, y + trunk, z - cs * 0.083, 0.165, vx * 1.41, hop, vz * 1.41)
   const nodes = [hip, neck]
   const legs = []
   for (const sign of [-1, 1]) {
-    const hx = x + cs * sign * 0.129,
-      hz = z + sn * sign * 0.129
+    const hx = x + cs * sign * limbs.spread,
+      hz = z + sn * sign * limbs.spread
     const leg = {}
-    stepPose(u.cycle + u.id * 2.39, sign, strideLength(crouch, run), moving, leg, run)
+    stepPose(u.cycle + u.id * 2.39, sign, strideLength(crouch, run ? 4.8 : crouch ? 1.3 : 2.8), moving, leg, run)
     const fx = hx + Math.sin(gait) * leg.forward,
       fz = hz - Math.cos(gait) * leg.forward
-    const fy = ground(fx, fz) + 0.098 + leg.lift
+    const fy = ground(fx, fz) + limbs.ankle + 0.02 + leg.lift
     solveLeg(y - fy, leg.forward * Math.cos(gait - yaw), leg)
     const knee = joint(
-      hx + sn * 0.425 * Math.sin(leg.upper),
-      y - 0.425 * Math.cos(leg.upper),
-      hz - cs * 0.425 * Math.sin(leg.upper),
+      hx + sn * limbs.thigh * Math.sin(leg.upper),
+      y - limbs.thigh * Math.cos(leg.upper),
+      hz - cs * limbs.thigh * Math.sin(leg.upper),
       0.116,
       sn * 0.74 + cs * sign * 0.28,
       -0.45,
@@ -122,15 +124,15 @@ export function collapse(u, hit, field, obstacles) {
         pos.y -= 9.81 / (hz * hz)
       }
       for (let pass = 0; pass < 4; pass++) {
-        connect(hip.pos, neck.pos, 0.748, 0.41)
+        connect(hip.pos, neck.pos, trunk, 0.41)
         axis.subVectors(neck.pos, hip.pos).normalize()
         orient(spin, axis, yaw + twist * ease(f / 29))
         axis.copy(right).applyQuaternion(spin)
         for (const { sign, knee, foot, extension } of legs) {
-          pivot.copy(hip.pos).addScaledVector(axis, 0.129 * sign)
-          connect(pivot, knee.pos, 0.425, 0.17)
-          hip.pos.lerp(delta.copy(pivot).addScaledVector(axis, -0.129 * sign), 0.5)
-          connect(knee.pos, foot.pos, 0.34, 0.43)
+          pivot.copy(hip.pos).addScaledVector(axis, limbs.spread * sign)
+          connect(pivot, knee.pos, limbs.thigh, 0.17)
+          hip.pos.lerp(delta.copy(pivot).addScaledVector(axis, -limbs.spread * sign), 0.5)
+          connect(knee.pos, foot.pos, limbs.shin, 0.43)
           connect(hip.pos, foot.pos, 0.31, 0.16, true)
           // Knees can buckle, but can't fold through the chest.
           connect(neck.pos, knee.pos, 0.87, 0.2, true)
@@ -170,7 +172,7 @@ export function collapse(u, hit, field, obstacles) {
     for (let j = 0; j < 2; j++) {
       const part = parts[j],
         { sign, splay } = legs[j]
-      part.hip.copy(pts[0]).addScaledVector(axis, 0.129 * sign)
+      part.hip.copy(pts[0]).addScaledVector(axis, limbs.spread * sign)
       part.knee = pts[2 + j * 2]
       part.foot = pts[3 + j * 2]
       spin.setFromAxisAngle(up, -yaw + splay * ease(t / 31))
@@ -204,12 +206,12 @@ function dropGun(u, ground, walls, rand) {
   const final = center.pos
   const front = ground(final.x + sn * 0.65, final.z - cs * 0.65)
   const rear = ground(final.x - sn * 0.65, final.z + cs * 0.65)
-  final.y = Math.max(ground(final.x, final.z), (front + rear) * 0.5) + 0.086
+  final.y = Math.max(ground(final.x, final.z), (front + rear) * 0.5) + 0.035
   const rotation = new T.Quaternion().setFromEuler(
     new T.Euler(Math.atan2(front - rear, 1.3), -yaw, side * 1.48, 'YXZ'),
   )
   const gun = { position: new T.Vector3(), rotation: new T.Quaternion() }
-  const grip = new T.Vector3(0.204, 0.47, -0.698)
+  const grip = new T.Vector3(0.15, 0.31, -0.3)
   return (age, pose) => {
     const t = clamp((age - 0.035) / 0.63, 0, 1)
     gun.position
@@ -219,7 +221,6 @@ function dropGun(u, ground, walls, rand) {
       .lerp(final, t * t)
     gun.position.y += 0.14 * Math.sin(t * Math.PI)
     gun.rotation.copy(pose.rotation).slerp(rotation, ease(t))
-    gun.position.sub(delta.copy(grip).applyQuaternion(gun.rotation))
     return gun
   }
 }

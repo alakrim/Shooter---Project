@@ -41,7 +41,7 @@ W, full = human.weights(len(V))
 for s, sign in (('l', 1), ('r', -1)):
     palm = np.cross(J['index_01_' + s][0] - J['hand_' + s][0], J['pinky_01_' + s][0] - J['hand_' + s][0]) * sign
     palm /= np.linalg.norm(palm)
-    for finger, bends in dict(index=(0.75, 0.95, 0.6), middle=(0.95, 1.1, 0.7), ring=(1.0, 1.1, 0.7), pinky=(1.0, 1.1, 0.7), thumb=(0.25, 0.4, 0.5)).items():
+    for finger, bends in dict(index=(0.85, 1.05, 0.7), middle=(0.95, 1.1, 0.75), ring=(1.0, 1.1, 0.75), pinky=(1.05, 1.1, 0.75), thumb=(0.2, 0.45, 0.6)).items():
         for k, a in enumerate(bends, 1):
             name = f'{finger}_0{k}_{s}'
             d = J[name][1] - J[name][0]
@@ -78,9 +78,11 @@ def skirt_weights(v, w, top, length):
     k = k * k * (3 - 2 * k)
     left = np.clip(v[:, 0] / 0.2 + 0.5, 0, 1)
     out = w * (1 - k)[:, None]
-    out[:, I['pelvis']] += k * 0.34
-    out[:, I['thighL']] += k * 0.66 * left
-    out[:, I['thighR']] += k * 0.66 * (1 - left)
+    # In front the cloth lies on the thighs; behind, it mostly hangs.
+    hang = 0.10 + 0.42 * np.clip(v[:, 1] / 0.16 + 0.45, 0, 1)
+    out[:, I['pelvis']] += k * hang
+    out[:, I['thighL']] += k * (1 - hang) * left
+    out[:, I['thighR']] += k * (1 - hang) * (1 - left)
     return out
 
 
@@ -120,7 +122,12 @@ tr = subdivide((tv, tf), 2)
 p = tr[0]
 fold = 0.0035 * np.sin(p[:, 2] * 95 + 3 * np.sin(p[:, 0] * 30) + 2.2 * np.sin(p[:, 1] * 24)) + 0.0025 * np.sin(p[:, 2] * 41 + p[:, 1] * 60)
 tr = (inflate(p, tr[1], fold * np.clip((1.0 - p[:, 2]) * 3, 0.3, 1.2)), tr[1])
-add('trousers', tr, nearest_weights(tr[0]), 'trousers', 560, density=0.8, far=110)
+# Only what shows is kept: nothing inside the wraps, slim under the coat.
+gaiter, tails = (0.445, 0.60) if side == 0 else (0.39, 0.84)
+slim = (inflate(tr[0], tr[1], -0.014 * np.clip((tr[0][:, 2] - tails) / 0.06, 0, 1)), tr[1])
+seen = [n for n, f in enumerate(slim[1]) if gaiter < slim[0][list(f)][:, 2].mean() < tails + 0.26]
+cut = kit.select(slim[0], slim[1], seen)[:2]
+add('trousers', cut, nearest_weights(cut[0]), 'trousers', 560, density=0.8, far=110)
 
 
 # ---------------------------------------------------------------- the coat
@@ -166,7 +173,7 @@ pin[wrist] = 0.9
 coat = cached('coat', lambda: kit.drape(coat, collider, pin, frames=34, bend=0.35 if side == 0 else 0.5, tension=18, shrink=-0.055, gravity=0.9))
 print('coat', len(coat[0]), round(time.time() - t0, 1), flush=True)
 v = coat[0]
-cw = skirt_weights(v, nearest_weights(v), 0.98, 0.3)
+cw = skirt_weights(v, nearest_weights(v), 0.99, 0.2)
 add('coat', coat, cw, 'cloth', 2100 if side == 0 else 1700, far=260)
 surface = kit.tree(*coat)
 

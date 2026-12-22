@@ -102,6 +102,23 @@ export class Rig {
     const i = bone[parent]
     return out.subVectors(this.j[child], this.j[parent]).applyQuaternion(this.q[i]).add(this.p[i])
   }
+  save(out = new Float32Array(boneCount * 7)) {
+    for (let i = 0, o = 0; i < boneCount; i++, o += 7) {
+      this.p[i].toArray(out, o)
+      this.q[i].toArray(out, o + 3)
+    }
+    return out
+  }
+  // Ease from a stored pose (t = 0) to the current one (t = 1).
+  blend(from, t) {
+    t = ease(t)
+    for (let i = 0, o = 0; i < boneCount; i++, o += 7) {
+      tmp.fromArray(from, o)
+      this.p[i].lerp(tmp, 1 - t)
+      blendQ.fromArray(from, o + 3)
+      this.q[i].slerp(blendQ, 1 - t)
+    }
+  }
   // Two texels per bone: rotation, then translation with the bind removed.
   write(data, row) {
     let o = row * boneCount * 8
@@ -119,7 +136,8 @@ export class Rig {
     }
   }
 }
-const tmp = V(),
+const blendQ = Q(),
+  tmp = V(),
   tmp2 = V(),
   tmp3 = V(),
   m = new T.Matrix4()

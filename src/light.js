@@ -2,6 +2,7 @@ import * as T from 'three'
 import { random } from './ground.js'
 import { rain } from './weather.js'
 import { horizon } from './horizon.js'
+import { reliefMap } from './army.js'
 import { flareLight, flareX } from './conditions.js'
 
 // One seamless 256 KiB tile feeds the skydome, puddles, cloth and soil.
@@ -70,6 +71,13 @@ function weathering() {
   return { tile: repeat(pixels), mudTile: repeat(new Uint8Array(relief.buffer)) }
 }
 
+const scatter = `
+        #include <fog_fragment>
+        // Warm forward scattering only on the sun-facing horizon. Keep
+        // contrast in the foreground and preserve the original sight ranges.
+        float scatter=max(0.,dot(-viewDir,mat3(viewMatrix)*vec3(-.488,.166,-.855)));
+        gl_FragColor.rgb+=vec3(.172,.092,.047)*fogFactor*pow(scatter,18.);
+        `
 export function lighting(scene, renderer) {
   const { tile, mudTile } = weathering()
   const cold = new T.Color(0x81949d),
@@ -158,20 +166,6 @@ export function lighting(scene, renderer) {
     shader.uniforms.wet = wet
     shader.vertexShader =
       `varying vec4 vField;
-      #ifdef INFANTRY
-        attribute vec4 pose, motion, wound, scar;
-        attribute vec3 panel;
-        varying vec4 vUniform;
-        varying vec4 vHit;
-        vec2 woundDistance(vec3 p,vec4 hit){
-          if(hit.w==0.)return vec2(3.);
-          return vec2(dot(p.xz,hit.xy)-hit.z,(p.y-hit.w+1.)*length(hit.xy));
-        }
-        mat2 spin(float angle){
-          float s=sin(angle),c=cos(angle);
-          return mat2(c,s,-s,c);
-        }
-      #endif
       ` +
       shader.vertexShader
         .replace(
@@ -185,62 +179,17 @@ export function lighting(scene, renderer) {
           `,
         )
         .replace(
-          '#include <beginnormal_vertex>',
-          `
-        #include <beginnormal_vertex>
-        #ifdef INFANTRY
-          mat2 shoulder=mat2(pose.x,pose.y,-pose.y,pose.x);
-          if(pose.w<0.)shoulder=spin(pose.w*(position.x<0.?1.06:.83))*shoulder;
-          objectNormal.yz=mix(objectNormal.yz,shoulder*objectNormal.yz,uv.x);
-          mat2 neck=spin(motion.x*panel.x);
-          mat2 nod=spin(motion.y*panel.x);
-          objectNormal.yz=nod*objectNormal.yz;
-          objectNormal.xz=neck*objectNormal.xz;
-        #endif
-      `,
-        )
-        .replace(
           '#include <begin_vertex>',
           `
       #include <begin_vertex>
-      #ifdef INFANTRY
-        vec2 pivot=vec2(.452,-.09);
-        vec2 raised=shoulder*(position.yz-pivot)+pivot;
-        transformed.yz=mix(position.yz,raised+vec2(max(0.,pose.w),0.),uv.x);
-        transformed.x-=position.x*min(0.,pose.w)*uv.x*.31;
-        transformed.z+=uv.y*(abs(pose.z)*.11-position.x*pose.z*.71);
-        transformed.y+=uv.y*abs(pose.z)*.081;
-        vec3 head=transformed-vec3(0.,.61,-.108);
-        head.yz=nod*head.yz;
-        head.xz=neck*head.xz;
-        transformed=head+vec3(0.,.61,-.108);
-        transformed.y+=panel.y*motion.z;
-        transformed.x+=panel.y*pose.z*.018;
-        // Height, canvas, metal and a persistent variation for each soldier.
-        vUniform=vec4(position.y,panel.yz,motion.w);
-        // A wound is bound to the wool in rest space. The transverse axis
-        // follows the bullet path on both sides of the body.
-        vHit=vec4(woundDistance(position,wound),woundDistance(position,scar));
-      // Use each panel's dominant plane, in rest pose. This keeps the weave
-      // on a turning shoulder from stretching into long diagonal streaks.
-      vec3 axis=abs(normal);
-      vec2 clothUV=axis.x>axis.z?position.zy:position.xy;
-      if(axis.y>max(axis.x,axis.z)) clothUV=position.xz;
-      vField=vec4(clothUV,uv);
-      #else
         // Keep the side grain of beams and the weave of sacks vertical.
         vec2 face = abs(normal.y)>.68 || uv.x>.9 || uv.y>.9
           ? position.xz : vec2(position.x+position.z,position.y);
         vField=vec4(face,uv);
-      #endif
     `,
         )
     shader.fragmentShader =
       `varying vec4 vField; uniform sampler2D tile,mudTile;uniform float time,wet;
-       #ifdef INFANTRY
-         varying vec4 vUniform;
-         varying vec4 vHit;
-       #endif
        ` +
       shader.fragmentShader
         .replace(
@@ -252,46 +201,6 @@ export function lighting(scene, renderer) {
         float edge=1.-abs(dot(normal,viewDir));
         float rim=edge*edge*edge;
         float sunward=max(dot(worldN,vec3(-.471,.421,-.776)),0.);
-        #ifdef INFANTRY
-          float metal=vUniform.z, canvas=vUniform.y;
-          // Oilcloth and worn steel catch the sky. Mud darkens the lower
-          // hem and satchel, with different spatter for each uniform.
-          vec2 cloth=vField.xy+vUniform.w*vec2(.481,.216);
-          vec3 grain=texture2D(tile,cloth*1.34).rgb;
-          vec3 fleck=texture2D(tile,cloth*.49).rgb;
-          float dirt=(1.-smoothstep(-.28,.39,vUniform.x-.20*canvas))*(.36+fleck.g);
-          float stains=smoothstep(.57,.87,grain.r*.36+fleck.g*.64+grain.b*.38+.27*dirt);
-          float wear=clamp(.17*dirt+stains*.74+fleck.b*.25,0.,.95);
-          vec3 wool=outgoingLight*(.42+.51*grain.g+.33*grain.r+.52*grain.b);
-          wool*=mix(vec3(.86,.95,1.05),vec3(1.09,1.,.87),vUniform.w);
-          wool*=1.-.24*(1.-skyN)*canvas;
-          outgoingLight=mix(wool,vec3(.066,.044,.027)*(.31+skyN+.46*grain.g),wear);
-          float glint=max(0.,dot(normal,normalize(viewDir+mat3(viewMatrix)*vec3(-.471,.421,-.776))));
-          float polish=(.048+.34*metal)*(.36+grain.g)*(1.-wear);
-          outgoingLight+=pow(glint,26.)*vec3(1.,.85,.64)*polish;
-          outgoingLight+=rim*(vec3(.048,.073,.114)*(.32+skyN)+vec3(.72,.464,.206)*sunward);
-          outgoingLight+=(.022+.077*metal)*pow(skyN,6.)*vec3(.63,.78,1.);
-          outgoingLight+=smoothstep(.72,.95,grain.b)*skyN*(.08+metal*.21)*wet;
-          if(abs(vHit.y)<.61||abs(vHit.w)<.61){
-            vec2 woundUV=dot(vHit.xy,vHit.xy)<dot(vHit.zw,vHit.zw)?vHit.xy:vHit.zw;
-            float trail=clamp(-woundUV.y,0.,.39);
-            woundUV.x+=.028*(grain.r-.5)+.011*sin(vUniform.x*43.);
-            woundUV.y+=trail*.56;
-            float radius=length(woundUV*vec2(1.13,1.))+.065*(grain.g-.47)+.061*(fleck.r-.48);
-            float soak=1.-smoothstep(.039,.162,radius);
-            float spatter=smoothstep(.57,.93,grain.b+.27*fleck.g)*(1.-smoothstep(.13,.41,radius));
-            float stain=clamp(soak+spatter,0.,1.)*(1.-.47*vField.z)*(1.-.39*metal);
-            vec3 dried=vec3(.046,.0014,.001)*(.35+skyN+.46*grain.g);
-            vec3 fresh=vec3(.125,.003,.0019)*(.38+skyN+.53*grain.g);
-            vec3 blood=mix(fresh,dried,smoothstep(.0,.122,radius));
-            blood+=vec3(.34,.17,.13)*pow(glint,25.)*grain.g;
-            outgoingLight=mix(outgoingLight,blood,stain);
-            // Broken fibres surrounding the puncture, with a much darker core.
-            float rip=radius+.028*(grain.r-.48);
-            outgoingLight+=vec3(.079,.034,.017)*grain.g*(1.-smoothstep(.0,.012,abs(rip-.031)));
-            outgoingLight*=.12+.88*smoothstep(.01,.033,rip);
-          }
-        #else
           vec3 grain=texture2D(tile,vField.xy*.305).rgb;
           float mud=step(.95,vField.z);
           float water=vField.w;
@@ -368,22 +277,14 @@ export function lighting(scene, renderer) {
             float facing=max(0.,dot(reflect(-viewDir,sheen),normalize(toFire)));
             outgoingLight+=pointLights[0].color*slick*pow(facing,10.)*.24/(5.+dot(toFire,toFire));
           #endif
-        #endif
         #include <opaque_fragment>`,
         )
         .replace(
           '#include <fog_fragment>',
-          `
-        #include <fog_fragment>
-        // Warm forward scattering only on the sun-facing horizon. Keep
-        // contrast in the foreground and preserve the original sight ranges.
-        float scatter=max(0.,dot(-viewDir,mat3(viewMatrix)*vec3(-.488,.166,-.855)));
-        gl_FragColor.rgb+=vec3(.172,.092,.047)*fogFactor*pow(scatter,18.);
-        `,
+          scatter,
         )
   }
-  const infantry = solid.clone()
-  infantry.defines = { ...solid.defines, INFANTRY: 1 }
-  infantry.onBeforeCompile = solid.onBeforeCompile
-  return { sky, solid, infantry, time, weather, tile }
+  // What the soldiers' own materials need to sit in the same light.
+  const shared = { tile, wet, fog: scatter, receive: true, relief: reliefMap() }
+  return { sky, solid, shared, time, weather, tile }
 }

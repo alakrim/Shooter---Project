@@ -98,6 +98,10 @@ for lo in lows:
     lo.hide_render = True
 
 
+FLAT = [p['name'] for p in parts if p['name'].startswith('sling') or p['name'] in ('yoke', 'ties', 'chinstrap', 'belt', 'buckle', 'liner', 'eyes', 'buttons', 'epaulettes', 'moustache')]
+print('parts', [(p['name'], p['tris']) for p in parts], 'flat', FLAT)
+
+
 def bake(kind, samples, colour=True, **kw):
     img = bpy.data.images.new(kind, size, size, float_buffer=True)
     img.colorspace_settings.name = 'Non-Color'
@@ -121,6 +125,17 @@ def bake(kind, samples, colour=True, **kw):
         bpy.ops.object.bake(type=kind, use_selected_to_active=True, cage_extrusion=0.014, max_ray_distance=0.045, margin=6, use_clear=first, **kw)
         lo.hide_render = True
         first = False
+        if kind == 'NORMAL' and p['name'] in FLAT:
+            # Ribbons are thinner than a texel: their edges only add sparkle.
+            b = np.empty(size * size * 4, np.float32)
+            img.pixels.foreach_get(b)
+            b = b.reshape(-1, 4)
+            b[:] = keep
+            img.pixels.foreach_set(b.ravel())
+        elif kind == 'NORMAL':
+            keep = np.empty(size * size * 4, np.float32)
+            img.pixels.foreach_get(keep)
+            keep = keep.reshape(-1, 4)
     a = np.empty(size * size * 4, np.float32)
     img.pixels.foreach_get(a)
     print(kind, round(time.time() - t0, 1), flush=True)
@@ -138,7 +153,8 @@ shade = np.asarray(Image.fromarray((shade[..., 0] * 255).astype(np.uint8)).filte
 lin = np.clip(albedo[..., :3], 0, 1) * (0.22 + 0.78 * shade ** 1.15)
 rgb = np.where(lin <= 0.0031308, lin * 12.92, 1.055 * lin ** (1 / 2.4) - 0.055)
 Image.fromarray((np.clip(rgb, 0, 1) * 255 + 0.5).astype(np.uint8)).save(f'{work}/side{side}-colour.png')
-nr = np.concatenate([normal[..., :2], rough[..., :1]], -1)
+empty = normal[..., 3:] < 0.5
+nr = np.concatenate([np.where(empty | (normal[..., :1] + normal[..., 1:2] < 0.02), 0.5, normal[..., :2]), rough[..., :1]], -1)
 Image.fromarray((np.clip(nr, 0, 1) * 255 + 0.5).astype(np.uint8)).save(f'{work}/side{side}-normal.png')
 
 out = dict(joints=pkl['joints'], parts=[])

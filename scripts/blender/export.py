@@ -79,7 +79,7 @@ for side in (0, 1):
             row['uv'] = np.round(np.clip(uv * [1, -1] + [0, 1], 0, 1) * 65535)
             row['b'], row['w'] = top, q
             uniq, inv = np.unique(row, return_inverse=True)
-            tri = inv.reshape(-1, 3)[:, ::-1]  # Mirrored axes flip the winding.
+            tri = inv.reshape(-1, 3)
             tri = tri[(tri[:, 0] != tri[:, 1]) & (tri[:, 1] != tri[:, 2]) & (tri[:, 0] != tri[:, 2])]
             rows.append(uniq)
             indices.append(tri + base)

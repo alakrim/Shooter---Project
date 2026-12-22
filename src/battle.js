@@ -1242,7 +1242,7 @@ export function advance(s, inputs = {}) {
       const travelled = Math.hypot(u.x - oldX, u.z - oldZ)
       u.walking = travelled > 0.002
       if (u.walking) {
-        u.cycle += (Math.PI * travelled) / strideLength(u.crouch, +u.sprinting)
+        u.cycle += (Math.PI * travelled) / strideLength(u.crouch, travelled / step)
         u.settleAt = s.tick + 30
       }
     }

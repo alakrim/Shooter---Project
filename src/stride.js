@@ -3,7 +3,12 @@ import { clamp } from './navigation.js'
 // Footfalls use the distance integrated by the simulation. Stagger the pairs
 // without storing extra animation state in network packets.
 export const phase = (unit) => unit.cycle + unit.id * 2.39
-export const strideLength = (crouch, sprint = 0) => (crouch ? 0.59 : 1.02 + 0.32 * sprint)
+// Measured from the performers: steps lengthen with speed, 0.72 m at a walk,
+// 1.2 m at the double and 1.6 m flat out.
+export const strideLength = (crouch, speed = 2.6) =>
+  crouch ? clamp(0.28 + 0.24 * speed, 0.4, 0.8) : clamp(0.42 + 0.235 * speed, 0.5, 1.72)
+// A 1.70 m infantryman, hips to soles.
+export const limbs = { hip: 0.892, thigh: 0.417, shin: 0.424, ankle: 0.07, spread: 0.09 }
 export const footfall = (unit) => Math.floor(phase(unit) / Math.PI)
 
 // One contact, one swing. Over the planted portion subtract exactly as much
@@ -22,10 +27,9 @@ export function stepPose(cycle, sign, stride, weight, out, sprint = 0) {
 // Two rigid links from hip to ankle. Clamp at the reach limit on steep
 // crater lips. Angles are measured forward from the downward vertical.
 export function solveLeg(drop, forward, out) {
-  const reach = clamp(Math.hypot(drop, forward), 0.104, 0.7649)
+  const reach = clamp(Math.hypot(drop, forward), 0.104, limbs.thigh + limbs.shin - 0.0002)
   const angle = Math.atan2(forward, drop)
-  const thigh = 0.425,
-    shin = 0.34
+  const { thigh, shin } = limbs
   const pivot = (reach * reach + thigh * thigh - shin * shin) / (2 * reach)
   out.upper = angle + Math.acos(clamp(pivot / thigh, -1, 1))
   out.lower = angle - Math.acos(clamp((reach - pivot) / shin, -1, 1))
