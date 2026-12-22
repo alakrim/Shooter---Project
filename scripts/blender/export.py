@@ -195,6 +195,8 @@ for side in (0, 1):
     # Webbing lies so close to the cloth that the bake finds no light there.
     # Bring it back to worn leather, and dull the new metal of the goggles.
     for p in src['parts']:
+        if p['name'] == 'cap':
+            c[patch(p, len(c))] *= 0.5 if side == 0 else 0.8
         want = {'yoke': 0.21, 'ties': 0.21, 'bands': 0.19, 'chinstrap': 0.19, 'belt': 0.23, 'rims': 0.34}.get(p['name'])
         if want:
             m = patch(p, len(c))

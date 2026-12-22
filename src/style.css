@@ -714,7 +714,7 @@ progress {
   accent-color: var(--red);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .screen .sheet > * {
+  .screen:not(.live) .sheet > * {
     animation: settle 0.22s ease-out both;
   }
   @keyframes settle {

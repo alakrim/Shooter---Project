@@ -108,7 +108,7 @@ export function casting(assets, rigs, { side, role = 0, officer = false, helmet 
       bl = linear(pixels[o + 2])
     const lum = r * 0.3 + gr * 0.55 + bl * 0.15
     if (key(r ** 0.45, gr ** 0.45, bl ** 0.45)) {
-      const t = Math.min(1.75, 0.6 + lum * (side ? 7 : 3.6))
+      const t = Math.min(1.75, (side ? 0.6 : 0.8) + lum * (side ? 7 : 5))
       r = cloth[0] * t
       gr = cloth[1] * t
       bl = cloth[2] * t

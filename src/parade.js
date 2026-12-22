@@ -44,29 +44,27 @@ export class Parade {
       this.fov = fov
     }
   }
-  // Title: from behind the last man in the trench, looking over the wire.
+  // Title: along the parapet, a row of masked men waiting for the hour.
   watch(c) {
     this.kind = 'watch'
     const faces = (c?.roster ?? []).filter((s) => s.status === 'fit').slice(0, 4)
     const at = [
-      [0.5, 2.3, -0.25],
-      [-1.35, 1.35, 0.32],
-      [-3.4, 0.9, -0.12],
-      [2.6, 0.6, 0.1],
+      [0, 0, -0.1],
+      [1.7, 0.25, 0.12],
+      [3.3, -0.1, -0.2],
+      [5.2, 0.3, 0.05],
     ]
     this.stage(
       at.map(([x, z, yaw], i) =>
         standing(i, wall.x + x, wall.z + z, yaw, {
-          weapon: faces[i] ? weaponIndex(faces[i].weapon) : [1, 3, 9, 1][i],
-          role: faces[i] ? dutyOf(faces[i]) : [0, 0, 2, 0][i],
-          crouch: i === 3,
+          weapon: faces[i] ? weaponIndex(faces[i].weapon) : 1,
+          role: faces[i] ? dutyOf(faces[i]) : 0,
           ready: 1,
-          still: i === 0 ? 0.2 : 1,
         }),
       ),
     )
-    const y = height(wall.x, wall.z + 4)
-    this.aim([wall.x + 1.55, y + 2.05, wall.z + 4.9], [wall.x - 1.0, y + 1.72, wall.z - 6], 46, true)
+    const y = height(wall.x - 2, wall.z)
+    this.aim([wall.x - 1.2, y + 1.6, wall.z - 1.9], [wall.x + 2.6, y + 1.35, wall.z + 0.6], 42, true)
   }
   // The company, back row standing, front row kneeling. A man who fell this
   // month leaves his place empty.
@@ -110,7 +108,7 @@ export class Parade {
     this.turn = 0
     const y = height(photo.x, photo.z - 6)
     // Left of centre and above the words.
-    this.aim([photo.x + 0.42, y + 1.42, photo.z - 3.2], [photo.x + 0.42, y + 1.2, photo.z - 6], 24, true)
+    this.aim([photo.x + 0.42, y + 1.42, photo.z - 3.2], [photo.x + 0.42, y + 1.2, photo.z - 6], 30, true)
     this.bench = { x: photo.x, y: y + 1.44, z: photo.z - 5.6 }
   }
   group(instant = false) {
@@ -157,7 +155,7 @@ export class Parade {
     return true
   }
   draw() {
-    const drift = this.kind === 'watch' ? 0.16 : 0.03
+    const drift = this.kind === 'watch' ? 0.05 : 0.03
     this.world.tableau(this.scene, {
       eye: { x: this.eye.x + Math.sin(this.time * 0.13) * drift, y: this.eye.y + Math.sin(this.time * 0.21) * drift * 0.25, z: this.eye.z },
       look: this.look,

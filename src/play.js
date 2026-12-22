@@ -614,6 +614,10 @@ async function openMap() {
   })
   $('#live').classList.add('reading')
   chart.eyeOn = 0
+  chart.told = ''
+  // Paper is sharp even when the battle runs at reduced resolution.
+  world.renderer.setPixelRatio(Math.min(2, devicePixelRatio))
+  world.renderer.setSize(innerWidth, innerHeight, false)
 }
 function closeMap() {
   if (!reading) return
@@ -753,7 +757,7 @@ function paint(dt) {
   ctx.shadowBlur = 4
   for (const f of s.flags) {
     const loc = world.project(f.x, height(f.x, f.z) + 5.75, f.z)
-    if (!loc || scoped || loc.y < h * 0.19) continue
+    if (!loc || scoped || loc.y < h * 0.19 || s.tick < (s.zero ?? 0)) continue
     ctx.fillStyle = [ours, theirs][f.owner] ?? '#f1f4f2'
     ctx.fillText(f.site, loc.x, loc.y)
     if (f.meter) ctx.fillRect(loc.x - k * 16, loc.y + 5 * k, 32 * k * Math.abs(f.meter), 2.5 * k)
@@ -923,7 +927,13 @@ function frame(now) {
       chart.eyeOn = 0
       if (!chart.drag) {
         chart.refresh()
-        if (!chart.start) chart.write()
+        // Rewrite the words only when they changed: a button that is replaced
+        // under a finger never hears the tap.
+        const now = [s.alive[0], leaderless(s, 0), ...(s.runners ?? []).map((r) => r.squad + ':' + Math.ceil((r.at - s.tick) / 30)), ...chart.squads.map((q) => q.men.length + JSON.stringify(arrowOf(q.order)))].join()
+        if (!chart.start && now !== chart.told) {
+          chart.told = now
+          chart.write()
+        }
       }
     }
     ctx.clearRect(0, 0, innerWidth, innerHeight)
