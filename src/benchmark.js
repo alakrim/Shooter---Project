@@ -52,16 +52,16 @@ function csv(report) {
     .map((row) => row.map((v) => '"' + String(v).replaceAll('"', '""') + '"').join(','))
     .join('\n')
 }
-async function copy(button, report) {
+async function copy(key, report) {
   const data = csv(report)
   try {
     await navigator.clipboard.writeText(data)
-    button.textContent = 'COPIED'
+    key.textContent = 'Copied'
   } catch {
     const box = document.createElement('textarea')
     box.value = data
     box.readOnly = true
-    button.parentNode.after(box)
+    key.parentNode.after(box)
     box.select()
     let copied = false
     try {
@@ -69,15 +69,15 @@ async function copy(button, report) {
     } catch {}
     if (copied) {
       box.remove()
-      button.textContent = 'COPIED'
+      key.textContent = 'Copied'
     } else {
-      button.textContent = 'SELECT CSV'
-      button.onclick = () => box.select()
+      key.textContent = 'Select it all'
+      key.onclick = () => box.select()
     }
   }
 }
 
-export function benchmark() {
+export function benchmark(done = () => {}) {
   const modal = $('#modal'),
     live = $('#live')
   let frame = 0,
@@ -104,35 +104,37 @@ export function benchmark() {
     panel('Interrupted. Keep the same screen size and stay in the app.')
   }
   function panel(message = '') {
-    modal.innerHTML =
-      '<label>FIELD TEST / ASHLINE ' +
-      version +
-      '</label><h2>BENCHMARK</h2><p id="method"></p>' +
-      '<div class="benchActions"><select id="size" aria-label="Soldiers per side"><option value="0">Full sweep · 75 s</option>' +
-      sizes.map((n) => '<option value="' + n + '">' + n + ' vs ' + n + '</option>').join('') +
-      '</select><button class="primary" id="run">RUN TEST</button><button id="cancel">RETURN</button></div><div id="results"></div>'
-    $('#method').textContent =
-      message ||
-      '5 to 50 soldiers per side. Fixed resolution, live AI and a close blast. Each round warms up for 1.5 s, then records 6 s. Keep the phone in landscape.'
-    $('#cancel').onclick = () => modal.close()
-    $('#run').onclick = () => run(Number($('#size').value))
-    modal.classList.toggle('has-results', !!saved)
-    if (!saved) return
-    $('#results').innerHTML =
-      '<div class="benchActions"><span></span><button id="copy">COPY CSV</button></div><table><thead><tr><th>SIDE</th><th>FPS</th><th>P95 MS</th><th>&gt;33 MS</th><th>DRAWS</th><th>TRIS</th></tr></thead><tbody></tbody></table><small>Last run on this device · P95 is the frame time 95% of frames met. Lower is better.</small>'
-    $('#results span').textContent =
-      saved.device + ' · ' + saved.resolution + ' · ' + new Date(saved.date).toLocaleString()
-    for (const r of saved.rows) {
-      const row = $('#results tbody').insertRow()
-      for (const value of [r.size, r.fps, r.p95, r.slow + '%', r.draws, Math.round(r.triangles / 1000) + 'k'])
-        row.insertCell().textContent = value
-      row.cells[1].style.setProperty('--fps', Math.min(100, (r.fps * 100) / 60) + '%')
+    const size = el('select')
+    size.setAttribute('aria-label', 'Soldiers per side')
+    for (const n of [0, ...sizes]) size.append(Object.assign(el('option', n ? n + ' against ' + n : 'Every size, 75 s'), { value: n }))
+    const go = el('div', '', 'pick')
+    go.append(size, Object.assign(button('Start', () => run(Number(size.value))), { id: 'run' }))
+    const nodes = [
+      el('h2', 'Speed test'),
+      Object.assign(
+        el('p', message || 'Runs real battles from 5 to 50 men a side and counts the frames. Keep the phone on its side and leave it alone until it is done.'),
+        { id: 'method' },
+      ),
+      go,
+    ]
+    if (saved) {
+      const table = el('table')
+      table.innerHTML = '<thead><tr><th>Men a side</th><th>Frames a second</th><th>Slowest 5%, ms</th><th>Draw calls</th><th>Triangles</th></tr></thead><tbody></tbody>'
+      for (const r of saved.rows) {
+        const row = table.tBodies[0].insertRow()
+        for (const value of [r.size, r.fps, r.p95, r.draws, Math.round(r.triangles / 1000) + 'k']) row.insertCell().textContent = value
+      }
+      const share = button('Copy the numbers', () => copy(share, saved))
+      const box = el('div')
+      box.append(share)
+      nodes.push(el('p', saved.device + ', ' + saved.resolution + ', ' + new Date(saved.date).toLocaleString(), 'soft'), table, box)
     }
-    $('#copy').onclick = (e) => copy(e.currentTarget, saved)
+    nodes.push(button('Done', () => modal.close(), { kind: 'primary' }))
+    modal.replaceChildren(...nodes)
   }
   function run(size) {
     if (innerWidth < innerHeight) {
-      $('#method').textContent = 'Rotate to landscape and start the test again.'
+      $('#method').textContent = 'Turn the phone on its side first.'
       return
     }
     world = benchmarkWorld()
@@ -152,7 +154,7 @@ export function benchmark() {
     live.classList.add('testing')
     modal.classList.add('running')
     modal.innerHTML =
-      '<section><label id="phase"></label><strong id="perf"></strong><progress max="1"></progress></section><button id="cancel">STOP</button>'
+      '<p id="phase"></p><h3 id="perf"></h3><progress max="1"></progress><button id="cancel">Stop</button>'
     $('#cancel').onclick = () => {
       restore()
       panel('Stopped. Only complete tests are saved.')
@@ -178,8 +180,8 @@ export function benchmark() {
       const phase = $('#phase'),
         perf = $('#perf'),
         progress = $('.running progress')
-      phase.textContent = 'WARMUP · ' + (index + 1) + ' / ' + queue.length
-      perf.textContent = n + ' vs ' + n + ' · ' + report.resolution
+      phase.textContent = 'Warming up, ' + (index + 1) + ' of ' + queue.length
+      perf.textContent = n + ' against ' + n
       function draw() {
         if (!modal.open) return
         if (world.renderer.getContext().isContextLost()) {
@@ -220,11 +222,11 @@ export function benchmark() {
           }
           if (times.length % 5 === 1)
             perf.textContent =
-              n + ' vs ' + n + ' · ' + ((1000 * times.length) / (now - begin)).toFixed(1) + ' FPS'
+              n + ' against ' + n + ', ' + ((1000 * times.length) / (now - begin)).toFixed(1) + ' frames a second'
         } else if (now - started >= warmup && warmFrames >= 2) {
           begin = now
           startTick = s.tick
-          phase.textContent = 'SAMPLING · ' + (index + 1) + ' / ' + queue.length
+          phase.textContent = 'Measuring, ' + (index + 1) + ' of ' + queue.length
         }
         warmFrames++
         progress.value = (index + Math.min(1, (now - started) / (warmup + measure))) / queue.length
@@ -253,7 +255,8 @@ export function benchmark() {
     'close',
     () => {
       restore()
-      modal.classList.remove('bench', 'has-results')
+      modal.classList.remove('bench', 'running')
+      done()
     },
     { once: true },
   )

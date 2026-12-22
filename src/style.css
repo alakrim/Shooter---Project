@@ -386,6 +386,16 @@ dialog label {
   align-items: center;
   gap: 16px;
 }
+dialog select {
+  flex: 2;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--night);
+  color: inherit;
+  font: inherit;
+}
 dialog input:not([type='range']) {
   min-height: 48px;
   padding: 0 14px;
