@@ -440,6 +440,9 @@ input[type='range'] {
   grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
   gap: 5px 22px;
 }
+.names .wide {
+  grid-column: 1 / -1;
+}
 .names p {
   color: var(--dim);
 }
@@ -688,16 +691,24 @@ body:not(.touch) :is(#stick, .pad) {
     display: grid;
   }
 }
-@media (max-height: 360px) {
+@media (max-height: 390px) {
   :root {
-    --sheet: 262px;
+    --sheet: 256px;
+  }
+  body {
+    font-size: 14px;
+    line-height: 1.36;
   }
   .sheet {
-    padding-top: 14px;
+    padding-top: 12px;
+    padding-bottom: 8px;
     gap: 6px;
   }
   h2 {
     font-size: 23px;
+  }
+  button.primary {
+    min-height: 48px;
   }
 }
 

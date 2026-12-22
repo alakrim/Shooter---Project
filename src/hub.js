@@ -328,7 +328,11 @@ function result(s) {
   }
   for (const e of report.fallen) add(e, 'was killed.', 'lost')
   for (const e of report.wounded) add(e, 'was wounded and misses the next battle.', 'hurt')
-  for (const e of report.soldiers) {
+  // Only men with news get a line of their own.
+  const same = (e) => !e.promoted && !e.kills && !e.boosts.some(Boolean)
+  const quiet = report.soldiers.filter(same).map(surname)
+  if (quiet.length) list.append(el('p', (quiet.length > 1 ? quiet.slice(0, -1).join(', ') + ' and ' + quiet.at(-1) : quiet[0]) + ' came back.', 'wide'))
+  for (const e of report.soldiers.filter((v) => !same(v))) {
     const up = e.boosts.filter(Boolean)
     add(e, (e.promoted ? 'is now ' + e.promoted + '. ' : 'came back. ') + (e.kills ? cap(count(e.kills, 'kill')) + '. ' : '') + (up.length ? 'Better ' + up.join(', ').toLowerCase() + '.' : ''), e.promoted ? 'brass' : '')
   }
