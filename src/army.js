@@ -111,6 +111,7 @@ const skin = /* glsl */ `
   vec3 rotate(vec4 q, vec3 v){ return v + 2.*cross(q.xyz, cross(q.xyz, v) + q.w*v); }
   void skinned(inout vec3 p, inout vec3 n){
     vec3 a=vec3(0.), b=vec3(0.);
+    float total=0.;
     int row=int(man.x+.5);
     for(int i=0;i<INFLUENCES;i++){
       float w=weights[i];
@@ -120,8 +121,10 @@ const skin = /* glsl */ `
       vec3 t=texelFetch(skeleton, ivec2(c+1,row), 0).xyz;
       a+=w*(rotate(q,p)+t);
       b+=w*rotate(q,n);
+      total+=w;
     }
-    p=a; n=b;
+    // Distant men use two bones a vertex. Share out what the rest carried.
+    p=a/max(total,.01); n=b;
   }
   bool worn(){ return ((int(man.y+.5) >> int(position4.w+.5)) & 1)==1; }
 `
@@ -152,6 +155,8 @@ export function cloth(shared, colour, normal, skeleton, detail) {
     shader.fragmentShader =
       `varying vec4 vHit; varying vec4 vMan; uniform sampler2D tile; uniform float wet;\n` +
       shader.fragmentShader
+        // Coat tails and cuffs show their lining. Light it as the outside.
+        .replace('#include <normal_fragment_begin>', T.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'))
         .replace(
           '#include <normal_fragment_maps>',
           `

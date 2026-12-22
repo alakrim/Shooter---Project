@@ -44,6 +44,31 @@ def islands(p):
     return np.array([find(i) for i in range(len(corner))])
 
 
+def relax(p, joints):
+    """Spread the pull of the arm across the cloth under it.
+
+    Weights come from the nearest skin, which flips from ribs to arm within
+    one vertex at the armpit. Even them out along the weave."""
+    v, w = p['v'], p['w'] / p['w'].sum(1, keepdims=True)
+    corner = p['corner'].reshape(-1, 3)
+    # Weld by position first: seams split vertices that move together.
+    _, first, weld = np.unique(np.round(v, 4), axis=0, return_index=True, return_inverse=True)
+    weld = weld.ravel()
+    n = len(first)
+    near = np.zeros((n, n), bool)
+    for a, b in ((0, 1), (1, 2), (2, 0)):
+        near[weld[corner[:, a]], weld[corner[:, b]]] = near[weld[corner[:, b]], weld[corner[:, a]]] = True
+    count = np.maximum(near.sum(1, keepdims=True), 1)
+    q, at = w[first], v[first]
+    zone = np.zeros(n)
+    for side in 'LR':
+        pit = np.array(joints['arm' + side]) - [0, 0, 0.12]
+        zone = np.maximum(zone, np.clip((0.24 - np.linalg.norm(at - pit, axis=1)) / 0.07, 0, 1))
+    for _ in range(14):
+        q += (near @ q / count - q) * (0.7 * zone)[:, None]
+    return q[weld]
+
+
 def reduce(p, tris):
     corner = p['corner'].reshape(-1, 3)
     if tris >= len(corner):
@@ -93,6 +118,9 @@ for side in (0, 1):
     kit.clear()
     header = dict(bones=[b[0] for b in human.BONES], parents=[None if b[1] is None else human.INDEX[b[1]] for b in human.BONES], joints={k: [round(float(c), 4) for c in game(j)] for k, j in src['joints'].items()}, lods=[])
     blocks, offset = [], 0
+    for p in src['parts']:
+        if p['name'] in ('coat', 'yoke', 'epaulettes'):
+            p['w'] = relax(p, src['joints'])
     for lod in range(3):
         rows, indices = [], []
         base = 0
