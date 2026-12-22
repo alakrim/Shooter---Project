@@ -8,21 +8,24 @@ def srgb(h):
     return tuple(np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)) + (1.0,)
 
 
-MUD, DRY = 0x4c3d2e, 0x675744
+MUD, DRY = 0x3c2f23, 0x5d4c39
 # (colour, darker variation, roughness, weave scale, weave depth, mud)
 PALETTE = [
     dict(  # Horizon blue, faded by a winter outdoors.
-        cloth=(0x7b8fa6, 0x586b82, 0.93, 900, 0.10, 1.0), patch=(0x39465e, 0x2c374c, 0.93, 900, 0.1, 0.2), edge=(0x7287a0, 0x55687f, 0.93, 900, 0.1, 0.2), cap=(0x7189a6, 0x566b86, 0.9, 900, 0.1, 0.1),
-        trousers=(0x74879b, 0x55667b, 0.93, 900, 0.10, 1.25), puttee=(0x6f7f8e, 0x515f70, 0.95, 700, 0.12, 1.6), leather=(0x5d3d26, 0x38241a, 0.52, 60, 0.03, 0.8),
-        helmet=(0x5f7387, 0x42525f, 0.46, 30, 0.01, 0.55), canvas=(0x958a6c, 0x6d6349, 0.92, 420, 0.16, 0.7), blanket=(0x6b5a45, 0x4b3f33, 0.96, 500, 0.2, 0.4),
+        cloth=(0x73828f, 0x434f5c, 0.93, 900, 0.10, 1.0), patch=(0x39465e, 0x2c374c, 0.93, 900, 0.1, 0.2), edge=(0x6f7f8d, 0x4a5764, 0.93, 900, 0.1, 0.2), cap=(0x7189a6, 0x566b86, 0.9, 900, 0.1, 0.1),
+        trousers=(0x6b7883, 0x46515c, 0.93, 900, 0.10, 1.25), puttee=(0x62696c, 0x3f474d, 0.95, 700, 0.12, 1.3), leather=(0x5d3d26, 0x38241a, 0.52, 60, 0.03, 0.8),
+        helmet=(0x55646f, 0x333e46, 0.42, 30, 0.01, 0.7), canvas=(0x8a7a55, 0x574c34, 0.92, 420, 0.2, 0.9), blanket=(0x5c5f54, 0x3a3d37, 0.96, 500, 0.24, 0.5),
+        rubber=(0x857750, 0x54492f, 0.62, 260, 0.12, 0.35), canister=(0x3f4b45, 0x272e2b, 0.42, 40, 0.01, 0.35),
         canteen=(0x64788f, 0x4a5b6e, 0.88, 500, 0.14, 0.6), wool=(0x54606c, 0x3b4550, 0.97, 260, 0.3, 0.2)),
     dict(  # Field grey, greener and darker, with stone trousers.
-        cloth=(0x666a55, 0x474b3c, 0.93, 900, 0.10, 1.0), patch=(0x39453a, 0x2a332b, 0.93, 900, 0.1, 0.2), edge=(0x5b604c, 0x444838, 0.93, 900, 0.1, 0.2), cap=(0x666a57, 0x4b4f40, 0.9, 900, 0.1, 0.1),
+        cloth=(0x5f6450, 0x3a3e31, 0.93, 900, 0.10, 1.0), patch=(0x39453a, 0x2a332b, 0.93, 900, 0.1, 0.2), edge=(0x5b604c, 0x444838, 0.93, 900, 0.1, 0.2), cap=(0x666a57, 0x4b4f40, 0.9, 900, 0.1, 0.1),
         trousers=(0x6b6a60, 0x4a4943, 0.93, 900, 0.10, 1.25), puttee=(0x3b332a, 0x28221c, 0.5, 60, 0.03, 1.4), leather=(0x3b2c20, 0x231a14, 0.48, 60, 0.03, 0.8),
-        helmet=(0x565c4b, 0x3a3f33, 0.55, 30, 0.01, 0.6), canvas=(0x7c7157, 0x5a5140, 0.92, 420, 0.16, 0.7), blanket=(0x5c584d, 0x423f38, 0.96, 500, 0.2, 0.4),
+        helmet=(0x4c5344, 0x2e332a, 0.5, 30, 0.01, 0.8), canvas=(0x6f6448, 0x483f2d, 0.92, 420, 0.2, 0.9), blanket=(0x575a50, 0x383a34, 0.96, 500, 0.24, 0.5),
+        hide=(0x5b4230, 0x2f2119, 0.9, 240, 0.4, 0.6), rubber=(0x54483a, 0x2e271f, 0.5, 120, 0.06, 0.3), canister=(0x4a5145, 0x2b2f29, 0.4, 40, 0.01, 0.35),
         canteen=(0x5b5c4b, 0x3d3f33, 0.6, 200, 0.05, 0.6), wool=(0x6d6857, 0x4e4a3e, 0.97, 260, 0.3, 0.2)),
 ]
 SHARED = dict(
+    glove=(0x5a4030, 0x33231a, 0.6, 200, 0.08, 0.7), boot=(0x3d2c20, 0x1f1611, 0.5, 60, 0.03, 1.15), glass=(0x10181a, 0x0a0f10, 0.07, 60, 0.0, 0.0), ash=(0x8a6b47, 0x5b4329, 0.7, 60, 0.05, 0.5),
     black=(0x1c1a19, 0x100f0f, 0.35, 60, 0.01, 0.25), steel=(0x6f7274, 0x4c4f50, 0.38, 40, 0.01, 0.3), brass=(0x9b8450, 0x64532f, 0.36, 60, 0.0, 0.25),
     hair=(0x3a281b, 0x1f150f, 0.8, 700, 0.5, 0.0), brassard=(0xd8d2c2, 0xa9a08c, 0.92, 900, 0.1, 0.25), redcross=(0xcfc6b0, 0x9d937c, 0.92, 420, 0.16, 0.55),
     skin=(0xc39a80, 0x96705b, 0.62, 300, 0.04, 0.35), face=(0xd3a88c, 0xa97b64, 0.55, 300, 0.03, 0.18), eye=(0xffffff, 0xffffff, 0.12, 60, 0, 0))
@@ -88,8 +91,8 @@ def material(kind, side):
     base = mix(ramp(big.outputs['Fac'], 0.32, 0.68), srgb(b), srgb(a))
     # Worn, sun-bleached ridges and grease in the hollows.
     edge = ramp(pos.outputs['Pointiness'], 0.47, 0.56)
-    base = mix(math('MULTIPLY', math('SUBTRACT', 1.0, edge), 0.45), base, srgb(b))
-    if kind in ('leather', 'canvas', 'helmet', 'black', 'steel', 'pouches'):
+    base = mix(math('MULTIPLY', math('SUBTRACT', 1.0, edge), 0.7), base, srgb(b))
+    if kind in ('leather', 'canvas', 'helmet', 'black', 'steel', 'glove', 'boot', 'canister', 'hide', 'rubber'):
         light = tuple(min(1, c * 1.9 + 0.02) for c in srgb(a)[:3]) + (1.0,)
         base = mix(math('MULTIPLY', ramp(pos.outputs['Pointiness'], 0.54, 0.64), 0.55), base, light)
     if kind in ('face', 'eye', 'brassard', 'redcross'):
@@ -102,6 +105,13 @@ def material(kind, side):
     level = math('MULTIPLY', math('POWER', low, 2.6), 0.95 * mud)
     level = math('ADD', level, math('MULTIPLY', math('SUBTRACT', big.outputs['Fac'], 0.5), 0.85))
     level = math('ADD', level, math('MULTIPLY', math('SUBTRACT', small.outputs['Fac'], 0.5), 0.55))
+    # Grease and trench dirt settle where the cloth folds in on itself.
+    hollow = math('SUBTRACT', 1.0, ramp(pos.outputs['Pointiness'], 0.40, 0.53))
+    level = math('ADD', level, math('MULTIPLY', hollow, 0.34))
+    # Broad smears from lying against a wet parapet.
+    smear = node('ShaderNodeTexNoise', Scale=3.4, Detail=6.0, Roughness=0.68)
+    L.new(pos.outputs['Position'], smear.inputs['Vector'])
+    level = math('ADD', level, math('MULTIPLY', ramp(smear.outputs['Fac'], 0.52, 0.72), 0.42))
     dirt = ramp(level, 0.22, 0.72)
     dirt = math('MULTIPLY', dirt, min(0.94, 0.45 + 0.4 * mud)) if mud else 0.0
     if mud:
@@ -120,10 +130,10 @@ def material(kind, side):
     bump = node('ShaderNodeBump', Strength=0.55, Distance=0.004)
     crumple = node('ShaderNodeTexNoise', Scale=38.0 if weave > 200 else 24.0, Detail=5.0, Roughness=0.62)
     L.new(pos.outputs['Position'], crumple.inputs['Vector'])
-    amount = 0.75 if weave > 200 else 0.35
+    amount = 1.0 if weave > 200 else 0.42
     if kind in ('face', 'skin', 'eye'):
         amount = 0.12
-    if kind in ('helmet', 'steel', 'black', 'brass'):
+    if kind in ('helmet', 'steel', 'black', 'brass', 'canister', 'glass'):
         amount = 0.10
     h = math('MULTIPLY', crumple.outputs['Fac'], amount)
     if depth:

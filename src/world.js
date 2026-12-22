@@ -1170,7 +1170,7 @@ export class World {
       const aiming = own
         ? input.zoom || input.fire || p.recoil > 0.02
         : u.recoil > 0.02 || u.target >= 0 || (u.suppression > 0.12 && !u.walking)
-      drive(g, u, dt, { player: own, wantAim: aiming && !u.sprinting ? 1 : 0 })
+      drive(g, u, dt, { player: own, wantAim: aiming && !u.sprinting ? 1 : 0, ready: own || u.alertUntil > s.tick || Math.abs(u.z) < 26 ? 1 : 0.35 })
     }
     const playerPose = this.motions[p.id]
     const { cam } = this,
@@ -1235,7 +1235,7 @@ export class World {
     this.time.value += dt
     this.weather(s.tick, this.scale, p.x)
     cam.aspect = innerWidth / innerHeight
-    const fov = zoom ? (weapons[p.weapon]?.scope ? 24 : 37) : 57 + 4 * runWeight
+    const fov = zoom ? (weapons[p.weapon]?.scope ? 24 : 38) : 55 + 5 * runWeight
     cam.fov += (fov - cam.fov) * Math.min(1, dt * 15)
     cam.updateProjectionMatrix()
     cam.updateMatrixWorld()

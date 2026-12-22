@@ -98,7 +98,7 @@ for lo in lows:
     lo.hide_render = True
 
 
-FLAT = [p['name'] for p in parts if p['name'].startswith('sling') or p['name'] in ('yoke', 'ties', 'chinstrap', 'belt', 'buckle', 'liner', 'eyes', 'buttons', 'epaulettes', 'moustache')]
+FLAT = [p['name'] for p in parts if p['name'].startswith('sling') or p['name'] in ('yoke', 'ties', 'chinstrap', 'belt', 'buckle', 'liner', 'eyes', 'buttons', 'epaulettes', 'moustache', 'bands', 'buckles')]
 print('parts', [(p['name'], p['tris']) for p in parts], 'flat', FLAT)
 
 
@@ -114,7 +114,7 @@ def bake(kind, samples, colour=True, **kw):
         # Props that can be taken off must not leave their shadow on the coat.
         if kind == 'AO':
             for h, q in zip(highs, parts):
-                h.hide_render = not (h is hi or q['flag'] in (0, p['flag'], 7) or (p['flag'] and q['flag'] == 0))
+                h.hide_render = not (h is hi or q['flag'] in (0, p['flag'], 7) or (p['flag'] and q['flag'] == 0)) or (q['flag'] == 7 and p['flag'] == 8)
         else:
             for h in highs:
                 h.hide_render = h is not hi
@@ -122,7 +122,7 @@ def bake(kind, samples, colour=True, **kw):
         hi.select_set(True)
         lo.select_set(True)
         bpy.context.view_layer.objects.active = lo
-        bpy.ops.object.bake(type=kind, use_selected_to_active=True, cage_extrusion=0.014, max_ray_distance=0.045, margin=6, use_clear=first, **kw)
+        bpy.ops.object.bake(type=kind, use_selected_to_active=True, cage_extrusion=0.014, max_ray_distance=0.045, margin=max(6, size // 170), use_clear=first, **kw)
         lo.hide_render = True
         first = False
         if kind in ('NORMAL', 'ROUGHNESS') and p['name'] in FLAT:
@@ -150,12 +150,12 @@ def bake(kind, samples, colour=True, **kw):
 normal = bake('NORMAL', 4, normal_space='TANGENT')
 rough = bake('ROUGHNESS', 2)
 albedo = bake('DIFFUSE', 4, pass_filter={'COLOR'})
-ao = bake('AO', 24)
+ao = bake('AO', 16)
 from PIL import Image, ImageFilter
 
 shade = np.clip(ao[..., :1], 0, 1)
 shade = np.asarray(Image.fromarray((shade[..., 0] * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(0.8)), np.float32)[..., None] / 255
-lin = np.clip(albedo[..., :3], 0, 1) * (0.22 + 0.78 * shade ** 1.15)
+lin = np.clip(albedo[..., :3], 0, 1) * (0.12 + 0.88 * shade ** 1.3)
 rgb = np.where(lin <= 0.0031308, lin * 12.92, 1.055 * lin ** (1 / 2.4) - 0.055)
 Image.fromarray((np.clip(rgb, 0, 1) * 255 + 0.5).astype(np.uint8)).save(f'{work}/side{side}-colour.png')
 empty = normal[..., 3:] < 0.5

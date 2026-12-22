@@ -8,16 +8,18 @@ import { height } from './ground.js'
 // mask decides which kit he wears.
 export const kit = {
   core: 0, pack: 1, tin: 2, moustache: 3, grenades: 4, medic: 5,
-  scarf: 6, helmet: 7, cap: 8, glasses: 9, bayonet: 10,
+  scarf: 6, helmet: 7, cap: 8, glasses: 9, bayonet: 10, mask: 11,
 }
 const bit = (...names) => names.reduce((m, n) => m | (1 << kit[n]), 1)
 
 // Which kit a soldier wears. Stable for a given man, so he can be recognised.
-export function outfit({ id = 0, role = 0, helmet = true, officer = false, frags = 0 }) {
+export function outfit({ id = 0, role = 0, helmet = true, officer = false, frags = 0, mask = true }) {
   const h = Math.abs(Math.imul((id | 0) + 17, 2654435761)) >>> 0
   let m = officer || !helmet ? bit('cap') : bit('helmet')
-  if (h % 5 < 2) m |= bit('moustache')
-  if (h % 7 < 2) m |= bit('scarf')
+  if (h % 7 < 3) m |= bit('scarf')
+  // An officer has to be heard, so his mask stays in its tin.
+  if (mask && !officer) m |= bit('mask')
+  else if (h % 5 < 3) m |= bit('moustache')
   if (officer) return m | bit('glasses')
   if (role === 4) m |= bit('medic', 'pack')
   else if (role !== 1) m |= bit('pack') | (h % 3 ? bit('tin') : 0)

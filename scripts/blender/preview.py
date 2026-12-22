@@ -3,7 +3,7 @@ import sys, os, pickle
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy, kit, materials
 work, side, out = sys.argv[1], int(sys.argv[2]), sys.argv[3]
-hide = set(map(int, sys.argv[4].split(','))) if len(sys.argv) > 4 else {8, 5, 9}
+hide = set(map(int, sys.argv[4].split(','))) if len(sys.argv) > 4 else {8, 5, 9, 4, 6}
 kit.clear()
 kit.light_rig()
 for p in pickle.load(open(f'{work}/soldier{side}.pkl', 'rb'))['parts']:

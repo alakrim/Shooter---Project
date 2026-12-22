@@ -188,6 +188,8 @@ function limb(rig, s, upper, lower, end, root, target, pole, l1, l2, sign) {
 const carry = {
   aim: { at: [0.112, -0.052, -0.30], yaw: 0, pitch: 0, roll: 0 },
   low: { at: [0.135, -0.235, -0.255], yaw: -0.30, pitch: -0.42, roll: -0.1 },
+  // Up in the shoulder's pocket, muzzle over the parapet, eyes above it.
+  ready: { at: [0.128, -0.135, -0.275], yaw: 0.06, pitch: 0.24, roll: -0.06 },
   walk: { at: [0.165, -0.345, -0.235], yaw: -0.78, pitch: 0.16, roll: -0.35 },
   run: { at: [0.18, -0.33, -0.215], yaw: -0.92, pitch: 0.55, roll: -0.45 },
   load: { at: [0.13, -0.235, -0.31], yaw: -0.22, pitch: 0.42, roll: 0.34 },
@@ -210,7 +212,7 @@ export function newMotion(u) {
     x: u.x, z: u.z, yaw: u.yaw, legs: u.yaw, cycle: u.cycle,
     vx: 0, vz: 0, speed: 0, stride: 0.8,
     weight: +u.walking, run: 0, sprint: 0, crouch: +u.crouch,
-    aim: 0, load: 0, bank: 0, lean: 0, sag: 0, twist: 0, gait: 0, hipY: null, drop: 0,
+    aim: 0, ready: 0, load: 0, bank: 0, lean: 0, sag: 0, twist: 0, gait: 0, hipY: null, drop: 0,
     glance: 0, nod: 0, shot: -100,
     feet: [-1, 1].map((side) => ({
       x: u.x + side * 0.11 * right, z: u.z + side * 0.11 * ahead, y: 0,
@@ -220,7 +222,7 @@ export function newMotion(u) {
 }
 
 // Advance the smooth presentation state. Never touches the simulation.
-export function drive(g, u, dt, { player = false, input, wantAim = 0, tick = 0 } = {}) {
+export function drive(g, u, dt, { player = false, wantAim = 0, ready = 0 } = {}) {
   const k = (rate) => 1 - Math.exp(-dt * rate)
   const alive = u.hp > 0
   const px = g.x,
@@ -256,6 +258,7 @@ export function drive(g, u, dt, { player = false, input, wantAim = 0, tick = 0 }
   g.run += (clamp((g.speed - 1.75) / 1.7, 0, 1) - g.run) * k(7)
   g.sprint += ((u.sprinting && alive ? 1 : 0) - g.sprint) * k(6)
   g.sag += (u.suppression - g.sag) * k(7)
+  g.ready += (ready - g.ready) * k(4)
   g.aim += (wantAim - g.aim) * k(wantAim > g.aim ? 10 : 5)
   g.load += ((u.load > 0 || u.jam > 0 ? 1 : 0) - g.load) * k(8)
   // Hips follow the direction of travel, never more than a quarter turn
@@ -272,8 +275,6 @@ export function drive(g, u, dt, { player = false, input, wantAim = 0, tick = 0 }
   const free = 0.42 * (1 - g.weight)
   const need = hips - clamp(hips, -free, free)
   g.legs += need * k(9)
-  void input
-  void tick
 }
 
 const motion = {}
@@ -299,6 +300,8 @@ export function stand(rig, g, u, { ground, gun, pitch = 0, facing = g.yaw, time 
     crouch = g.crouch,
     kneel = crouch * (1 - w)
   const run = Math.max(g.run, g.sprint) * (1 - crouch)
+  // Under fire nobody stands to attention: knees give, weight goes forward.
+  const alert = g.ready * (1 - crouch) * (1 - g.sprint)
   body(motion, phase, run, crouch)
   const L = rig.thigh + rig.shin
   const legSin = Math.sin(g.legs),
@@ -315,7 +318,7 @@ export function stand(rig, g, u, { ground, gun, pitch = 0, facing = g.yaw, time 
   for (let i = 0; i < 2; i++) {
     const f = g.feet[i],
       side = i ? 1 : -1
-    const spread = mix(mix(0.105, 0.052, run * w), 0.13, crouch)
+    const spread = mix(mix(0.105 + 0.045 * alert, 0.052, run * w), 0.13, crouch)
     let hx = g.x + side * spread * legCos,
       hz = g.z + side * spread * legSin
     if (f.swing < 0 && Math.hypot(f.x - hx, f.z - hz) > 1.5) {
@@ -395,7 +398,7 @@ export function stand(rig, g, u, { ground, gun, pitch = 0, facing = g.yaw, time 
   // --- hips ---------------------------------------------------------------
   const here = ground(g.x, g.z)
   const base = mix(0.5 * (here + 0.5 * (g.feet[0].y + g.feet[1].y)), low, 0.35)
-  const height = mix(rig.hip * 0.985, mix(0.50, 0.68, w), crouch) - 0.035 * w * (1 - crouch) - 0.05 * run * w - 0.05 * g.sag
+  const height = mix(rig.hip * 0.985, mix(0.50, 0.68, w), crouch) - 0.035 * w * (1 - crouch) - 0.05 * run * w - 0.05 * g.sag - 0.062 * alert * (1 - 0.5 * w)
   let y = base + height + motion.bob * L * w + 0.004 * Math.sin(idle * 1.9) - flinch * 0.06
   for (let i = 0; i < 2; i++) {
     const f = g.feet[i]
@@ -410,7 +413,7 @@ export function stand(rig, g, u, { ground, gun, pitch = 0, facing = g.yaw, time 
   const { p, q, j } = rig
   p[0].set(g.x + sway * legCos + legSin * motion.surge * -L * w, g.hipY, g.z + sway * legSin - legCos * motion.surge * -L * w)
   const crouchLean = crouch * mix(0.16, 0.52, w)
-  const lean = 0.03 + 0.05 * w + 0.17 * run * w + 0.12 * g.sprint + crouchLean + 0.2 * g.sag * (1 - kneel) + g.lean
+  const lean = 0.03 + 0.13 * alert * (1 - 0.5 * run) + 0.05 * w + 0.17 * run * w + 0.12 * g.sprint + crouchLean + 0.2 * g.sag * (1 - kneel) + g.lean
   turned(hipQ, g.legs - motion.hipYaw * w * 0.9, -lean * 0.42 + motion.hipPitch * w, motion.hipRoll * w + shift * 1.6)
   q[0].copy(hipQ)
 
@@ -450,8 +453,8 @@ export function stand(rig, g, u, { ground, gun, pitch = 0, facing = g.yaw, time 
   neckBase.copy(p[bone.neck])
   const r = Math.max(run * w, g.sprint),
     walkW = w * (1 - r) * (1 - crouch * 0.5)
-  gunP.copy(carry.low.p).lerp(carry.walk.p, walkW).lerp(carry.run.p, r)
-  gunQ.copy(carry.low.q).slerp(carry.walk.q, walkW).slerp(carry.run.q, r)
+  gunP.copy(carry.low.p).lerp(carry.walk.p, walkW).lerp(carry.ready.p, g.ready).lerp(carry.run.p, r)
+  gunQ.copy(carry.low.q).slerp(carry.walk.q, walkW).slerp(carry.ready.q, g.ready).slerp(carry.run.q, r)
   // Arms pump the rifle a little with each stride.
   gunP.x += -motion.chestYaw * 0.10 * w
   gunP.y += (motion.bob * L * 0.4 + Math.sin(phase * 2 - 0.9) * 0.008 * r) * w

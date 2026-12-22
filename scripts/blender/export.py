@@ -13,7 +13,9 @@ from mathutils.bvhtree import BVHTree
 from PIL import Image
 
 work, out = sys.argv[1], sys.argv[2]
-SCALE = 0.97  # A 1.70 m infantryman, the average height of the 1917 class.
+# A stocky 1.70 m infantryman under heavy cloth: broad for his height, so he
+# holds his ground on a small screen.
+SCALE = np.array([1.11, 1.11, 0.955])
 os.makedirs(out, exist_ok=True)
 
 
@@ -135,7 +137,7 @@ for side in (0, 1):
     header = dict(bones=[b[0] for b in human.BONES], parents=[None if b[1] is None else human.INDEX[b[1]] for b in human.BONES], joints={k: [round(float(c), 4) for c in game(j)] for k, j in src['joints'].items()}, lods=[])
     blocks, offset = [], 0
     for p in src['parts']:
-        if p['name'] in ('coat', 'yoke', 'epaulettes'):
+        if p['name'] in ('coat', 'yoke', 'epaulettes', 'flaps'):
             p['w'] = relax(p, src['joints'])
     for lod in range(3):
         rows, indices = [], []
@@ -143,12 +145,12 @@ for side in (0, 1):
         for p in src['parts']:
             full = len(p['corner']) // 3
             tris = [full, max(full * 0.30, p['far'] * 1.6) if p['far'] else full * 0.22, p['far']][lod]
-            if lod == 1 and not p['far'] and p['name'] in ('eyes', 'liner', 'buttons', 'chinstrap', 'buckle', 'epaulettes'):
+            if lod == 1 and not p['far'] and p['name'] in ('eyes', 'liner', 'buttons', 'chinstrap', 'buckle', 'epaulettes', 'buckles', 'flaps', 'bands'):
                 tris = 0
             if tris < 8:
                 continue
             v, n, uv, w = reduce(p, int(tris))
-            v, n = game(v), np.stack([-n[:, 0], n[:, 2], n[:, 1]], -1)
+            v, n = game(v), np.stack([-n[:, 0], n[:, 2], n[:, 1]] , -1) / [SCALE[0], SCALE[2], SCALE[1]]
             top = np.argsort(-w, 1)[:, :4]
             tw = np.take_along_axis(w, top, 1)
             tw = tw / tw.sum(1, keepdims=True)
@@ -184,7 +186,9 @@ for side in (0, 1):
     # Months outdoors: pull the dye toward grey and lay a thin film of chalk.
     grey = c @ [0.3, 0.55, 0.15]
     blue = np.clip((c[..., 2] - c[..., 0]) * 4, 0, 1)[..., None] if side == 0 else np.clip((c[..., 1] - c[..., 0]) * 8, 0, 1)[..., None]
-    k = blue * (0.34 if side == 0 else 0.42)
+    k = blue * (0.12 if side == 0 else 0.2)
     c = c * (1 - k) + (grey[..., None] * ([1.0, 1.0, 0.99] if side == 0 else [1.02, 1.0, 0.93])) * k
-    Image.fromarray((np.clip(c, 0, 1) * 255 + 0.5).astype(np.uint8)).save(f'{out}/soldier{side}.webp', quality=84, method=6)
-    Image.fromarray(np.round(flood(nr, empty)).astype(np.uint8)).save(f'{out}/soldier{side}-normal.webp', quality=86, method=6)
+    Image.fromarray((np.clip(c, 0, 1) * 255 + 0.5).astype(np.uint8)).save(f'{out}/soldier{side}.webp', quality=80, method=6)
+    # Colour carries the detail; relief is soft and can live at half the size.
+    nr = Image.fromarray(np.round(flood(nr, empty)).astype(np.uint8))
+    nr.resize((1024, 1024), Image.BOX).save(f'{out}/soldier{side}-normal.webp', quality=86, method=6)
