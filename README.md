@@ -1,14 +1,16 @@
 # Ashline: Black Ridge
 
-**Version 0.10.0** is an Android-first tactical shooter set on the Western Front in November 1917. You run a small company on a quiet stretch of the line where a secret Russian programme has left something behind. Plan the attack on a relief map, give one man the whistle, and go over the top as one of them. Play the campaign, a single battle of up to 50 a side, or two phones on one Wi-Fi network.
+**Version 0.10.1** is an Android-first tactical shooter set on the Western Front in November 1917. You run a small company on a quiet stretch of the line where a secret Russian programme has left something behind. Plan the attack on a relief map, give one man the whistle, and go over the top as one of them. Play the campaign, a single battle of up to 50 a side, or two phones on one Wi-Fi network.
 
-[Previous Android build, 0.9.2](builds/Ashline-debug.apk) · [Campaign story](LORE.md) · [Compare devices offline](docs/benchmark.html)
+[Install Ashline Field](builds/Ashline-field.apk) · [Watch the advance at the Mill with sound](docs/field-kit.mp4) · [Campaign story](LORE.md) · [Compare devices offline](docs/benchmark.html)
 
-![The company at the parapet in gas masks](docs/v10/title.webp)
+**Ashline Field** installs alongside Ashline under its own Android application ID. It starts with a separate campaign. The [standard debug APK](builds/Ashline-debug.apk) uses the original 0.9.1 signing key. The 0.9.2 build on main was signed with a different key. Use Ashline Field to keep your current installation and saves intact.
+
+![The company at the parapet in gas masks](docs/v101/title.webp)
 
 ## The map
 
-![The relief map with five squads and their arrows](docs/v10/map.webp)
+![The relief map with five squads and their arrows](docs/v101/map.webp)
 
 The map is a plaster relief of the real battlefield, made from the same height field and cover the men fight over. Your men are blue tin soldiers. The enemy is red, and only what your observer has seen is on the table.
 
@@ -21,7 +23,11 @@ That is the whole map. Then press **Blow the whistle**.
 
 ## The fight
 
-![A raider going over the top with his squad](docs/v10/battle.webp)
+[![The squad pushes toward the Mill](docs/v101/battle.jpg)](docs/field-kit.mp4)
+
+The [six-second clip](docs/field-kit.mp4) follows a marksman in a 25-a-side bot match on seed 8. The game rendered the frames at 960 × 540 with the HUD hidden. The playback rate of 24 fps is independent of device performance. The clip includes gunfire and combat injuries.
+
+The shoulder view uses the original 0.9 camera distances, sight offset and zoom. Recorded gunfire, footsteps, breathing, rain and wounded voices load alongside the models. The watch and whistle still signal the opening of a battle.
 
 **Zero hour.** Every battle opens with a silent countdown in the trench, and the whistle.
 
@@ -41,7 +47,7 @@ Flags change hands when you outnumber the enemy within 7 m. Each one earns a poi
 
 ## The campaign
 
-![Five men of the company, with the next mission](docs/v10/company.webp)
+![Five men of the company, with the next mission](docs/v101/company.webp)
 
 You start with five riflemen and 150 francs. The company stands in front of you between missions, each man carrying the gun and kit you gave him. Tap one to see how he shoots, how steady he is, and what he has. Stores sells sixteen weapons, Recruits brings a few volunteers after each battle, and Papers holds the story and the names of the dead.
 
@@ -102,35 +108,35 @@ npm ci
 npm run android
 ```
 
-The build produces `out/Ashline-debug.apk` and verifies it with apksigner. The local debug key stays in the ignored `out/` directory. Android requires the same signing key for upgrades. A test build made on another machine may require a fresh install.
+The build produces `out/Ashline-debug.apk` and verifies it with apksigner. The local debug key stays in the ignored `out/` directory. Android requires the same signing key for upgrades. Run `ASHLINE_PREVIEW=1 npm run android` to build `out/Ashline-field.apk` with the separate application ID `game.ashline.ridge.fieldkit`.
 
 ## How it is made
 
-**Soldiers.** The bodies start from the MakeHuman base mesh. Uniforms, kit and all sixteen weapons are modelled by scripts in `scripts/blender` and baked in Blender. Each side ships as one mesh with three levels of detail: 14,800, 4,200 and 1,900 triangles. A bit mask on each man picks helmet, cap, mask, pack and tools, so no two need look alike.
+**Soldiers** use the original faceted masks, split greatcoats, ribbed helmets and strapped canvas packs. The field rig has 23 bones, including one for a helmet that can come loose during a fall. The nearest model has 5,708 triangles for Blue and 5,528 for Red. The distant models use 990 and 978. Tint and roughness share four bytes per vertex. Grain and wet mud use the terrain texture. The 16 weapons keep the 0.10 models and individual grips.
 
-**Movement.** Walks, runs, crouched steps and strafes are motion capture from Carnegie Mellon, cut into loops and blended by speed and direction. The legs are then solved against the ground, so a planted foot stays where it is on a slope.
+**Movement** blends motion capture from Carnegie Mellon by speed and direction. Planted feet follow the slope. The load shifts on its straps through a turn, and the hands settle as the soldier raises the sights.
 
 **Drawing a hundred men.** All bones live in one texture and each side is drawn with one call per level of detail. The battlefield, the menus and the map share one WebGL context.
 
 **The simulation** in `src/battle.js` is separate from the drawing, runs at a fixed 30 Hz and is deterministic for a seed. The same code runs both sides, the phone host and the computer host.
 
-To rebuild the soldiers you need the `bpy` 4 Python package and MakeHuman's `mpfb2` data, with `ASHLINE_MPFB` pointing at it:
-
-```sh
-python scripts/blender/soldier.py 0 work && python scripts/blender/bake.py work 0 2048
-python scripts/blender/soldier.py 1 work && python scripts/blender/bake.py work 1 2048
-python scripts/blender/export.py work src/assets
-python scripts/blender/guns.py src/assets
-```
+Run `node scripts/infantry.js` to regenerate the two shipped soldier meshes from the original uniform shapes and `scripts/infantry-rig.json`. The joint positions come from the 0.10 rig. The archived Blender soldier exporter uses a different vertex format. The weapon meshes can still be rebuilt with `python scripts/blender/guns.py src/assets`.
 
 ## Tests and measurements
 
-- `npm test` runs 92 checks: orders and arrows, the whistle, runners and officers, cover and sight lines, weapons, campaign, planted feet, mesh files, sound cues, phone packets and a two-client network battle.
+- `npm test` covers orders and arrows, the whistle, runners and officers, cover and sight lines, weapons, campaign, planted feet, mesh files, sound cues, phone packets and a two-client network battle.
 - `node scripts/scale.js` times the simulation at every size. `node scripts/contact.js` and `node scripts/check-sight.js` check first contact and that bots only shoot at what they can see.
 - With `npm run dev` running, `scripts/render-check.html`, `arms-check.html`, `field-check.html`, `effects-check.html` and `casualty-check.html` draw fixed scenes for comparing changes.
 - **Settings → Speed test** measures frame rate on a phone at 5 to 50 a side and copies the result as CSV. Paste it into [the offline viewer](docs/benchmark.html) to compare phones.
 
-**Cost of a frame.** In a software renderer on the same machine, version 0.10.0 takes about 1.5 times as long to draw a frame as 0.9.2, with 1.7 times the triangles and the same number of draw calls. The game lowers its resolution when a phone falls below 28 frames a second. No physical phone has been measured with this version yet, so run the speed test before raising the size of battles.
+**Rendering workload** across the six views in `scripts/render-check.html` at 1280 × 720, with the same units, seed and tick counts in Chromium with SwiftShader. Each revision uses its own shoulder camera.
+
+| Version | Mean triangles | Mean draw calls | Rain lines |
+| --- | ---: | ---: | ---: |
+| 0.10.0 (`6e850ae`) | 217,166 | 27.8 | 1,960 |
+| 0.10.1 (`0f8cf18`) | 183,000 | 28.0 | 1,960 |
+
+The 0.10.1 views submit 15.7% fewer triangles. Draw counts depend on the weapons and detail levels in view. These measurements cover geometry and submission work. Phone FPS, thermal throttling and battery life still need a device run.
 
 **An untouched plan is close to even.** With nobody at the controls, the opening plan at 25 a side wins 6 of 18 battles and the average score in trials of similar plans is level. Your own shooting and orders are meant to tip it.
 
