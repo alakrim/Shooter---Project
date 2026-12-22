@@ -37,6 +37,7 @@ export const valid = (orders) =>
               (v.watch === undefined || validWatch(v.watch)) &&
               (v.order === undefined || validDirective(v.order, false)),
           ))) &&
+      (p.wait === undefined || [0, 20, 40].includes(p.wait)) &&
       (p.flag === undefined || ['A', 'B', 'C'].includes(p.flag)) &&
       (p.tactic === undefined || tactics.includes(p.tactic)),
   )

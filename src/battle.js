@@ -83,6 +83,9 @@ function soldier(id, p, role, side, slot, rng, spec = {}) {
   const maxHp = spec.maxHp ?? 100
   const unit = {
     precise: formed && p.tactic === 'Hold',
+    // A squad can be told to wait after the whistle.
+    go: (p.wait ?? 0) * 30,
+    tread: 0,
     id,
     role,
     side,
@@ -140,6 +143,7 @@ function soldier(id, p, role, side, slot, rng, spec = {}) {
     handling: spec.handling ?? 1,
     helmet: !!spec.helmet,
     armour: !!spec.armour,
+    officer: false,
     shots: 0,
     hits: 0,
     dealt: 0,
@@ -265,7 +269,20 @@ function assemble(rng, units, strategy, counts, extra = {}) {
 }
 // Skirmish: five squad orders and an equal number of troops per side.
 // A campaign passes an object with explicit squads instead (see muster).
-export function create(orders = plan(), seed = Math.floor(Math.random() * 2 ** 32), size = 25) {
+// options: zero (seconds before the whistle) and commander, the unit index
+// or campaign ref of the man in charge. Without one nobody is.
+export function create(orders = plan(), seed = Math.floor(Math.random() * 2 ** 32), size = 25, options = {}) {
+  const s = raise(orders, seed, size)
+  s.zero = Math.round((options.zero ?? 0) * 30)
+  for (const u of s.units) u.go += s.zero
+  if (options.commander !== undefined) {
+    const ours = s.units.find((u) => !u.side && (u.ref ?? u.id) === options.commander) ?? s.units[0]
+    s.officers = [ours.id, s.units.find((u) => u.side)?.id ?? -1]
+    for (const id of s.officers) if (id >= 0) s.units[id].officer = true
+  }
+  return s
+}
+function raise(orders, seed, size) {
   const rng = random(seed)
   if (orders && !Array.isArray(orders)) return muster(orders, rng)
   if (!sizes.includes(size)) throw new RangeError('Use 5 to 50 troops in steps of five')
@@ -394,6 +411,87 @@ export function lead(s, id) {
   p.crouch = !!(onPost(p) && p.watch.low)
   if (onPost(p)) p.yaw = p.watch.yaw
   return p.id
+}
+// A man in charge steadies everyone who can see him. When he falls his side
+// stops where it is until somebody else picks up the whistle.
+const earshot = 18,
+  stunned = 210
+function charge(s) {
+  if (!s.officers) return
+  s.lost ??= [-1e9, -1e9]
+  for (const side of [0, 1]) {
+    const chief = s.units[s.officers[side]]
+    if (chief?.hp) continue
+    if (chief && s.lost[side] < chief.death) {
+      s.lost[side] = s.tick
+      s.events.push({ kind: 'officer', side, id: chief.id })
+    }
+    if (s.tick < s.lost[side] + stunned) continue
+    const next = s.units
+      .filter((u) => u.side === side && u.hp)
+      .sort((a, b) => (b.seniority ?? 0) - (a.seniority ?? 0) || a.id - b.id)[0]
+    if (!next) continue
+    s.officers[side] = next.id
+    next.officer = true
+    s.events.push({ kind: 'command', side, id: next.id })
+  }
+}
+export const leaderless = (s, side) => !!s.officers && !s.units[s.officers[side]]?.hp
+const steadied = (s, u) => {
+  const chief = s.officers && s.units[s.officers[u.side]]
+  return !!chief?.hp && chief !== u && distance(chief, u) < earshot
+}
+
+// New orders in the middle of a battle go by runner. A squad beside the
+// commander moves at once, one on the far flank hears of it half a minute
+// later, and nobody moves while there is no one to send the runner.
+export function runnerTime(s, squad) {
+  const chief = s.units[s.officers?.[0]]
+  const men = s.units.filter((u) => !u.side && u.hp && u.squad === squad)
+  if (!chief?.hp || !men.length) return Infinity
+  const d = Math.min(...men.map((u) => distance(u, chief)))
+  return d < 9 ? 0 : d / 4.2
+}
+export function dispatch(s, squad, order) {
+  const delay = runnerTime(s, squad)
+  if (!Number.isFinite(delay)) return -1
+  s.runners = (s.runners ?? []).filter((r) => r.squad !== squad)
+  s.runners.push({ squad, order, at: s.tick + Math.round(delay * 30), sent: s.tick })
+  return delay
+}
+function deliver(s) {
+  for (const r of s.runners) {
+    if (s.tick < r.at) continue
+    r.done = true
+    const men = s.units.filter((u) => !u.side && u.hp && u.squad === r.squad)
+    if (!men.length) continue
+    const x = men.reduce((t, u) => t + u.x, 0) / men.length
+    men.forEach((u, i) => {
+      const offset = clamp(u.x - x, -7, 7),
+        p = { ...r.order, x: u.x, z: u.z }
+      u.watch = undefined
+      u.precise = u.customOrder = u.retreat = false
+      u.action = u.followId = u.nest = u.shelter = u.detour = undefined
+      u.preferLow = undefined
+      u.locked = true
+      u.tactic = p.tactic
+      u.order = route(p.via?.length && !p.flag ? { ...p, ...p.via.at(-1) } : p).name
+      u.waypoints = approach(p, 0, i % 5, offset)
+      const goal = post(p, roles[u.role].hold, 0, i % 5)
+      if (p.tactic === 'Hold') {
+        const end = u.waypoints.pop() ?? { x: u.x, z: u.z }
+        goal.x = end.x
+        goal.z = end.z + (i % 2) * 1.2
+      }
+      move(goal, 0, 0, s.obstacles)
+      u.gx = goal.x
+      u.gz = goal.z
+      u.go = s.tick
+      u.path = []
+    })
+    s.events.push({ kind: 'orders', squad: r.squad })
+  }
+  s.runners = s.runners.filter((r) => !r.done)
 }
 // Sightings and the direction of incoming fire are shared along the line.
 function remember(s, side, x, z) {
@@ -682,9 +780,15 @@ function walk(s, u, goal, speed) {
   const len = Math.max(0.08, distance(wp, u))
   const dx = (wp.x - u.x) / len,
     dz = (wp.z - u.z) / len
-  move(u, dx * speed, dz * speed, s.obstacles)
+  // Nobody reaches a run in one step or turns on the spot at speed.
+  const heading = Math.atan2(dx, -dz)
+  const turn = Math.abs(Math.atan2(Math.sin(heading - u.moveYaw), Math.cos(heading - u.moveYaw)))
+  const top = speed * (turn > 1.2 && u.tread > 0.06 ? 0.45 : 1)
+  u.tread = top > u.tread ? Math.min(top, u.tread + 0.0085) : Math.max(top, u.tread - 0.017)
+  const pace = Math.min(u.tread, distance(goal, u))
+  move(u, dx * pace, dz * pace, s.obstacles)
   u.walking = true
-  u.moveYaw = Math.atan2(dx, -dz)
+  u.moveYaw = heading
   if (!u.stuck || distance(u, u.stuck) > 0.6) u.stuck = { x: u.x, z: u.z, tick: s.tick }
   else if (s.tick - u.stuck.tick > 75) {
     const a = u.moveYaw + (u.id % 2 ? 1.57 : -1.57)
@@ -725,7 +829,9 @@ function bot(s, u) {
   if (target && u.load > 0 && w.reload === 'single' && u.ammo >= 2) u.load = 0
   let x = u.gx,
     z = u.gz
-  const holding = u.tactic === 'Hold'
+  // Before the whistle, or with nobody left to give the word, stay put.
+  const waiting = s.tick < u.go || (!!s.officers && leaderless(s, u.side) && !u.alone)
+  const holding = u.tactic === 'Hold' || waiting
   // Individual follow escort: trail behind/beside the chosen leader while alive,
   // and inherit the leader's position gracefully if they fall.
   let following = null
@@ -767,7 +873,16 @@ function bot(s, u) {
       u.order = f.name
     }
   }
-  const staging = following ? null : u.waypoints[0]
+  const staging = following || waiting ? null : u.waypoints[0]
+  if (waiting) {
+    if (!u.halt) {
+      const spot = shelter(u, { x: u.x, z: u.z + (u.side ? 30 : -30) }, s.obstacles)
+      u.halt = s.tick > s.zero && spot && distance(spot, u) < 4 ? spot : { x: u.x, z: u.z }
+    }
+    x = u.halt.x
+    z = u.halt.z
+    following = null
+  } else u.halt = null
   if (staging) {
     x = staging.x
     z = staging.z
@@ -1189,6 +1304,8 @@ export function advance(s, inputs = {}) {
   if (s.winner !== -1) return
   s.tick++
   if (!s.drill && s.tick >= 480 && s.tick % 60 === 0) command(s)
+  charge(s)
+  if (s.runners?.length) deliver(s)
   if (s.tick % 15 === 0) {
     const sums = new Map()
     for (const u of s.units) {
@@ -1206,7 +1323,7 @@ export function advance(s, inputs = {}) {
     const w = weapons[u.weapon]
     u.cd -= step
     u.recoil = Math.max(0, u.recoil - step * 1.65)
-    u.suppression = Math.max(0, u.suppression - step * 0.6 * u.nerve)
+    u.suppression = Math.max(0, u.suppression - step * 0.6 * u.nerve * (s.officers && steadied(s, u) ? 1.6 : 1))
     if (u.jam > 0) u.jam = Math.max(0, u.jam - step)
     if (u.heat > 0) {
       u.heat = Math.max(0, u.heat - step * (w.cool ?? 0.3))
@@ -1232,6 +1349,7 @@ export function advance(s, inputs = {}) {
       u.sprinting = false
       u.vx = u.vz = 0
       bot(s, u)
+      if (!u.walking) u.tread = 0
     }
     if (!u.sprinting && u.stamina < 1) {
       u.stamina = Math.min(1, u.stamina + step * (u.walking ? 0.113 : 0.195))

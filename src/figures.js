@@ -8,8 +8,8 @@ import { strideLength } from './stride.js'
 // and painted by hand: French blue against German red, the way both staffs
 // coloured their maps. Each casting is a single small mesh.
 const paint = [
-  { cloth: [0.075, 0.235, 0.56], key: (r, g, b) => b > r * 0.96 },
-  { cloth: [0.56, 0.05, 0.035], key: (r, g, b) => g > r * 0.93 && r + g + b < 1.6 },
+  { cloth: [0.085, 0.3, 0.72], key: (r, g, b) => b > r * 0.96 },
+  { cloth: [0.74, 0.06, 0.035], key: (r, g, b) => g > r * 0.93 && r + g + b < 1.6 },
 ]
 const palettes = new Map()
 function palette(texture) {
@@ -108,7 +108,7 @@ export function casting(assets, rigs, { side, role = 0, officer = false, helmet 
       bl = linear(pixels[o + 2])
     const lum = r * 0.3 + gr * 0.55 + bl * 0.15
     if (key(r ** 0.45, gr ** 0.45, bl ** 0.45)) {
-      const t = Math.min(1.7, 0.45 + lum * (side ? 7 : 3.6))
+      const t = Math.min(1.75, 0.6 + lum * (side ? 7 : 3.6))
       r = cloth[0] * t
       gr = cloth[1] * t
       bl = cloth[2] * t

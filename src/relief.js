@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { craters, height, linkX, links, random, reserveLine } from './ground.js'
-import { cover, field, objectives } from './navigation.js'
+import { cover, objectives } from './navigation.js'
 import { landmark } from './landmarks.js'
 import { Model } from './models.js'
 import { Rig } from './skeleton.js'
@@ -138,6 +138,11 @@ function print() {
     c.strokeStyle = '#2b241c'
     c.lineWidth = 0.22 * k
     c.stroke()
+    const beside = o.name === 'C' ? -1 : 1
+    c.font = 'italic 600 ' + 3.5 * k + 'px Besley, serif'
+    c.textAlign = beside > 0 ? 'left' : 'right'
+    c.fillStyle = '#2b241c'
+    c.fillText('The ' + o.site, X(o.x + beside * 8.2), Z(o.z + (o.name === 'A' ? -4.5 : 6)))
   }
   const t = new T.CanvasTexture(canvas)
   t.colorSpace = T.SRGBColorSpace
@@ -218,7 +223,6 @@ function works() {
   return m.finish()
 }
 
-const up = new T.Vector3(0, 1, 0)
 export class Relief {
   constructor(renderer, assets) {
     this.renderer = renderer
@@ -287,7 +291,6 @@ export class Relief {
     const disc = new T.CylinderGeometry(0.62, 0.7, 0.14, 28)
     this.bases = this.pool(disc, new T.MeshLambertMaterial(), 80)
     this.rings = this.pool(new T.TorusGeometry(0.72, 0.07, 6, 32).rotateX(Math.PI / 2), new T.MeshLambertMaterial({ emissive: 0x3a2c10 }), 80)
-    this.arrows = []
     this.arrowGroup = new T.Group()
     scene.add(this.arrowGroup)
     this.flags = objectives.map((o) => {
@@ -297,7 +300,7 @@ export class Relief {
       group.add(pole, cloth)
       group.traverse((m) => (m.castShadow = true))
       group.position.set(o.x, land(o.x, o.z), o.z)
-      group.rotation.x = 0.42
+      group.rotation.x = -0.8
       scene.add(group)
       return { ...o, group, cloth }
     })
@@ -394,7 +397,7 @@ export class Relief {
     this.dirty = true
   }
   // arrows: [{ from, bend?, to, tone, width, faint }]
-  draw_arrows(list) {
+  arrows(list) {
     const key = JSON.stringify(list)
     if (key === this.arrowKey) return
     this.arrowKey = key
@@ -416,7 +419,7 @@ export class Relief {
   }
   flag(name, { owner = -1, wanted = false } = {}) {
     const f = this.flags.find((v) => v.name === name)
-    const tone = owner === 0 ? 0x1d57ad : owner === 1 ? 0xb8271b : 0xf6f2e6
+    const tone = owner === 0 ? 0x1f66cf : owner === 1 ? 0xd02a1c : 0xfffbef
     const scale = wanted ? 1.22 : 1
     if (f.tone === tone && f.scale === scale) return
     f.tone = tone
@@ -473,7 +476,11 @@ export class Relief {
         this.castings.set(s.geometry, c)
       }
       const y = land(s.x, s.z) + s.lift
-      o.position.set(s.x, y + 0.1 * s.size, s.z)
+      // Stand the base clear of the highest ground under its rim.
+      const rim = 0.6 * s.size,
+        top = Math.max(y, ...[[rim, 0], [-rim, 0], [0, rim], [0, -rim]].map(([a, b]) => land(s.x + a, s.z + b) + s.lift))
+      const y0 = y + Math.min(top - y, 0.7 * s.size) * 0.85
+      o.position.set(s.x, y0 + 0.12 * s.size, s.z)
       // Lean them back toward the reader, as if the table were tipped.
       o.rotation.set(-0.5, -s.yaw, 0, 'XYZ')
       o.scale.setScalar(s.size)
@@ -482,13 +489,13 @@ export class Relief {
       o.rotation.set(0, 0, 0)
       const wide = g.base ?? 1
       o.scale.set(s.size * wide, s.size, s.size * wide)
-      o.position.y = y + 0.06 * s.size
+      o.position.y = y0 + 0.06 * s.size
       o.updateMatrix()
       const n = this.bases.count++
       this.bases.setMatrixAt(n, o.matrix)
-      this.bases.setColorAt(n, tint.set(g.commander ? 0xc99a3a : g.side ? 0x5a1510 : 0x122f5c))
+      this.bases.setColorAt(n, tint.set(g.commander ? 0xe0ab3c : g.side ? 0x9c2418 : 0x2a62b4))
       if (g.ring) {
-        o.position.y = y + 0.12 * s.size
+        o.position.y = y0 + 0.12 * s.size
         o.updateMatrix()
         const r = this.rings.count++
         this.rings.setMatrixAt(r, o.matrix)
@@ -555,11 +562,22 @@ function ribbon(a) {
       u = (i + 1) / steps
     quad(at(start + (stop - start) * t), width * (0.28 + 0.22 * t), at(start + (stop - start) * u), width * (0.28 + 0.22 * u))
   }
-  for (let i = 0; i < 5; i++) quad(at(stop + (head * i) / 5), width * 1.35 * (1 - i / 5), at(stop + (head * (i + 1)) / 5), width * 1.35 * (1 - (i + 1) / 5))
+  if (a.stop) {
+    // A bar across the end: go here, then dig in.
+    const e = at(length - width * 0.3)
+    const P = (u, v) => {
+      const x = e.x + e.nx * u - e.nz * v,
+        z = e.z + e.nz * u + e.nx * v
+      return [x, land(x, z) + 0.6, z]
+    }
+    const b = width * 2.3,
+      h = width * 0.42
+    quad(at(stop), width * 0.5, at(length), width * 0.5)
+    pos.push(...P(-b, -h), ...P(b, -h), ...P(b, h), ...P(-b, -h), ...P(b, h), ...P(-b, h))
+  } else
+    for (let i = 0; i < 5; i++) quad(at(stop + (head * i) / 5), width * 1.35 * (1 - i / 5), at(stop + (head * (i + 1)) / 5), width * 1.35 * (1 - (i + 1) / 5))
   const g = new T.BufferGeometry()
   g.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
   return g
 }
 export { land }
-void up
-void field
