@@ -3,8 +3,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import { readFile } from 'node:fs/promises'
-import { gunGeometry, kit, soldierGeometry } from '../src/army.js'
-import { boneCount } from '../src/skeleton.js'
+import { gunGeometry, kit, outfit, soldierGeometry } from '../src/army.js'
+import { bone, boneCount, Rig } from '../src/skeleton.js'
+import { casting } from '../src/figures.js'
 import { weapons, issue } from '../src/arsenal.js'
 import { landscape } from '../src/landscape.js'
 import { World } from '../src/world.js'
@@ -19,7 +20,7 @@ async function binary(name) {
 test('each army has three detail levels with bounded cost, valid bones and every piece of kit', async () => {
   for (const side of [0, 1]) {
     const file = await binary('soldier' + side + '.bin')
-    assert.equal(file.header.bones.length, boneCount)
+    assert.deepEqual(file.header.bones, Object.keys(bone))
     const sizes = [0, 1, 2].map((lod) => {
       const g = soldierGeometry(file, lod)
       const { position, normal, tint, bones, weights } = g.attributes
@@ -27,6 +28,9 @@ test('each army has three detail levels with bounded cost, valid bones and every
       let lost = 0
       for (let i = 0; i < position.count; i++) {
         seen.add(position.array[i * 4 + 3])
+        if (position.getW(i) === kit.helmet) assert.equal(bones.getX(i), bone.helmet)
+        if (position.getW(i) === kit.mask) assert.equal(bones.getX(i), bone.head)
+        assert.equal(weights.getZ(i) + weights.getW(i), 0, 'two influences per vertex')
         let sum = 0
         for (let k = 0; k < 4; k++) {
           assert.ok(bones.array[i * 4 + k] < boneCount)
@@ -48,9 +52,45 @@ test('each army has three detail levels with bounded cost, valid bones and every
       assert.ok(tint.array.some((v, i) => i % 4 === 3 && v > 200), 'wool')
       return g.index.count / 3
     })
-    assert.ok(sizes[0] < 16000 && sizes[1] < sizes[0] * 0.35 && sizes[2] < 2200, sizes.join())
+    assert.ok(sizes[0] < 6000 && sizes[1] < 1900 && sizes[2] < 1100, sizes.join())
   }
 })
+test('the field uniform keeps a mask and pack across roles and preserves campaign headgear', () => {
+  const wears = (mask, part) => Boolean(mask & (1 << kit[part]))
+  for (const role of roles.keys()) {
+    const soldier = outfit({ role, officer: true })
+    for (const part of ['helmet', 'mask', 'pack', 'officer']) assert.ok(wears(soldier, part))
+    assert.equal(wears(soldier, 'ammo'), role === 2)
+    assert.equal(wears(soldier, 'medic'), role === 4)
+    assert.ok(!wears(soldier, 'cap'))
+  }
+  const recruit = outfit({ helmet: false })
+  assert.ok(wears(recruit, 'cap') && !wears(recruit, 'helmet'))
+  assert.ok(!wears(outfit({ mask: false }), 'mask'))
+})
+
+test('the original shoulder sight and manual shot share their offset at both zoom limits', () => {
+  assert.equal(sight.rise(false), 0.45)
+  assert.equal(sight.rise(true), 0.47)
+  for (const [aim, offset, distance] of [[0, 0.69, 2.56], [1, 0.57, 1.58]]) {
+    assert.ok(Math.abs(sight.offset(aim) - offset) < 1e-6)
+    assert.ok(Math.abs(sight.distance(aim) - distance) < 1e-6)
+  }
+})
+
+test('the relief map can paint both armies and their rifles from the packaged meshes', async () => {
+  const sides = await Promise.all([binary('soldier0.bin'), binary('soldier1.bin')])
+  const assets = { sides, guns: await binary('guns.bin') }
+  const rigs = sides.map(({ header }) => new Rig(header.joints, header.parents))
+  for (const side of [0, 1]) {
+    const { position, color } = casting(assets, rigs, { side, role: 1 }).attributes
+    assert.ok(position.count > 0 && position.array.every(Number.isFinite))
+    assert.equal(color.count, position.count)
+    assert.ok(color.array.every(Number.isFinite))
+    assert.ok(color.array.some((x, i) => i % 3 === (side ? 0 : 2) && x > 0.6))
+  }
+})
+
 test('every gun has a model with a grip for the left hand', async () => {
   const file = await binary('guns.bin')
   for (const w of weapons) {
