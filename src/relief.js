@@ -1,3 +1,4 @@
+import './shadows.js'
 import * as T from 'three'
 import { craters, height, linkX, links, random, reserveLine } from './ground.js'
 import { cover, objectives } from './navigation.js'

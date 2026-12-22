@@ -80,7 +80,7 @@ export function loadArmy() {
     const picture = async (url, srgb) => {
       const t = await images.loadAsync(url.href)
       t.flipY = false
-      t.anisotropy = 4
+      t.anisotropy = 2
       if (srgb) t.colorSpace = T.SRGBColorSpace
       return t
     }
@@ -354,6 +354,9 @@ export class Army {
       mesh.frustumCulled = false
       mesh.receiveShadow = !!shared.receive
       mesh.matrixAutoUpdate = false
+      // Men stand in front of the ground: draw them first, then only shade
+      // the ground that still shows.
+      mesh.renderOrder = -6 + lod
       scene.add(mesh)
       return draw
     }
@@ -382,6 +385,7 @@ export class Army {
         mesh.frustumCulled = false
         mesh.receiveShadow = !!shared.receive
         mesh.count = 0
+        mesh.renderOrder = -6
         scene.add(mesh)
         return mesh
       }),

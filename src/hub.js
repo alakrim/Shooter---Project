@@ -29,9 +29,8 @@ export function saveCampaign(c) {
 export function traits(w) {
   const list = []
   const rate = Math.round(60 / w.delay)
-  list.push(w.auto ? rate + ' rounds a minute' : w.delay >= 1 ? 'single shots' : 'bolt action, ' + rate + ' a minute')
+  list.push(w.pellets ? 'pump action' : w.auto ? rate + ' rounds a minute' : w.delay >= 1 ? 'single shots' : 'bolt action, ' + rate + ' a minute')
   list.push(w.reload === 'single' ? 'loads a round at a time' : w.reload === 'clip' ? 'clips of ' + w.clip : w.reloadTime + ' s to reload')
-  if (w.pellets) list.push(w.pellets + ' pellets a shot')
   if (w.jam) list.push(w.jam >= 0.02 ? 'jams often' : 'can jam')
   if (w.heat) list.push('overheats')
   if (w.brace) list.push('needs a rest')

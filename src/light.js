@@ -1,3 +1,4 @@
+import './shadows.js'
 import * as T from 'three'
 import { random } from './ground.js'
 import { rain } from './weather.js'
@@ -74,7 +75,7 @@ function scanned() {
     t.magFilter = T.LinearFilter
     t.minFilter = T.LinearMipmapLinearFilter
     t.generateMipmaps = true
-    t.anisotropy = 4
+    t.anisotropy = 2
     if (srgb) t.colorSpace = T.SRGBColorSpace
     t.needsUpdate = true
     slot.value = t
@@ -229,11 +230,16 @@ export function lighting(scene, renderer) {
         bool plank=false;
         if(mud>.9){
           vec2 a=vField.xy*.36, b=mat2(.8,-.6,.6,.8)*vField.xy*.53;
-          vec3 ca=texture(ground,vec3(a,0.)).rgb*vec3(10.8,13.4,19.), cb=texture(ground,vec3(b,1.)).rgb*vec3(10.,13.,19.8);
-          vec3 na=texture(groundN,vec3(a,0.)).rgb, nb=texture(groundN,vec3(b,1.)).rgb;
-          // The stonier soil shows through where the slime is thin.
-          float k=smoothstep(-.16,.16,(nb.b-na.b)*.5+(broad.r-.47)*2.2+(grain.r-.5)*.35);
-          vec3 c=mix(ca,cb,k); scanN=mix(na,nb,k);
+          vec3 c=texture(ground,vec3(a,0.)).rgb*vec3(10.8,13.4,19.);
+          scanN=texture(groundN,vec3(a,0.)).rgb;
+          // The stonier soil shows through where the slime is thin. The mist
+          // has swallowed the difference by twenty-six metres.
+          float k=0., near=1.-smoothstep(16.,26.,vFogDepth);
+          if(near>0.){
+            vec3 cb=texture(ground,vec3(b,1.)).rgb*vec3(10.,13.,19.8), nb=texture(groundN,vec3(b,1.)).rgb;
+            k=near*smoothstep(-.16,.16,(nb.b-scanN.b)*.5+(broad.r-.47)*2.2+(grain.r-.5)*.35);
+            c=mix(c,cb,k); scanN=mix(scanN,nb,k);
+          }
           diffuseColor.rgb*=c*vec3(.86,.84,.80)*(.62+.9*broad.g);
           film=smoothstep(.62,.18,scanN.b+.55*(broad.r-.40)-.16*wet)*(1.-.5*k);
           diffuseColor.rgb*=1.-.42*film;

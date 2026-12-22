@@ -3,7 +3,7 @@ import { report } from './report.js'
 import { Relief } from './relief.js'
 import { Planner } from './planner.js'
 import { loadArmy } from './army.js'
-import { arrowOf, sentence, squadNames } from './orders.js'
+import { arrowOf, squadNames } from './orders.js'
 import { sections } from './campaign.js'
 import { show, stageRenderer } from './stage.js'
 import { button, dialog, el, settings, sure } from './ui.js'
@@ -604,10 +604,11 @@ async function openMap() {
       const lost = leaderless(s, 0)
       sheet.append(el('h2', 'The map'), el('p', lost ? 'Nobody has the whistle. Orders have to wait.' : 'Drag an arrow to send a squad somewhere else. Tap a man to fight as him.'))
       for (const q of t.squads) {
-        const r = s.runners?.find((v) => v.squad === q.k)
+        const r = s.runners?.find((v) => v.squad === q.k),
+          a = arrowOf(q.order)
         const f = el('div', '', 'fact')
-        f.append(el('span', q.name), el('b', r ? 'runner, ' + Math.max(1, Math.round((r.at - s.tick) / 30)) + ' s' : String(q.men.length)))
-        sheet.append(f, el('p', sentence(arrowOf(q.order)) + '.', 'soft'))
+        f.append(el('span', q.men.length + ' ' + q.name.toLowerCase()), el('b', r ? 'runner, ' + Math.max(1, Math.ceil((r.at - s.tick) / 30)) + ' s' : a?.flag ? 'to the ' + objectives.find((o) => o.name === a.flag).site : a ? 'moving up' : 'holding'))
+        sheet.append(f)
       }
       sheet.append(el('span', '', 'fill'), button('Back to the fight', closeMap, { kind: 'primary' }))
     },

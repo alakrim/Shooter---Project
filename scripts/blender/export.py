@@ -145,7 +145,20 @@ for side in (0, 1):
     kit.clear()
     header = dict(bones=[b[0] for b in human.BONES], parents=[None if b[1] is None else human.INDEX[b[1]] for b in human.BONES], joints={k: [round(float(c), 4) for c in game(j)] for k, j in src['joints'].items()}, lods=[])
     blocks, offset = [], 0
+    # What lies outermost is drawn first, so the cloth under it is never shaded.
+    outer = ['pack', 'roll', 'mess', 'spade', 'haversack', 'helmet', 'cap', 'mask', 'canister', 'pouches', 'collar', 'scarf', 'coat', 'cuffs']
+    src['parts'].sort(key=lambda p: outer.index(p['name']) if p['name'] in outer else len(outer) + (p['name'] == 'trousers'))
     for p in src['parts']:
+        if p['name'] == 'trousers' and side == 0:
+            # Slimmer where the greatcoat hides them, or a raised knee cuts
+            # through the cloth. Full again at the knee, where they show.
+            for s in 'LR':
+                hip, knee = np.array(src['joints']['thigh' + s]), np.array(src['joints']['calf' + s])
+                m = (p['v'][:, 0] > 0) == (hip[0] > 0)
+                t = np.clip((hip[2] - p['v'][m, 2]) / (hip[2] - knee[2]), 0, 1)
+                axis = hip + (knee - hip) * t[:, None]
+                k = 1 - 0.24 * np.clip((0.62 - t) / 0.3, 0, 1)
+                p['v'][m, :2] = axis[:, :2] + (p['v'][m, :2] - axis[:, :2]) * k[:, None]
         if p['name'] in ('coat', 'yoke', 'epaulettes', 'flaps'):
             p['w'] = relax(p, src['joints'])
     for lod in range(3):
@@ -211,7 +224,7 @@ for side in (0, 1):
     blue = np.clip((c[..., 2] - c[..., 0]) * 4, 0, 1)[..., None] if side == 0 else np.clip((c[..., 1] - c[..., 0]) * 8, 0, 1)[..., None]
     k = blue * (0.12 if side == 0 else 0.2)
     c = c * (1 - k) + (grey[..., None] * ([1.0, 1.0, 0.99] if side == 0 else [1.02, 1.0, 0.93])) * k
-    Image.fromarray((np.clip(c, 0, 1) * 255 + 0.5).astype(np.uint8)).save(f'{out}/soldier{side}.webp', quality=80, method=6)
+    Image.fromarray((np.clip(c, 0, 1) * 255 + 0.5).astype(np.uint8)).save(f'{out}/soldier{side}.webp', quality=90, method=6)
     # Colour carries the detail; relief is soft and can live at half the size.
     nr = Image.fromarray(np.round(flood(nr, empty)).astype(np.uint8))
     nr.resize((1024, 1024), Image.BOX).save(f'{out}/soldier{side}-normal.webp', quality=86, method=6)
