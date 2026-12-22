@@ -471,6 +471,13 @@ function online(connection) {
     swapAt = packet.cooldown
     if (packet.id !== p.id) take(packet.id)
     if (!paused) events(packet.events)
+    else {
+      // The room keeps fighting while this phone is in the pause menu.
+      for (const event of packet.events) {
+        if (event.kind === 'hit') world.rememberHit(event)
+        if (event.kind === 'shell') world.marks.breach(event.breached)
+      }
+    }
     if (s.winner !== -1) end()
   }
   // Acknowledge the first snapshot before a slow first frame can stall LAN startup.

@@ -651,6 +651,12 @@ export class World {
         )
       }
   }
+  rememberHit(e) {
+    const previous = this.wounds[e.id]
+    if (previous && previous.tick !== e.tick) this.scars[e.id] = previous
+    this.wounds[e.id] = e
+    return previous
+  }
   event(e, p, obstacles = this.obstacles) {
     if (e.kind === 'throw') return
     if (e.kind === 'shell') {
@@ -664,19 +670,17 @@ export class World {
       this.burst(e.x, e.z, e.frag)
       this.shake = Math.max(this.shake, (e.frag ? 0.079 : 0.18) / (1 + distance(e, p) * 0.1))
     } else if (e.kind === 'hit') {
-      const previous = this.wounds[e.id]
-      if (previous && previous.tick !== e.tick) this.scars[e.id] = previous
-      this.wounds[e.id] = e
+      const previous = this.rememberHit(e)
       if (e.id === p.id || distance(e, p) > 32) return
       // Coalesce pellets from one discharge, retaining the fatal strike.
       if (previous?.tick === e.tick && !e.dead) return
-      const range = this.marks.spatter(e, obstacles)
       const energy = Math.min(1.3, e.power + (e.dead ? 0.42 : 0))
       const count = distance(e, p) < 16 ? Math.ceil(5 + 11 * energy) : 5
       const offset = clamp(e.offset, -0.17, 0.17)
       const x = e.x - e.dz * offset,
         z = e.z + e.dx * offset,
         y = height(e.x, e.z) + e.y
+      const range = this.marks.spatter(e, obstacles, x, z)
       for (let j = 0; j < count; j++) {
         const speed = (0.54 + energy) * (1.3 + rnd() * 2.9) * (j % 5 === 0 ? -0.44 : 1)
         const spread = (rnd() - 0.5) * (e.blast ? 4.7 : 1.55)
@@ -1231,7 +1235,7 @@ export class World {
     this.time.value += dt
     this.weather(s.tick, this.scale, p.x)
     cam.aspect = innerWidth / innerHeight
-    const fov = zoom ? (weapons[p.weapon]?.scope ? 24 : 38) : 55 + 5 * runWeight
+    const fov = zoom ? (weapons[p.weapon]?.scope ? 24 : 37) : 57 + 4 * runWeight
     cam.fov += (fov - cam.fov) * Math.min(1, dt * 15)
     cam.updateProjectionMatrix()
     cam.updateMatrixWorld()

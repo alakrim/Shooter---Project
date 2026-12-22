@@ -7,24 +7,11 @@ import { strideLength } from './stride.js'
 // Tin soldiers for the relief map. The men who fight are posed once, frozen
 // and painted by hand: French blue against German red, the way both staffs
 // coloured their maps. Each casting is a single small mesh.
+const linear = (v) => (v / 255) ** 2.2
 const paint = [
   { cloth: [0.085, 0.3, 0.72], key: (r, g, b) => b > r * 0.96 },
   { cloth: [0.74, 0.06, 0.035], key: (r, g, b) => g > r * 0.93 && r + g + b < 1.6 },
 ]
-const palettes = new Map()
-function palette(texture) {
-  if (!palettes.has(texture)) {
-    const size = 256,
-      canvas = document.createElement('canvas')
-    canvas.width = canvas.height = size
-    const c = canvas.getContext('2d', { willReadFrequently: true })
-    c.drawImage(texture.image, 0, 0, size, size)
-    palettes.set(texture, c.getImageData(0, 0, size, size).data)
-  }
-  return palettes.get(texture)
-}
-const linear = (v) => (v / 255) ** 2.2
-
 // Stances a commander would recognise at arm's length.
 const poses = {
   stand: {},
@@ -71,14 +58,13 @@ export function casting(assets, rigs, { side, role = 0, officer = false, helmet 
   const index = body.index.array,
     P = body.attributes.position,
     N = body.attributes.normal,
-    U = body.attributes.uv,
+    tint = body.attributes.tint,
     B = body.attributes.bones,
     W = body.attributes.weights
   const pos = [],
     nor = [],
     col = []
-  const pixels = palette(assets.colour[side]),
-    { cloth, key } = paint[side]
+  const { cloth, key } = paint[side]
   const q = new T.Quaternion(),
     a = new T.Vector3(),
     b = new T.Vector3(),
@@ -100,12 +86,9 @@ export function casting(assets, rigs, { side, role = 0, officer = false, helmet 
     dir.normalize()
     pos.push(at.x, at.y, at.z)
     nor.push(dir.x, dir.y, dir.z)
-    const px = Math.min(255, (U.array[i * 2] / 65535) * 256) | 0,
-      py = Math.min(255, (U.array[i * 2 + 1] / 65535) * 256) | 0,
-      o = (py * 256 + px) * 4
-    let r = linear(pixels[o]),
-      gr = linear(pixels[o + 1]),
-      bl = linear(pixels[o + 2])
+    let r = tint.getX(i),
+      gr = tint.getY(i),
+      bl = tint.getZ(i)
     const lum = r * 0.3 + gr * 0.55 + bl * 0.15
     if (key(r ** 0.45, gr ** 0.45, bl ** 0.45)) {
       const t = Math.min(1.75, (side ? 0.6 : 0.8) + lum * (side ? 7 : 5))

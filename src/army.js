@@ -8,23 +8,24 @@ import { height } from './ground.js'
 // mask decides which kit he wears.
 export const kit = {
   core: 0, pack: 1, tin: 2, moustache: 3, grenades: 4, medic: 5,
-  scarf: 6, helmet: 7, cap: 8, glasses: 9, bayonet: 10, mask: 11,
+  scarf: 6, helmet: 7, cap: 8, glasses: 9, bayonet: 10, mask: 11, officer: 12, ammo: 13,
 }
 const bit = (...names) => names.reduce((m, n) => m | (1 << kit[n]), 1)
 
 // Which kit a soldier wears. Stable for a given man, so he can be recognised.
 export function outfit({ id = 0, role = 0, helmet = true, officer = false, frags = 0, mask = true }) {
   const h = Math.abs(Math.imul((id | 0) + 17, 2654435761)) >>> 0
-  let m = officer || !helmet ? bit('cap') : bit('helmet')
+  let m = !helmet || (officer && !mask) ? bit('cap') : bit('helmet')
   if (h % 7 < 3) m |= bit('scarf')
-  // An officer has to be heard, so his mask stays in its tin.
-  if (mask && !officer) m |= bit('mask')
+  if (mask) m |= bit('mask')
   else if (h % 5 < 3) m |= bit('moustache')
-  if (officer) return m | bit('glasses')
+  if (officer) m |= bit('officer') | (mask ? 0 : bit('glasses'))
   if (role === 4) m |= bit('medic', 'pack')
-  else if (role !== 1) m |= bit('pack') | (h % 3 ? bit('tin') : 0)
+  else m |= bit('pack') | (role < 2 ? bit('tin') : 0)
+  if (role === 0 || role === 1) m |= bit('bayonet')
   if (role === 1 || frags > 1) m |= bit('grenades')
-  if (role === 3) m |= bit('glasses')
+  if (role === 2) m |= bit('ammo')
+  if (role === 3 && !mask) m |= bit('glasses')
   return m
 }
 
@@ -60,7 +61,7 @@ export function soldierGeometry(file, lod) {
   const { g, bytes } = records(file, file.header.lods[lod], 24)
   g.setAttribute('position', pick(bytes, Int16Array, 24, 0, 4, false))
   g.setAttribute('normal', pick(bytes, Int8Array, 24, 8, 4, true))
-  g.setAttribute('uv', pick(bytes, Uint16Array, 24, 12, 2, true))
+  g.setAttribute('tint', pick(bytes, Uint8Array, 24, 12, 4, true))
   g.setAttribute('bones', pick(bytes, Uint8Array, 24, 16, 4, false))
   g.setAttribute('weights', pick(bytes, Uint8Array, 24, 20, 4, true))
   return g
@@ -76,24 +77,12 @@ export function gunGeometry(file, id, lod) {
 let loading
 export function loadArmy() {
   loading ??= (async () => {
-    const images = new T.TextureLoader()
-    const picture = async (url, srgb) => {
-      const t = await images.loadAsync(url.href)
-      t.flipY = false
-      t.anisotropy = 2
-      if (srgb) t.colorSpace = T.SRGBColorSpace
-      return t
-    }
-    const [a, b, guns, ca, cb, na, nb] = await Promise.all([
+    const [a, b, guns] = await Promise.all([
       binary(new URL('./assets/soldier0.bin', import.meta.url)),
       binary(new URL('./assets/soldier1.bin', import.meta.url)),
       binary(new URL('./assets/guns.bin', import.meta.url)),
-      picture(new URL('./assets/soldier0.webp', import.meta.url), true),
-      picture(new URL('./assets/soldier1.webp', import.meta.url), true),
-      picture(new URL('./assets/soldier0-normal.webp', import.meta.url)),
-      picture(new URL('./assets/soldier1-normal.webp', import.meta.url)),
     ])
-    return { sides: [a, b], guns, colour: [ca, cb], normal: [na, nb] }
+    return { sides: [a, b], guns }
   })()
   loading.catch(() => (loading = null))
   return loading
@@ -131,16 +120,13 @@ const skin = /* glsl */ `
   bool worn(){ return ((int(man.y+.5) >> int(position4.w+.5)) & 1)==1; }
 `
 
-export function cloth(shared, colour, normal, skeleton, detail) {
-  const material = new T.MeshLambertMaterial({ map: colour, side: T.DoubleSide })
-  if (detail) {
-    material.normalMap = normal
-    material.normalScale.set(1, 1)
-  }
-  material.defines = { INFLUENCES: detail ? 4 : 2, ...(detail ? { DETAIL: 1 } : {}) }
+export function cloth(shared, skeleton, detail) {
+  const material = new T.MeshLambertMaterial({ side: T.DoubleSide })
+  material.defines = { INFLUENCES: 2, ...(detail ? { DETAIL: 1 } : {}) }
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { skeleton: { value: skeleton }, tile: { value: shared.tile }, wet: shared.wet })
     shader.vertexShader =
+      'attribute vec4 tint; varying vec4 vTint; varying vec2 vWeave;\n' +
       skin.replace('position4', 'part') +
       shader.vertexShader
         .replace('#include <beginnormal_vertex>', 'vec3 objectNormal=normal; vec3 posed=position*' + (2 / 32767) + ';')
@@ -148,29 +134,22 @@ export function cloth(shared, colour, normal, skeleton, detail) {
           '#include <defaultnormal_vertex>',
           `
         vHit=vec4(woundDistance(posed-vec3(0.,.905,0.),wound),woundDistance(posed-vec3(0.,.905,0.),scar));
-        vMan=vec4(man.z,posed.y,man.w,0.);
+        vMan=vec4(man.z,posed.y,man.w,part);
+        vTint=tint;
+        // Project cloth grain in bind space. It moves with the sleeve.
+        vec3 axis=abs(normal);
+        vWeave=axis.y>max(axis.x,axis.z)?posed.xz:(axis.x>axis.z?posed.zy:posed.xy);
         skinned(posed,objectNormal);
         #include <defaultnormal_vertex>`,
         )
         .replace('#include <begin_vertex>', 'vec3 transformed=worn()?posed:vec3(0.,-99.,0.);')
     shader.vertexShader = shader.vertexShader.replace('attribute vec4 bones', 'attribute float part;\n  attribute vec4 bones').replace('part.w', 'part')
     shader.fragmentShader =
-      `varying vec4 vHit; varying vec4 vMan; uniform sampler2D tile; uniform float wet;\n` +
+      `varying vec4 vHit; varying vec4 vMan, vTint; varying vec2 vWeave; uniform sampler2D tile; uniform float wet;\n` +
       shader.fragmentShader
         // Coat tails and cuffs show their lining. Light it as the outside.
         .replace('#include <normal_fragment_begin>', T.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'))
-        .replace(
-          '#include <normal_fragment_maps>',
-          `
-        float rough=.82;
-        #ifdef DETAIL
-          vec3 texel=texture2D(normalMap,vNormalMapUv).xyz;
-          rough=texel.z;
-          vec3 mapN=vec3(texel.xy*2.-1.,0.);
-          mapN.z=sqrt(max(.05,1.-dot(mapN.xy,mapN.xy)));
-          normal=normalize(tbn*mapN);
-        #endif`,
-        )
+        .replace('#include <color_fragment>', 'diffuseColor.rgb*=vTint.rgb;')
         .replace(
           '#include <opaque_fragment>',
           `
@@ -181,13 +160,18 @@ export function cloth(shared, colour, normal, skeleton, detail) {
         // No two coats left the dye works or the last trench alike.
         outgoingLight*=mix(vec3(.80,.86,.92),vec3(1.12,1.05,.96),vMan.x);
         #ifdef DETAIL
-          vec3 grain=texture2D(tile,vMapUv*7.+vMan.x*3.1).rgb;
-          float splash=smoothstep(.62,.9,grain.r*.5+grain.b*.6+.55*(1.-smoothstep(.1,1.05,vMan.y)));
-          outgoingLight=mix(outgoingLight,outgoingLight*vec3(.62,.52,.42),splash*.55);
+          vec2 cloth=vWeave+vMan.x*vec2(.481,.216);
+          vec3 grain=texture2D(tile,cloth*1.34).rgb;
+          vec3 fleck=texture2D(tile,cloth*.49).rgb;
+          float dirt=(1.-smoothstep(.42,1.31,vMan.y))*(.36+fleck.g);
+          float stains=smoothstep(.57,.87,grain.r*.36+fleck.g*.64+grain.b*.38+.27*dirt);
+          float wear=clamp(.17*dirt+stains*.73+fleck.b*.25,0.,.9);
+          vec3 wool=outgoingLight*(.42+.51*grain.g+.33*grain.r+.52*grain.b);
+          outgoingLight=mix(wool,vec3(.066,.044,.027)*(.31+skyN+.46*grain.g),wear);
         #endif
         // Contact shade: less sky reaches the boots than the shoulders.
         outgoingLight*=.62+.38*smoothstep(.0,.75,vMan.y);
-        float gloss=1.-rough;
+        float gloss=1.-vTint.a;
         vec3 h=normalize(viewDir+mat3(viewMatrix)*vec3(-.471,.421,-.776));
         float glint=max(0.,dot(normal,h));
         outgoingLight+=pow(glint,mix(12.,64.,gloss))*(gloss*gloss*.6+wet*.05)*vec3(1.,.88,.7);
@@ -339,7 +323,7 @@ export class Army {
       if (share) {
         g.index = share.g.index
         g.boundingSphere = share.g.boundingSphere
-        for (const k of ['position', 'normal', 'uv', 'bones', 'weights', 'part']) g.setAttribute(k, share.g.attributes[k])
+        for (const k of ['position', 'normal', 'tint', 'bones', 'weights', 'part']) g.setAttribute(k, share.g.attributes[k])
       } else {
         const p = g.attributes.position,
           part = new Float32Array(p.count),
@@ -363,8 +347,8 @@ export class Army {
       return draw
     }
     this.bodies = [0, 1].map((side) => {
-      const near = cloth(shared, assets.colour[side], assets.normal[side], this.skeleton, true),
-        far = cloth(shared, assets.colour[side], null, this.skeleton, false)
+      const near = cloth(shared, this.skeleton, true),
+        far = cloth(shared, this.skeleton, false)
       return [body(side, 0, near), body(side, 1, near), body(side, 2, far)]
     })
     this.shadows = shadows

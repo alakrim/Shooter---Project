@@ -12,10 +12,10 @@ export const bone = Object.fromEntries(
     'clavicleR', 'armR', 'foreR', 'handR',
     'thighL', 'calfL', 'footL', 'toeL',
     'thighR', 'calfR', 'footR', 'toeR',
-    'pack',
+    'pack', 'helmet',
   ].map((name, i) => [name, i]),
 )
-export const boneCount = 22
+export const boneCount = Object.keys(bone).length
 const V = () => new T.Vector3(),
   Q = () => new T.Quaternion()
 const X = new T.Vector3(1, 0, 0),
@@ -211,6 +211,7 @@ export function newMotion(u) {
   return {
     x: u.x, z: u.z, yaw: u.yaw, legs: u.yaw, cycle: u.cycle,
     vx: 0, vz: 0, speed: 0, stride: 0.8,
+    packPitch: 0, packRoll: 0,
     weight: +u.walking, run: 0, sprint: 0, crouch: +u.crouch,
     aim: 0, ready: 0, load: 0, bank: 0, lean: 0, sag: 0, twist: 0, gait: 0, hipY: null, drop: 0,
     glance: 0, nod: 0, shot: -100,
@@ -253,6 +254,9 @@ export function drive(g, u, dt, { player = false, wantAim = 0, ready = 0 } = {})
   const lag = wrap(u.yaw - g.yaw)
   g.yaw += lag * k(player ? 20 : 9)
   g.bank += (clamp(lag, -0.7, 0.7) - g.bank) * k(7)
+  // Leather straps let the load lag behind a turn or a sudden stop.
+  g.packPitch += (g.lean * 0.48 - g.packPitch) * k(8)
+  g.packRoll += (g.bank * 0.18 - g.packRoll) * k(7)
   g.weight += ((u.walking && alive ? 1 : 0) - g.weight) * k(u.walking ? 9 : 7)
   g.crouch += ((u.crouch ? 1 : 0) - g.crouch) * k(9)
   g.run += (clamp((g.speed - 1.75) / 1.7, 0, 1) - g.run) * k(7)
@@ -434,8 +438,10 @@ export function stand(rig, g, u, { ground, gun, pitch = 0, facing = g.yaw, time 
   rig.from('spine', 'chest')
   rig.from('chest', 'neck')
   rig.from('chest', 'pack')
-  q[bone.pack].copy(chestQ)
-  p[bone.pack].y += w * Math.cos(2 * phase - 0.6) * (0.006 + 0.012 * run)
+  const loadBeat = w * Math.cos(2 * phase - 1.08)
+  turned(qa, -g.packRoll, g.packPitch + loadBeat * (0.019 + 0.038 * run), g.packRoll + w * Math.sin(phase - 0.6) * 0.037)
+  q[bone.pack].copy(chestQ).multiply(qa)
+  p[bone.pack].y += loadBeat * (0.009 + 0.013 * run)
   const glance = (1 - steady) * (0.42 * Math.sin(time * 0.43 + u.id * 5.7) * Math.max(0, Math.sin(time * 0.31 + u.id * 1.3)) + 0.05 * Math.sin(time * 1.7 + u.id)) * (1 - 0.6 * w)
   turned(
     headQ,
@@ -446,6 +452,8 @@ export function stand(rig, g, u, { ground, gun, pitch = 0, facing = g.yaw, time 
   q[3].copy(chestQ).slerp(headQ, 0.45)
   q[4].copy(headQ)
   rig.from('neck', 'head')
+  rig.from('head', 'helmet')
+  q[bone.helmet].copy(headQ)
 
   // --- weapon ---------------------------------------------------------------
   // Hold the rifle against the upright chest, not against every sway of it.
@@ -467,6 +475,12 @@ export function stand(rig, g, u, { ground, gun, pitch = 0, facing = g.yaw, time 
   const lift = steady * (1 - load)
   gunP.lerp(carry.aim.p, lift)
   gunQ.slerp(carry.aim.q, lift)
+  // A quiet figure still breathes. The hands lag slightly behind the
+  // shoulders at low ready, then follow the sights as aim settles.
+  gunP.y += breath * 0.49 * loose
+  gunP.x -= g.bank * 0.075 * (1 - lift)
+  qa.setFromAxisAngle(Z, (g.bank * 0.14 + w * Math.sin(phase - 0.54) * (0.017 + 0.047 * r)) * (1 - lift))
+  gunQ.multiply(qa)
   const kick = u.recoil * 0.085
   gunP.z += kick * 0.6
   qa.setFromAxisAngle(X, u.recoil * 0.075 + breath * 0.28)
@@ -567,6 +581,13 @@ export function lie(rig, death, u, ground) {
   q[4].copy(q[2]).multiply(qa)
   q[3].copy(q[2]).slerp(q[4], 0.5)
   rig.from('neck', 'head')
+  if (death.helmet) {
+    p[bone.helmet].copy(death.helmet)
+    q[bone.helmet].setFromAxisAngle(Y, -u.yaw).multiply(qa.setFromAxisAngle(Z, death.helmet.w))
+  } else {
+    rig.from('head', 'helmet')
+    q[bone.helmet].copy(q[bone.head])
+  }
   for (const s of ['L', 'R']) {
     const side = s === 'R' ? 1 : -1
     q[bone['clavicle' + s]].copy(q[2])

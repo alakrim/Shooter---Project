@@ -156,15 +156,15 @@ export class Marks {
     })
     return material
   }
-  spatter(e, obstacles) {
+  spatter(e, obstacles, startX, startZ) {
     const r = random(e.id * 4267 + e.tick)
     const length = 0.68 + r() * 0.86 + e.power * 0.7
     const y = height(e.x, e.z) + e.y,
       dy = -e.y / length
     const face = {}
-    const d = wall(e.x, y, e.z, e.dx, dy, e.dz, length, obstacles, face)
-    const x = e.x + e.dx * d,
-      z = e.z + e.dz * d
+    const d = wall(startX, y, startZ, e.dx, dy, e.dz, length, obstacles, face)
+    const x = startX + e.dx * d,
+      z = startZ + e.dz * d
     const c = cover[face.id],
       size = 0.36 + e.power * 0.45
     if (c) {
@@ -184,8 +184,8 @@ export class Marks {
     } else {
       this.add({
         k: 1,
-        x: e.x + e.dx * d * 0.51,
-        z: e.z + e.dz * d * 0.51,
+        x: startX + e.dx * d * 0.51,
+        z: startZ + e.dz * d * 0.51,
         w: size,
         h: length,
         angle: Math.atan2(e.dx, -e.dz),
@@ -218,6 +218,7 @@ export class Marks {
     const geo = this.mesh.geometry,
       { position, color, uv } = geo.attributes
     let index = 0
+    const tint = new T.Color()
     const stamp = (m) => {
       const age = m.k ? 1 : clamp((tick - m.birth - 13) / 126, 0, 1)
       if (!m.k && age < 1) this.growing = true
@@ -226,7 +227,7 @@ export class Marks {
       const n = m.normal,
         cs = Math.cos(m.angle),
         sn = Math.sin(m.angle)
-      const tint = new T.Color(m.tint ?? 0x780c08)
+      tint.set(m.tint ?? 0x780c08)
       if (!m.k) tint.multiplyScalar(1 - 0.48 * age)
       for (let j = 0; j <= 2; j++)
         for (let i = 0; i <= 2; i++) {
@@ -238,15 +239,17 @@ export class Marks {
             z = m.z + dz,
             y = m.y
           if (n) {
-            // Move slightly proud of the low-poly bevels. Clip these marks
-            // to the owning wall when that wall is breached.
-            const lift = cover[m.id].kind === 'bags' ? 0.085 : 0.047
+            // Clear the bevels, but never project beyond an exposed edge.
+            const wall = cover[m.id]
+            const lift = wall.kind === 'bags' ? 0.085 : 0.047
             if (n.y) y += lift
             else {
               x = m.x + n.z * a + n.x * lift
               z = m.z - n.x * a + n.z * lift
-              y += b
+              y = Math.min(wall.top, y + b)
             }
+            if (!n.x) x = clamp(x, wall.x - wall.w / 2, wall.x + wall.w / 2)
+            if (!n.z) z = clamp(z, wall.z - wall.d / 2, wall.z + wall.d / 2)
           } else {
             const level = this.field.surface(x, z)
             y = height(x, z) + 0.016 + Math.abs(level) * 0.01

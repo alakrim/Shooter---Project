@@ -74,6 +74,23 @@ test('falls preserve the authoritative unit and settle identically across render
   }
 })
 
+test('a dislodged helmet travels independently and comes to rest above the surface', () => {
+  const { units } = create(plan(), 12)
+  const u = { ...units[0], death: 901, hp: 0, x: 0, z: 12, yaw: 0 }
+  const hit = { dx: 1, dz: 0, power: 1 }
+  assert.equal(collapse(u, hit, field, [])(1).helmet, undefined)
+  const sample = collapse(u, { ...hit, head: true }, field, [])
+  const position = (age) => {
+    const { helmet, hip } = sample(age)
+    return hip.clone().copy(helmet)
+  }
+  const start = position(0)
+  const rest = position(2)
+  assert.ok(rest.x > start.x + 0.4)
+  assert.ok(rest.y >= groundAt(field, rest.x, rest.z) + 0.09)
+  assert.deepEqual(rest, position(3))
+})
+
 test('the physical surface controls the nearest scar and a breach removes it', () => {
   const board = cover.find((c) => c.kind === 'timber')
   const face = {}

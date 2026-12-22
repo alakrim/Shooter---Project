@@ -22,7 +22,7 @@ test('each army has three detail levels with bounded cost, valid bones and every
     assert.equal(file.header.bones.length, boneCount)
     const sizes = [0, 1, 2].map((lod) => {
       const g = soldierGeometry(file, lod)
-      const { position, normal, uv, bones, weights } = g.attributes
+      const { position, normal, tint, bones, weights } = g.attributes
       const seen = new Set()
       let lost = 0
       for (let i = 0; i < position.count; i++) {
@@ -42,7 +42,10 @@ test('each army has three detail levels with bounded cost, valid bones and every
       for (const part of ['helmet', 'mask', 'pack']) assert.ok(seen.has(kit[part]), part + ' lod ' + lod)
       if (!lod) for (const [name, bit] of Object.entries(kit)) assert.ok(seen.has(bit), name)
       assert.ok(g.index.array.every((v) => v < position.count))
-      assert.equal(uv.count, position.count)
+      assert.equal(tint.count, position.count)
+      assert.ok(tint.normalized)
+      assert.ok(tint.array.some((v, i) => i % 4 === 3 && v < 150), 'steel')
+      assert.ok(tint.array.some((v, i) => i % 4 === 3 && v > 200), 'wool')
       return g.index.count / 3
     })
     assert.ok(sizes[0] < 16000 && sizes[1] < sizes[0] * 0.35 && sizes[2] < 2200, sizes.join())

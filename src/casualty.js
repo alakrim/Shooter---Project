@@ -158,6 +158,7 @@ export function collapse(u, hit, field, obstacles) {
   }))
   const pose = { hip: pts[0], neck: pts[1], rotation: new T.Quaternion(), parts, head: (rand() - 0.5) * 1.18 }
   const weapon = dropGun(u, ground, walls, rand)
+  const helmet = hit?.head || (hit?.blast && hit.power >= 1) ? looseHelmet(u, hit, y, field, walls, rand) : null
   let settled = false
   const sample = (age) => {
     if (settled) return pose
@@ -182,6 +183,7 @@ export function collapse(u, hit, field, obstacles) {
     }
     pose.release = ease((t - 2) / 23)
     pose.gun = weapon(age, pose)
+    pose.helmet = helmet?.(t)
     settled = t >= frames
     return pose
   }
@@ -222,5 +224,41 @@ function dropGun(u, ground, walls, rand) {
     gun.position.y += 0.14 * Math.sin(t * Math.PI)
     gun.rotation.copy(pose.rotation).slerp(rotation, ease(t))
     return gun
+  }
+}
+
+// Keep the helmet in its original infantry batch. Only a dislodged one
+// needs a trajectory and a world-space bone pose.
+function looseHelmet(u, hit, y, field, walls, rand) {
+  const speed = hit.blast ? 3.7 : 1.75 + rand() * 0.78
+  const drift = (rand() - 0.5) * 2
+  const hat = joint(
+    u.x + Math.sin(u.yaw) * 0.068,
+    y + 0.84,
+    u.z - Math.cos(u.yaw) * 0.068,
+    0.126,
+    hit.dx * speed + hit.dz * drift,
+    0.84 + rand() * 0.67,
+    hit.dz * speed - hit.dx * drift,
+  )
+  const points = new Float32Array(3 * (frames + 1))
+  const { pos, last } = hat
+  for (let i = 0; i <= frames; i++) {
+    pos.toArray(points, i * 3)
+    delta.subVectors(pos, last).multiplyScalar(0.99)
+    last.copy(pos)
+    pos.add(delta)
+    pos.y -= 9.81 / (hz * hz)
+    const bounce = (last.y - pos.y) * 0.36
+    contact(hat, field, walls)
+    if (bounce > 0.011 && pos.y === last.y) last.y -= bounce
+  }
+  const local = new T.Vector3(),
+    flight = new T.Vector4()
+  const roll = (rand() > 0.5 ? 1 : -1) * (6.1 + rand() * 2.9)
+  return (t) => {
+    const i = Math.min(frames - 1, Math.floor(t))
+    local.fromArray(points, 3 * i).lerp(delta.fromArray(points, 3 * i + 3), t - i)
+    return flight.set(local.x, local.y, local.z, roll * (1 - Math.exp(-t * 0.054)))
   }
 }

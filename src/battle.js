@@ -559,9 +559,9 @@ function blastHit(p, u, d) {
 // One camera rig for the rendered reticle and the host's manual shot calculation.
 export const sight = {
   eyeHeight: (crouch) => (crouch ? 0.91 : 1.49),
-  rise: (crouch) => (crouch ? 0.42 : 0.33),
-  offset: (aim) => 0.6 - 0.08 * aim,
-  distance: (aim) => 1.86 - 0.6 * aim,
+  rise: (crouch) => (crouch ? 0.47 : 0.45),
+  offset: (aim) => 0.69 - 0.12 * aim,
+  distance: (aim) => 2.56 - 0.98 * aim,
 }
 const eye = (u) => height(u.x, u.z) + sight.eyeHeight(u.crouch)
 export function trace(x, y, z, dx, dy, dz, max, obstacles) {

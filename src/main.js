@@ -29,7 +29,7 @@ document.body.classList.toggle('touch', matchMedia('(pointer:coarse)').matches)
 // --- the two things a menu can stand in front of: the men, or the map -------
 let parade, planner
 async function curtain() {
-  await Promise.all([loadArmy(), ...['italic 600 20px Besley', '800 20px Besley', '500 20px "Libre Franklin"'].map((f) => document.fonts.load(f).catch(() => {}))])
+  await Promise.all([audio.prepare(), loadArmy(), ...['italic 600 20px Besley', '800 20px Besley', '500 20px "Libre Franklin"'].map((f) => document.fonts.load(f).catch(() => {}))])
 }
 const ready = curtain()
 async function men() {

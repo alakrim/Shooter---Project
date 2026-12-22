@@ -66,7 +66,7 @@ export const audio = {
     // Keep procedural sound available while loading and on unsupported devices.
     try {
       const file = await fetch(new URL('./field.ogg', import.meta.url))
-      if (!file.ok) throw new Error('Audio request failed')
+      if (!file.ok && file.status !== 0) throw new Error('Audio request failed')
       const decoder = new OfflineAudioContext(1, 1, 32000)
       const bank = await decoder.decodeAudioData(await file.arrayBuffer())
       if (bank.duration < cues.downpour[0] + cues.downpour[1]) throw new Error('Incomplete audio')
