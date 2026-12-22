@@ -4,13 +4,13 @@ import * as T from 'three'
 import { random, cover, objectives, clamp } from './battle.js'
 import { height, craters, gridZ, reserveLine, linkX, links } from './ground.js'
 import { field } from './navigation.js'
-import { Model, shard } from './models.js'
+import { Model, rounded, shard } from './models.js'
 import { aftermath, patchWall } from './aftermath.js'
 
 const iron = 0x332e2b
 const wood = [0x564537, 0x806950, 0x5d4938, 0x72604c, 0x897055]
 const rock = [0x63574e, 0x514b44, 0x413b36, 0x6a6153]
-const gravel = new T.OctahedronGeometry(1)
+const gravel = rounded(new T.IcosahedronGeometry(1), 0.75)
 const trench = (x) => 19 + Math.sin(x * 0.5)
 const paths = [
   [-59.4, 0.08],
@@ -101,16 +101,16 @@ function soil(tiles, tile, r, surface) {
         b = vertices[k + 1],
         c = vertices[k + 153],
         d = vertices[k + 154]
-      m.slope ??= []
       for (const tri of [
         [a, c, b],
         [b, c, d],
       ]) {
-        const brightness = 0.86 + r() * 0.15
+        r()
         for (const v of tri) {
+          const brightness = 0.93 + 0.07 * Math.sin(v.p[0] * 2.1 + v.p[2] * 3.7)
           m.p.push(...v.p)
           m.c.push(v.color.r * brightness, v.color.g * brightness, v.color.b * brightness)
-          m.slope.push(v.normal)
+          m.n.push(v.normal.x, v.normal.y, v.normal.z)
         }
       }
     }
@@ -505,17 +505,19 @@ function barriers(scene, material, r, pick) {
           const col = pick([0x74664a, 0x6c614a, 0x958263, 0x817455])
           const fold = 0.025 * Math.sin(i * 37.91 + j * 11.87 + c.id)
           const stuffed = 1 + 0.064 * Math.sin(j * 31.7 + i * 47.83 + c.z)
-          // Soft chamfered shoulders and a pinched seam between courses.
+          // A filled sack sags between its ends and presses into the course
+          // below. The tied mouth of every other one shows.
           m.loft(
-            8,
+            10,
             [
-              [mid - 0.163, w * 0.422, 0.31, z, 0x4a3e2e, x],
-              [mid - 0.027 + fold, w * 0.584, 0.508 * stuffed, z, 0x554937, x],
-              [mid + 0.079 + fold, w * 0.552, 0.49 * stuffed, z + 0.023, col, x + 0.029],
-              [mid + 0.143 + fold, w * 0.411, 0.361 * stuffed, z + 0.023, col, x + 0.034],
+              [mid - 0.158, w * 0.4, 0.3, z, 0x4a3e2e, x],
+              [mid - 0.092 + fold, w * 0.535, 0.455 * stuffed, z, 0x5b4e3a, x + 0.008],
+              [mid + 0.012 + fold, w * 0.565, 0.5 * stuffed, z + 0.012, col, x + 0.02],
+              [mid + 0.105 + fold, w * 0.51, 0.435 * stuffed, z + 0.02, col, x + 0.03],
+              [mid + 0.154 + fold, w * 0.36, 0.29 * stuffed, z + 0.023, col, x + 0.034],
             ],
             0,
-            0.49,
+            0.62,
           )
         } else {
           m.box(x, mid, z, w + 0.033, dy - 0.009, c.d, pick(rock), 0.036 * r(), 0.054 * r(), r() * 0.048)
@@ -648,16 +650,8 @@ export function landscape(scene, material) {
   aftermath(tile, surface, trench)
   for (const args of repairs) patchWall(...args)
   const chunks = []
-  const n = new T.Vector3()
   for (const m of tiles.values()) {
     const geo = m.finish()
-    // Soften lighting across adjacent soil triangles while retaining part
-    // of each face normal. Geometry, sight lines and footing stay exact.
-    const normal = geo.attributes.normal
-    for (let i = 0; i < m.ground; i++) {
-      n.fromBufferAttribute(normal, i).lerp(m.slope[i], 0.67).normalize()
-      normal.setXYZ(i, n.x, n.y, n.z)
-    }
     geo.computeBoundingBox()
     const mesh = new T.Mesh(geo, material)
     scene.add(mesh)

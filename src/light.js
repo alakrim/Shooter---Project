@@ -39,26 +39,6 @@ function weathering() {
       pixels[i + 2] = r() ** 9 * 255
       pixels[i + 3] = 255
     }
-  // Bake slopes, cavities and raised gravel into a second tile. Wet clay
-  // needs a single extra sample, with mipmaps smoothing distant highlights.
-  const relief = new Uint8ClampedArray(pixels.length)
-  const elevation = (x, y) => {
-    const i = 4 * ((y & 255) * n + (x & 255))
-    return pixels[i + 1] * 0.54 + pixels[i + 2] * 0.16 - Math.abs(pixels[i] - 116) * 0.86
-  }
-  for (let y = 0; y < n; y++)
-    for (let x = 0; x < n; x++) {
-      const i = 4 * (y * n + x),
-        h = elevation(x, y)
-      const l = elevation(x - 1, y),
-        r = elevation(x + 1, y),
-        a = elevation(x, y - 1),
-        b = elevation(x, y + 1)
-      relief[i] = 128 + (l - r) * 2.1
-      relief[i + 1] = 128 + (a - b) * 2.1
-      relief[i + 2] = 120 + (h * 4 - l - r - a - b) * 0.84
-      relief[i + 3] = h * 2.7 + 6
-    }
   function repeat(data) {
     const tile = new T.DataTexture(data, n, n)
     tile.wrapS = tile.wrapT = T.RepeatWrapping
@@ -68,7 +48,42 @@ function weathering() {
     tile.needsUpdate = true
     return tile
   }
-  return { tile: repeat(pixels), mudTile: repeat(new Uint8Array(relief.buffer)) }
+  return repeat(pixels)
+}
+
+// Six scanned surfaces in one texture array: slime, stony soil, split timber,
+// sacking, rock and bark. A neutral texel stands in until they load.
+function scanned() {
+  const blank = (r, g, b) => {
+    const t = new T.DataArrayTexture(new Uint8Array(Array.from({ length: 6 }, () => [r, g, b, 255]).flat()), 1, 1, 6)
+    t.needsUpdate = true
+    return { value: t }
+  }
+  const colour = blank(76, 72, 68),
+    normal = blank(128, 128, 128)
+  const load = async (url, slot, srgb) => {
+    const image = await new T.ImageLoader().loadAsync(url.href)
+    const n = image.width,
+      canvas = document.createElement('canvas')
+    canvas.width = n
+    canvas.height = image.height
+    const c = canvas.getContext('2d', { willReadFrequently: true })
+    c.drawImage(image, 0, 0)
+    const t = new T.DataArrayTexture(new Uint8Array(c.getImageData(0, 0, n, image.height).data.buffer), n, n, image.height / n)
+    t.wrapS = t.wrapT = T.RepeatWrapping
+    t.magFilter = T.LinearFilter
+    t.minFilter = T.LinearMipmapLinearFilter
+    t.generateMipmaps = true
+    t.anisotropy = 4
+    if (srgb) t.colorSpace = T.SRGBColorSpace
+    t.needsUpdate = true
+    slot.value = t
+  }
+  const ready = Promise.all([
+    load(new URL('./assets/ground.webp', import.meta.url), colour, true),
+    load(new URL('./assets/ground-n.webp', import.meta.url), normal, false),
+  ])
+  return { colour, normal, ready }
 }
 
 const scatter = `
@@ -79,7 +94,7 @@ const scatter = `
         gl_FragColor.rgb+=vec3(.172,.092,.047)*fogFactor*pow(scatter,18.);
         `
 export function lighting(scene, renderer) {
-  const { tile, mudTile } = weathering()
+  const tile = weathering()
   const cold = new T.Color(0x81949d),
     amber = new T.Color(0xb9a391)
   scene.background = cold
@@ -158,12 +173,18 @@ export function lighting(scene, renderer) {
   sky.renderOrder = 10
   scene.add(sky)
   const solid = new T.MeshLambertMaterial({ vertexColors: true })
+  const scans = scanned(),
+    relief = reliefMap()
   // Extend Three's lighting pass so instancing, the cached shadow and fog are shared.
   solid.onBeforeCompile = (shader) => {
-    shader.uniforms.tile = { value: tile }
-    shader.uniforms.mudTile = { value: mudTile }
-    shader.uniforms.time = time
-    shader.uniforms.wet = wet
+    Object.assign(shader.uniforms, {
+      tile: { value: tile },
+      ground: scans.colour,
+      groundN: scans.normal,
+      relief: { value: relief },
+      time,
+      wet,
+    })
     shader.vertexShader =
       `varying vec4 vField;
       ` +
@@ -189,102 +210,145 @@ export function lighting(scene, renderer) {
     `,
         )
     shader.fragmentShader =
-      `varying vec4 vField; uniform sampler2D tile,mudTile;uniform float time,wet;
+      `varying vec4 vField; uniform sampler2D tile, relief; uniform float time, wet;
+       uniform highp sampler2DArray ground, groundN;
        ` +
       shader.fragmentShader
+        // Scanned surfaces multiply the baked tint, so craters, scorch marks
+        // and damp hollows keep the colour they were given.
+        .replace(
+          '#include <color_fragment>',
+          `
+        #include <color_fragment>
+        vec3 grain=texture2D(tile,vField.xy*.305).rgb;
+        vec3 broad=texture2D(tile,vField.xy*.041).rgb;
+        float mud=step(.95,vField.z), water=vField.w;
+        vec3 scanN=vec3(0.,0.,.5);
+        float film=0.;
+        vec2 along=(vField.zw*255.-vec2(25.,58.))/vec2(147.,88.);
+        bool plank=false;
+        if(mud>.9){
+          vec2 a=vField.xy*.36, b=mat2(.8,-.6,.6,.8)*vField.xy*.53;
+          vec3 ca=texture(ground,vec3(a,0.)).rgb*vec3(10.8,13.4,19.), cb=texture(ground,vec3(b,1.)).rgb*vec3(10.,13.,19.8);
+          vec3 na=texture(groundN,vec3(a,0.)).rgb, nb=texture(groundN,vec3(b,1.)).rgb;
+          // The stonier soil shows through where the slime is thin.
+          float k=smoothstep(-.16,.16,(nb.b-na.b)*.5+(broad.r-.47)*2.2+(grain.r-.5)*.35);
+          vec3 c=mix(ca,cb,k); scanN=mix(na,nb,k);
+          diffuseColor.rgb*=c*vec3(.86,.84,.80)*(.62+.9*broad.g);
+          film=smoothstep(.62,.18,scanN.b+.55*(broad.r-.40)-.16*wet)*(1.-.5*k);
+          diffuseColor.rgb*=1.-.42*film;
+        } else if(water>.2&&water<.6){
+          plank=vField.z>.05;
+          vec2 st=plank?vec2(along.y*.17,along.x*.8)+floor(grain.g*3.)*.31+vField.xy*.02:vField.yx*vec2(.62,.33);
+          vec3 c=texture(ground,vec3(st,2.)).rgb*vec3(6.4,7.7,9.6);
+          scanN=texture(groundN,vec3(st,2.)).rgb;
+          diffuseColor.rgb*=c*(.55+.55*broad.r+.35*grain.g);
+        } else if(water>.6&&water<.85){
+          vec2 st=vField.xy*2.7;
+          scanN=texture(groundN,vec3(st,3.)).rgb;
+          diffuseColor.rgb*=mix(vec3(1.),texture(ground,vec3(st,3.)).rgb*vec3(2.2,3.3,6.),.6)*(.45+.75*grain.r+.35*broad.g);
+        } else if(water<.2){
+          bool bark=water>.05;
+          vec2 st=bark?vField.xy*vec2(1.1,.42):vField.xy*.43;
+          vec3 c=texture(ground,vec3(st,bark?5.:4.)).rgb*(bark?9.5:2.9);
+          scanN=texture(groundN,vec3(st,bark?5.:4.)).rgb;
+          diffuseColor.rgb*=c*(.55+.5*grain.r+.4*broad.g);
+        }
+        `,
+        )
+        .replace(
+          '#include <normal_fragment_maps>',
+          `
+        // Smooth soil normals come from the height field, not from the mesh.
+        vec3 flatN=inverseTransformDirection(normal,viewMatrix), bumped=flatN;
+        if(mud>.9){
+          vec2 at=(vField.xy+vec2(73.,49.))/vec2(146.,98.);
+          vec3 land=texture2D(relief,at).rgb;
+          vec2 inside=step(abs(at-.5),vec2(.495));
+          bumped=normalize(mix(flatN,vec3(-land.g,1.,-land.b),inside.x*inside.y*.86));
+          bumped=normalize(bumped+vec3(scanN.r*2.-1.,0.,1.-scanN.g*2.)*(1.25-.8*film));
+        } else if(water<.9) {
+          vec3 t=abs(flatN.y)>.68?vec3(1.,0.,0.):normalize(vec3(flatN.z,0.,-flatN.x)+1e-4);
+          vec3 b=cross(flatN,t);
+          bool turned=water>.2&&water<.6;
+          vec2 d=scanN.rg*2.-1.;
+          if(turned) d=d.yx;
+          bumped=normalize(flatN+(t*d.x+b*d.y)*(water>.6?.55:.9));
+        }
+        normal=normalize((viewMatrix*vec4(bumped,0.)).xyz);
+        `,
+        )
         .replace(
           '#include <opaque_fragment>',
           `
         vec3 viewDir=normalize(vViewPosition);
-        vec3 worldN=inverseTransformDirection(normal,viewMatrix);
+        vec3 worldN=bumped;
         float skyN=max(worldN.y,0.);
         float edge=1.-abs(dot(normal,viewDir));
         float rim=edge*edge*edge;
-        float sunward=max(dot(worldN,vec3(-.471,.421,-.776)),0.);
-          vec3 grain=texture2D(tile,vField.xy*.305).rgb;
-          float mud=step(.95,vField.z);
-          float water=vField.w;
-          outgoingLight*=.28+.67*grain.r+.55*grain.g+.46*grain.b;
-          outgoingLight*=vec3(.72,.745,.79);
-          float slick=0.;
-          vec3 sheen=normal;
-          if(mud>.9){
-            vec4 clod=texture2D(mudTile,vField.xy*vec2(.717,.923));
-            // Rain collects in the creases and leaves the high spots rough.
-            float film=smoothstep(.38,.72,grain.r*.69+grain.g*.27+.19*(1.-clod.a)+.11*wet);
-            vec2 slope=(clod.rg-.5)*(.91-film*.58);
-            sheen=normalize(normal+mat3(viewMatrix)*vec3(slope.x,0.,slope.y));
-            outgoingLight*=(.34+.85*clod.b+.45*clod.a)*(1.13-film*.48);
-            outgoingLight*=clamp(1.+slope.x*.95+slope.y*1.35,.32,1.85);
-            slick=film*skyN*skyN;
-            vec3 reflected=reflect(-viewDir,sheen);
-            float glint=max(0.,dot(reflected,mat3(viewMatrix)*vec3(-.478,.26,-.839)));
-            float skyLight=max(0.,dot(reflected,viewMatrix[1].xyz));
-            outgoingLight+=slick*(.045+rim*skyLight)*vec3(.17,.254,.33);
-            outgoingLight+=vec3(.73,.501,.311)*pow(glint,32.)*slick*(wet+.29);
+        float slick=0.;
+        vec3 sheen=normal;
+        outgoingLight*=mix(.52,1.16,scanN.b);
+        if(mud>.9){
+          // Rain stands in the low places. The scan's own height finds them.
+          sheen=normalize(mix(normal,(viewMatrix*vec4(0.,1.,0.,0.)).xyz,film*.72));
+          slick=film*(.35+.65*skyN);
+          vec3 reflected=reflect(-viewDir,sheen);
+          float glint=max(0.,dot(reflected,mat3(viewMatrix)*vec3(-.478,.26,-.839)));
+          float skyLight=max(0.,dot(reflected,viewMatrix[1].xyz));
+          float fresnel=pow(1.-max(0.,dot(sheen,viewDir)),4.);
+          outgoingLight+=slick*(.012+.5*fresnel*(.35+skyLight))*vec3(.25,.32,.37);
+          outgoingLight+=vec3(.72,.52,.36)*pow(glint,34.)*(slick*(.34+.5*wet)+.012);
+        }
+        outgoingLight+=rim*vec3(.017,.026,.038)*skyN;
+        if(water>.2 && water<.6){
+          if(plank){
+            vec2 edgeDist=min(along,1.-along);
+            float ends=smoothstep(.01,.17,edgeDist.x+scanN.b*.064);
+            outgoingLight*=.5+.4*ends+.2*smoothstep(.0,.13,edgeDist.y);
+            // Recessed nail heads, fading before they alias.
+            vec2 pin=(edgeDist-vec2(.117,.243))*vec2(4.5,1.);
+            float rust=1.-smoothstep(.043,.085,length(pin));
+            outgoingLight*=1.-rust*.82*(1.-smoothstep(4.,12.,vFogDepth));
           }
-          outgoingLight+=rim*vec3(.023,.037,.058)*skyN*(.17+mud*grain.g);
-          if(water>.2 && water<.6){
-            // Streaks across timber end grain, damp knots and split ends.
-            bool plank=vField.z>.05;
-            vec2 along=(vField.zw*255.-vec2(25.,58.))/vec2(147.,88.);
-            vec2 grainUV=plank ? along*vec2(.21,.98)+vField.xy*.056 : vField.xy*vec2(.14,2.9);
-            vec3 wood=texture2D(tile,grainUV+grain.r*.06).rgb;
-            outgoingLight*=.18+1.09*wood.g+.51*wood.r;
-            outgoingLight+=vec3(.092,.13,.16)*rim*wood.r*skyN;
-            if(plank){
-              vec2 edgeDist=min(along,1.-along);
-              float ends=smoothstep(.01,.17,edgeDist.x+wood.r*.064);
-              outgoingLight*=.48+.38*ends+.21*smoothstep(.0,.13,edgeDist.y);
-              // Recessed nail heads, fading before they alias.
-              vec2 pin=(edgeDist-vec2(.117,.243))*vec2(4.5,1.);
-              float rust=1.-smoothstep(.043,.085,length(pin));
-              outgoingLight*=1.-rust*.82*(1.-smoothstep(4.,12.,vFogDepth));
-            }
-            slick=wood.r*skyN*.7;
-          }
-          if(water>.6 && water<.85){
-            vec3 sack=texture2D(tile,vField.xy*vec2(1.63,.67)+grain.r*.073).rgb;
-            float stains=smoothstep(.48,.75,grain.r*.52+sack.r*.48);
-            float row=vField.z*12.75+.16*(sack.r-.5);
-            float seam=abs(fract(row)-.54);
-            float thread=1.-smoothstep(.011,.064,seam);
-            outgoingLight*=.45+.85*sack.g+.45*sack.b+.27*sack.r;
-            outgoingLight*=.69+.45*smoothstep(.0,.24,.5-seam);
-            outgoingLight*=1.-thread*.51*(1.-smoothstep(3.,10.,vFogDepth));
-            outgoingLight*=1.-stains*(.61-.31*skyN);
-            outgoingLight+=vec3(.089,.074,.051)*rim*(.28+sack.b);
-          }
-          if(water>.9){
-            vec2 ripple=vec2(.15,.83)*vField.xy+vec2(.0,time*.029);
-            float wave=texture2D(tile,ripple).r;
-            vec3 reflection=mix(vec3(.049,.084,.103),vec3(.36,.49,.59),rim*.93+wave*.18);
-            outgoingLight=mix(outgoingLight*.3,reflection,clamp(1.3*wave+.34*grain.r,.13,.95));
-            // Each patch has a different drop time and a fading ring pair.
-            vec2 cell = vField.xy*1.94;
-            vec2 seed=texture2D(tile,(floor(cell)+.5)/256.).gb;
-            float age=fract(time*1.73+seed.x*7.);
-            float radius=length(fract(cell)-.5-(seed-.5)*.33);
-            float ring=abs(abs(radius-.32*age)-.027);
-            outgoingLight+=wet*(1.-age)*(1.-smoothstep(.0,.022,ring))*.46;
-            outgoingLight+=smoothstep(.72,.86,wave)*.21;
-            slick=.74+wave*.51;
-          }
-          #if NUM_POINT_LIGHTS > 0
-            // Approximate the fire reflected in wet ground using the existing
-            // blast light. No reflection texture or second render required.
-            vec3 toFire=pointLights[0].position+vViewPosition;
-            float facing=max(0.,dot(reflect(-viewDir,sheen),normalize(toFire)));
-            outgoingLight+=pointLights[0].color*slick*pow(facing,10.)*.24/(5.+dot(toFire,toFire));
-          #endif
+          slick=(1.-scanN.b)*skyN*.5;
+          outgoingLight+=slick*rim*vec3(.10,.14,.17);
+        }
+        if(water>.6 && water<.85){
+          float row=vField.z*12.75+.16*(grain.r-.5);
+          float seam=abs(fract(row)-.54);
+          float thread=1.-smoothstep(.011,.064,seam);
+          outgoingLight*=.72+.42*smoothstep(.0,.24,.5-seam);
+          outgoingLight*=1.-thread*.45*(1.-smoothstep(3.,10.,vFogDepth));
+          outgoingLight*=1.-smoothstep(.45,.8,broad.r*.4+grain.r*.6)*(.5-.25*skyN);
+        }
+        if(water>.9){
+          vec2 ripple=vec2(.15,.83)*vField.xy+vec2(.0,time*.029);
+          float wave=texture2D(tile,ripple).r;
+          float fresnel=pow(1.-max(0.,viewDir.y*viewMatrix[1].y+dot(viewDir,viewMatrix[1].xyz)*.5),2.);
+          vec3 reflection=mix(vec3(.022,.026,.024),vec3(.30,.35,.38),clamp(rim*.93+wave*.16+fresnel*.22,0.,1.));
+          outgoingLight=mix(outgoingLight*.35,reflection,clamp(1.1*wave+.34*grain.r,.25,.95));
+          // Each patch has a different drop time and a fading ring pair.
+          vec2 cell = vField.xy*1.94;
+          vec2 seed=texture2D(tile,(floor(cell)+.5)/256.).gb;
+          float age=fract(time*1.73+seed.x*7.);
+          float radius=length(fract(cell)-.5-(seed-.5)*.33);
+          float ring=abs(abs(radius-.32*age)-.027);
+          outgoingLight+=wet*(1.-age)*(1.-smoothstep(.0,.022,ring))*.32;
+          slick=.74+wave*.51;
+        }
+        #if NUM_POINT_LIGHTS > 0
+          // Approximate the fire reflected in wet ground using the existing
+          // blast light. No reflection texture or second render required.
+          vec3 toFire=pointLights[0].position+vViewPosition;
+          float facing=max(0.,dot(reflect(-viewDir,sheen),normalize(toFire)));
+          outgoingLight+=pointLights[0].color*slick*pow(facing,10.)*.24/(5.+dot(toFire,toFire));
+        #endif
         #include <opaque_fragment>`,
         )
-        .replace(
-          '#include <fog_fragment>',
-          scatter,
-        )
+        .replace('#include <fog_fragment>', scatter)
   }
   // What the soldiers' own materials need to sit in the same light.
-  const shared = { tile, wet, fog: scatter, receive: true, relief: reliefMap() }
-  return { sky, solid, shared, time, weather, tile }
+  const shared = { tile, wet, fog: scatter, receive: true, relief }
+  return { sky, solid, shared, time, weather, tile, scans }
 }

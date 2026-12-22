@@ -8,6 +8,8 @@ import sys, os, json, pickle, struct
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 import bpy, human, kit
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 from PIL import Image
 
 work, out = sys.argv[1], sys.argv[2]
@@ -20,34 +22,70 @@ def game(p):
     return np.stack([-p[..., 0], p[..., 2], p[..., 1]], -1)
 
 
+def islands(p):
+    """Label each triangle with the patch of the atlas it was unwrapped into."""
+    corner, uv = p['corner'].reshape(-1, 3), np.round(p['uv'].reshape(-1, 3, 2) * 4096).astype(int)
+    root = list(range(len(corner)))
+
+    def find(i):
+        while root[i] != i:
+            root[i] = root[root[i]]
+            i = root[i]
+        return i
+
+    edges = {}
+    for f, (c, u) in enumerate(zip(corner, uv)):
+        for a, b in ((0, 1), (1, 2), (2, 0)):
+            k = tuple(sorted([(c[a], *u[a]), (c[b], *u[b])]))
+            if k in edges:
+                root[find(f)] = find(edges[k])
+            else:
+                edges[k] = f
+    return np.array([find(i) for i in range(len(corner))])
+
+
 def reduce(p, tris):
-    nf = len(p['corner']) // 3
-    ob = kit.make(p['name'], p['v'], p['corner'].reshape(-1, 3))
-    ob.data.uv_layers.new(name='uv')
-    ob.data.uv_layers[0].data.foreach_set('uv', p['uv'].ravel())
-    if tris < nf:
-        d = ob.modifiers.new('d', 'DECIMATE')
-        d.ratio = tris / nf
-        d.use_collapse_triangulate = True
-    ev = ob.evaluated_get(bpy.context.evaluated_depsgraph_get())
-    me = ev.to_mesh()
-    me.calc_loop_triangles()
-    n = len(me.vertices)
-    v, vn = np.empty(n * 3), np.empty(n * 3)
-    me.vertices.foreach_get('co', v)
-    me.vertex_normals.foreach_get('vector', vn)
-    tri = np.empty(len(me.loop_triangles) * 3, int)
-    me.loop_triangles.foreach_get('loops', tri)
-    idx = np.empty(len(me.loops), int)
-    me.loops.foreach_get('vertex_index', idx)
-    uv = np.empty(len(me.loops) * 2)
-    me.uv_layers[0].data.foreach_get('uv', uv)
-    ev.to_mesh_clear()
+    corner = p['corner'].reshape(-1, 3)
+    if tris >= len(corner):
+        n = kit.normals(p['v'], [tuple(t) for t in corner])
+        c = p['corner']
+        return p['v'][c], n[c], p['uv'], p['w'][c]
+    ob = kit.make(p['name'], p['v'], corner)
+    d = ob.modifiers.new('d', 'DECIMATE')
+    d.ratio = tris / len(corner)
+    d.use_collapse_triangulate = True
+    v, f = kit.data(ob)
     bpy.data.objects.remove(ob)
-    v, vn, uv = v.reshape(-1, 3), vn.reshape(-1, 3), uv.reshape(-1, 2)
-    # Nearest low vertex carries the weights through the reduction.
-    near = np.array([np.argmin(((p['v'] - q) ** 2).sum(1)) for q in v])
-    return v[idx[tri]], vn[idx[tri]], uv[tri], p['w'][near][idx[tri]]
+    f = np.array([t for t in f if len(t) == 3])
+    vn = kit.normals(v, [tuple(t) for t in f])
+    # Collapsing an edge drags coordinates across the seams of the atlas.
+    # Fetch them again: each triangle stays inside one patch.
+    label = islands(p)
+    src, uv = p['v'], p['uv'].reshape(-1, 3, 2)
+    whole = BVHTree.FromPolygons([tuple(q) for q in src], [tuple(t) for t in corner])
+    patch = {}
+    out = np.zeros((len(f), 3, 2))
+    for i, t in enumerate(f):
+        m = v[t].mean(0)
+        votes = [label[whole.find_nearest(Vector(q))[2]] for q in (m, *(v[t] * 0.4 + m * 0.6))]
+        k = max(set(votes), key=votes.count)
+        if k not in patch:
+            faces = np.nonzero(label == k)[0]
+            patch[k] = (faces, BVHTree.FromPolygons([tuple(q) for q in src], [tuple(corner[g]) for g in faces]))
+        faces, tree = patch[k]
+        for c in range(3):
+            at, _, g, _ = tree.find_nearest(Vector(v[t[c]]))
+            g = faces[g]
+            a, b, e = src[corner[g]]
+            q = np.array(at)
+            m2 = np.array([[(b - a) @ (b - a), (b - a) @ (e - a)], [(b - a) @ (e - a), (e - a) @ (e - a)]])
+            try:
+                r = np.linalg.solve(m2, [(q - a) @ (b - a), (q - a) @ (e - a)])
+            except np.linalg.LinAlgError:
+                r = np.array([0.3, 0.3])
+            out[i, c] = uv[g][0] * (1 - r.sum()) + uv[g][1] * r[0] + uv[g][2] * r[1]
+    near = np.array([np.argmin(((src - q) ** 2).sum(1)) for q in v])
+    return v[f].reshape(-1, 3), vn[f].reshape(-1, 3), out.reshape(-1, 2), p['w'][near][f.ravel()]
 
 
 for side in (0, 1):
@@ -60,7 +98,7 @@ for side in (0, 1):
         base = 0
         for p in src['parts']:
             full = len(p['corner']) // 3
-            tris = [full * 0.8 if full > 300 else full, max(full * 0.30, p['far'] * 1.6) if p['far'] else full * 0.22, p['far']][lod]
+            tris = [full, max(full * 0.30, p['far'] * 1.6) if p['far'] else full * 0.22, p['far']][lod]
             if lod == 1 and not p['far'] and p['name'] in ('eyes', 'liner', 'buttons', 'chinstrap', 'buckle', 'epaulettes'):
                 tris = 0
             if tris < 8:

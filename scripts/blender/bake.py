@@ -125,14 +125,19 @@ def bake(kind, samples, colour=True, **kw):
         bpy.ops.object.bake(type=kind, use_selected_to_active=True, cage_extrusion=0.014, max_ray_distance=0.045, margin=6, use_clear=first, **kw)
         lo.hide_render = True
         first = False
-        if kind == 'NORMAL' and p['name'] in FLAT:
+        if kind in ('NORMAL', 'ROUGHNESS') and p['name'] in FLAT:
             # Ribbons are thinner than a texel: their edges only add sparkle.
             b = np.empty(size * size * 4, np.float32)
             img.pixels.foreach_get(b)
             b = b.reshape(-1, 4)
-            b[:] = keep
+            if kind == 'NORMAL':
+                b[:] = keep
+            else:
+                fresh = np.any(b != keep, axis=1)
+                b[fresh, :3] = 0.86
+                keep = b.copy()
             img.pixels.foreach_set(b.ravel())
-        elif kind == 'NORMAL':
+        elif kind in ('NORMAL', 'ROUGHNESS'):
             keep = np.empty(size * size * 4, np.float32)
             img.pixels.foreach_get(keep)
             keep = keep.reshape(-1, 4)

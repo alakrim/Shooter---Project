@@ -127,7 +127,7 @@ const skin = /* glsl */ `
 `
 
 export function cloth(shared, colour, normal, skeleton, detail) {
-  const material = new T.MeshLambertMaterial({ map: colour })
+  const material = new T.MeshLambertMaterial({ map: colour, side: T.DoubleSide })
   if (detail) {
     material.normalMap = normal
     material.normalScale.set(1, 1)
@@ -184,7 +184,7 @@ export function cloth(shared, colour, normal, skeleton, detail) {
         vec3 h=normalize(viewDir+mat3(viewMatrix)*vec3(-.471,.421,-.776));
         float glint=max(0.,dot(normal,h));
         outgoingLight+=pow(glint,mix(12.,64.,gloss))*(gloss*gloss*.85+wet*.05)*vec3(1.,.88,.7);
-        outgoingLight+=edge*edge*edge*(vec3(.050,.066,.090)*(.35+skyN)+vec3(.62,.42,.21)*max(dot(worldN,vec3(-.471,.421,-.776)),0.)*.8);
+        outgoingLight+=edge*edge*edge*(vec3(.030,.040,.054)*(.35+skyN)+vec3(.46,.31,.16)*max(dot(worldN,vec3(-.471,.421,-.776)),0.)*.8);
         outgoingLight+=pow(skyN,5.)*(.018+.09*gloss+.05*wet)*vec3(.63,.78,1.);
         if(abs(vHit.y)<.61||abs(vHit.w)<.61){
           vec2 at=dot(vHit.xy,vHit.xy)<dot(vHit.zw,vHit.zw)?vHit.xy:vHit.zw;
@@ -288,15 +288,22 @@ function silhouette(shared, skeleton) {
   return material
 }
 
-// The soil as a texture, sampled where shadows land.
+// The soil as a texture: height for the shadows, slope for the shading.
 export function reliefMap() {
   const w = 292,
     h = 196,
-    data = new Float32Array(w * h)
-  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) data[j * w + i] = height(((i + 0.5) / w) * 146 - 73, ((j + 0.5) / h) * 98 - 49)
-  const half = new Uint16Array(data.length)
-  for (let i = 0; i < data.length; i++) half[i] = T.DataUtils.toHalfFloat(data[i])
-  const t = new T.DataTexture(half, w, h, T.RedFormat, T.HalfFloatType)
+    half = new Uint16Array(w * h * 4),
+    put = T.DataUtils.toHalfFloat
+  for (let j = 0, o = 0; j < h; j++)
+    for (let i = 0; i < w; i++, o += 4) {
+      const x = ((i + 0.5) / w) * 146 - 73,
+        z = ((j + 0.5) / h) * 98 - 49
+      half[o] = put(height(x, z))
+      half[o + 1] = put((height(x + 0.8, z) - height(x - 0.8, z)) / 1.6)
+      half[o + 2] = put((height(x, z + 0.8) - height(x, z - 0.8)) / 1.6)
+      half[o + 3] = put(1)
+    }
+  const t = new T.DataTexture(half, w, h, T.RGBAFormat, T.HalfFloatType)
   t.magFilter = t.minFilter = T.LinearFilter
   t.needsUpdate = true
   return t

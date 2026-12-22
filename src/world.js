@@ -122,7 +122,7 @@ export class World {
     this.resize()
     this.cam = new T.PerspectiveCamera(54, innerWidth / innerHeight, 0.055, 76)
     const scene = (this.scene = new T.Scene())
-    const { sky, solid, shared, time, weather, tile } = lighting(scene, renderer)
+    const { sky, solid, shared, time, weather, tile, scans } = lighting(scene, renderer)
     this.fire = combustion(scene, tile, time)
     this.weather = weather
     this.sky = sky
@@ -135,7 +135,7 @@ export class World {
     })
     // Men and weapons arrive as assets. The field is playable to look at
     // before they do, and the match waits for them.
-    this.ready = loadArmy().then((assets) => {
+    this.ready = Promise.all([loadArmy(), scans.ready]).then(([assets]) => {
       this.army = new Army(scene, assets, shared, { max: 100, shadows: true })
       return this
     })
@@ -1290,7 +1290,8 @@ export class World {
       mask = (this.outfits[u.id] ??= outfit({
         id: u.id + (u.name?.length ?? 0) * 31,
         role: u.role,
-        helmet: u.helmet !== false,
+        // Soft caps are for campaign men nobody has bought a helmet for.
+        helmet: u.side === 1 || !u.ref || u.helmet,
         officer: !!u.officer,
         frags: u.frag,
       }))

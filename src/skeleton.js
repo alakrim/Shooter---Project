@@ -197,6 +197,12 @@ for (const c of Object.values(carry)) {
   c.q = turned(Q(), c.yaw, c.pitch, c.roll)
 }
 
+// How the palms meet the wood: contact point, finger direction and the way
+// the palm faces, all in the frame of the weapon.
+export const grips = {
+  right: { x: -0.004, y: -0.002, along: [-0.28, 0.18, -1], palm: [-1, 0.02, 0.18] },
+  left: { x: 0.01, y: -0.022, along: [0.8, 0.15, -0.55], palm: [-0.1, 1, 0.15] },
+}
 export function newMotion(u) {
   const right = Math.cos(u.yaw),
     ahead = Math.sin(u.yaw)
@@ -337,7 +343,12 @@ export function stand(rig, g, u, { ground, gun, pitch = 0, facing = g.yaw, time 
         const left = (1 - cu) * cycleLength + stance * cycleLength * 0.5
         const lx = hx + dirX * left,
           lz = hz + dirZ * left
-        const e = ease(t) * 0.55 + 0.45 * (1 - (1 - t) ** 1.7)
+        // The performers' own timing: the shin whips through under the hip,
+        // then the leg reaches and waits for the ground.
+        const from = f.start < stance ? stance : f.start
+        const reach0 = step('footAhead', from, run, crouch),
+          reach1 = step('footAhead', 0.999, run, crouch)
+        const e = f.start < stance ? ease(t) : clamp((step('footAhead', cu, run, crouch) - reach0) / (reach1 - reach0), 0, 1.06)
         f.x = mix(f.fx, lx, e)
         f.z = mix(f.fz, lz, e)
         f.yaw = f.fromYaw + wrap(g.legs + side * 0.1 - f.fromYaw) * ease(t)
@@ -480,14 +491,14 @@ export function stand(rig, g, u, { ground, gun, pitch = 0, facing = g.yaw, time 
     work = load
     pull = 0.4 + 0.45 * Math.sin(time * 9.5)
   }
-  spare.set(0.012 + 0.03 * work, -0.012 + 0.062 * work, -0.10 * work + 0.095 * pull * work)
+  spare.set(grips.right.x + 0.03 * work, grips.right.y + 0.062 * work, -0.10 * work + 0.095 * pull * work)
   spare.applyQuaternion(gunQ).add(gunP)
   // Fingers run forward along the grip with the palm turned inward.
-  handFrame(handQ, rig, 'R', gunQ, tmp2V.set(-0.32, 0.30 - 0.2 * work, -1), tmp3V.set(-1, -0.12 - 0.5 * work, 0.1))
+  handFrame(handQ, rig, 'R', gunQ, tmp2V.set(grips.right.along[0], grips.right.along[1] - 0.2 * work, grips.right.along[2]), tmp3V.set(grips.right.palm[0], grips.right.palm[1] - 0.5 * work, grips.right.palm[2]))
   hold(rig, 'R', spare, handQ, facing, 0.55 - 0.25 * steady, -1)
   // Left hand under the fore-end.
-  spare.set(-0.004, -0.018, -gun.fore).applyQuaternion(gunQ).add(gunP)
-  handFrame(handQ, rig, 'L', gunQ, tmp2V.set(0.62, 0.42, -0.62), tmp3V.set(0.42, 0.86, 0.2))
+  spare.set(grips.left.x, grips.left.y, -gun.fore).applyQuaternion(gunQ).add(gunP)
+  handFrame(handQ, rig, 'L', gunQ, tmp2V.set(...grips.left.along), tmp3V.set(...grips.left.palm))
   hold(rig, 'L', spare, handQ, facing, -0.5, -1)
 
   // --- legs -----------------------------------------------------------------
