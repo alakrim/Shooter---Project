@@ -1,6 +1,7 @@
 import { $, button, dialog, el, remember, settings, sure } from '../ui.js'
 import { show, stageRenderer } from '../stage.js'
 import { advance, create, distance, step } from './sim.js'
+import { hosting, visiting } from './pair.js'
 import { notes } from './notes.js'
 import { map as here, phones, roomOf, use } from './plan.js'
 import { t } from '../words.js'
@@ -38,7 +39,9 @@ function unload() {
   view = loading = null
 }
 
-export async function cellar({ leave, map = 'mill' }) {
+// `pair` is there when somebody else comes along, on a device of their own:
+// { lead, send, listen, silence, here }, see room.js.
+export async function cellar({ leave, map = 'mill', pair = null }) {
   use(map)
   let s = null,
     hud = null,
@@ -48,6 +51,11 @@ export async function cellar({ leave, map = 'mill' }) {
     left = 0,
     clock = 0,
     from = null
+  // With two: the link's end on this side, and what is known of the other one.
+  let duo = null,
+    waits = false,
+    held = { mine: false, theirs: false, quiet: false },
+    since = 0
   const look = { yaw: 0, pitch: 0, x: 0, z: 0, bob: 0 }
   const sound = createSound(),
     canvas = $('#view')
@@ -62,29 +70,41 @@ export async function cellar({ leave, map = 'mill' }) {
     veil.style.opacity = on ? 1 : 0
   }
 
-  const best = () => kept.best?.[here.id] ?? {}
+  const shelf = pair ? 'both' : 'best'
+  const best = () => kept[shelf]?.[here.id] ?? {}
   // --- before
   const bar = el('i')
   function above() {
     phase = 'above'
     page.hidden = false
     const own = best()
-    const go = button(t('Go down'), begin, { kind: 'primary', off: !view })
+    const go = button(t('Go down'), begin, { kind: 'primary', off: !view || !!pair })
     const load = el('div', '', 'load')
     load.append(bar)
     load.hidden = !!view
     const row = el('div', '', 'row')
-    row.append(go, button(t('Back'), out, { kind: 'plain' }))
+    if (!pair || pair.lead) row.append(go)
+    row.append(button(t('Back'), out, { kind: 'plain' }))
     page.replaceChildren(
       el('h1', t(here.name)),
       ...here.about.map((v) => el('p', t(v))),
+      ...(pair ? [el('p', t('Two of you. Whoever goes down lies there until the other one comes.'))] : []),
       el('p', own.round ? (own.out ? t('Best so far: you came back up. Round {round}, {killed} put down.', own) : t('Best so far: round {round}, {killed} put down.', own)) : t('Better with headphones.'), 'soft'),
       load,
       row,
     )
-    return { go, load }
+    return (first = { go, load })
   }
-  const first = above()
+  // Nobody goes before both have everything.
+  function both() {
+    if (!pair || phase !== 'above' || !view) return
+    first.go.disabled = !waits
+    first.load.hidden = true
+    page.querySelector('.soft').textContent = t(waits && pair.lead ? 'Your friend is ready.' : pair.lead ? 'Your friend is still on the way down…' : 'Your friend opens the door.')
+  }
+  let first = null
+  above()
+  pair?.listen({ hear: word, lost: farewell })
   dark(false)
   // The tap that opened this page is what allows it to make a noise.
   sound.begin()
@@ -122,13 +142,15 @@ export async function cellar({ leave, map = 'mill' }) {
     if (!$('#below')) unload()
     return
   }
-  first.go.disabled = false
+  first.go.disabled = !!pair
   first.load.hidden = true
   hud = createHud()
   hud.root.hidden = true
   controls = createControls(hud.root, { pause })
 
   // --- the loop
+  let ghost = null,
+    beat = 0
   let slow = 0,
     frames = 0
   let stopped = false
@@ -154,6 +176,7 @@ export async function cellar({ leave, map = 'mill' }) {
       if (phase === 'held') return false
       if (phase === 'live' && dt < 0.045) pacing(dt)
       controls.arrows(dt)
+      if (duo && phase === 'live' && stalled(dt)) return false
       left += dt
       let steps = 0
       while (left >= step && steps < 4) {
@@ -162,7 +185,9 @@ export async function cellar({ leave, map = 'mill' }) {
         from = { x: s.p.x, z: s.p.z, bob: s.p.bob }
         if (phase === 'live') {
           controls.drag = drag()
-          advance(s, controls.read())
+          const input = controls.read()
+          if (duo) duo.step(input)
+          else advance(s, input)
           view.hear(s.events, s)
           sound.hear(s.events, s)
           for (const e of s.events) happen(e)
@@ -175,8 +200,8 @@ export async function cellar({ leave, map = 'mill' }) {
       }
       const k = from ? clamp(left / step, 0, 1) : 1
       if (phase === 'live') Object.assign(look, { yaw: controls.yaw, pitch: controls.pitch })
-      look.x = from ? from.x + (s.p.x - from.x) * k : s.p.x
-      look.z = from ? from.z + (s.p.z - from.z) * k : s.p.z
+      look.x = (from ? from.x + (s.p.x - from.x) * k : s.p.x) + (duo?.slip?.x ?? 0)
+      look.z = (from ? from.z + (s.p.z - from.z) * k : s.p.z) + (duo?.slip?.z ?? 0)
       look.bob = from ? from.bob + (s.p.bob - from.bob) * k : s.p.bob
       view.aim += ((controls.aim && phase === 'live' && !s.p.act && s.p.load <= 0 ? 1 : 0) - view.aim) * (1 - Math.exp(-dt * 11))
       sound.update(s, dt, look.yaw)
@@ -190,6 +215,21 @@ export async function cellar({ leave, map = 'mill' }) {
     leave() {},
   }
   function draw(dt) {
+    // Whoever is lost looks out of the other one's eyes until he wakes up.
+    const own = s.p
+    if (own.out) {
+      const o = s.men.find((m) => m !== own),
+        k = 1 - Math.exp(-dt * 14)
+      s.p = o
+      if (!ghost) ghost = { yaw: o.yaw, pitch: o.pitch, x: o.x, z: o.z, bob: o.bob }
+      ghost.yaw = wrap(ghost.yaw + wrap(o.yaw - ghost.yaw) * k)
+      for (const a of ['pitch', 'x', 'z', 'bob']) ghost[a] += (o[a] - ghost[a]) * k
+      Object.assign(look, ghost)
+    } else ghost = null
+    paint(dt)
+    s.p = own
+  }
+  function paint(dt) {
     view.place(s, dt, look)
     view.light(s, dt)
     view.cull(s, look)
@@ -200,6 +240,26 @@ export async function cellar({ leave, map = 'mill' }) {
       beat = bad * (0.5 + 0.5 * Math.sin(clock * (5 + bad * 4))) * 0.22
     const hit = Math.max(0, 1 - (s.time - p.hurt) / 0.7)
     view.post.uHurt.value += (clamp(bad * 0.72 + beat + hit * 0.55, 0, 1) - view.post.uHurt.value) * (1 - Math.exp(-dt * 9))
+  }
+  // Nothing has come from the other side for a while: the house waits as well.
+  function stalled(dt) {
+    since += dt
+    const quiet = since > 1.5 && pair.silence > 1500
+    if (quiet !== held.quiet) {
+      held.quiet = quiet
+      hud.root.classList.toggle('waits', quiet)
+      sound.hold(quiet)
+      if (quiet) hud.say(t('No word from your friend…'), 60)
+      else {
+        hud.say('', 0)
+        left = 0
+      }
+    }
+    if (quiet && (beat += dt) > 0.3) {
+      beat = 0
+      pair.send({ k: 'here' })
+    }
+    return quiet
   }
   // Too slow for this phone: fewer pixels, and remember it.
   function pacing(dt) {
@@ -226,9 +286,29 @@ export async function cellar({ leave, map = 'mill' }) {
   }
 
   // --- what happened
+  // Things that only concern the one they happen to.
+  const personal = new Set(['loot', 'take', 'pay', 'spend', 'drink', 'again', 'tune', 'job', 'file', 'drop', 'shot', 'hurt', 'nine', 'cell'])
   function happen(e) {
-    const p = s.p
+    const p = s.p,
+      mine = e.man === p.id
+    if (!mine && (personal.has(e.kind) || (e.kind === 'hatch' && e.how === 'hand') || (e.kind === 'phone' && ['answer', 'nobody'].includes(e.how)))) return
     switch (e.kind) {
+      case 'down':
+        hud.say(t(mine ? 'You are down. Your comrade can help you up.' : 'Your comrade is down.'), 4)
+        if (mine) controls.aim = false
+        break
+      case 'up':
+        if (mine) hud.say(t('On your feet.'))
+        break
+      case 'lost':
+        hud.say(t(mine ? 'You are gone. For now you see what your comrade sees.' : 'Your comrade is gone. The Bureau has paid for the tag.'), 5)
+        break
+      case 'back':
+        if (mine) {
+          Object.assign(controls, { yaw: p.yaw, pitch: 0 })
+          hud.say(t('You wake up where you came in. There is a tag on your toe.'), 5)
+        } else hud.say(t('Your comrade is back. Do not ask how.'), 4)
+        break
       case 'round':
         hud.round(e.n)
         break
@@ -300,6 +380,7 @@ export async function cellar({ leave, map = 'mill' }) {
         break
       }
       case 'hurt': {
+        reading?.()
         const a = p.by === null ? 0 : Math.sin(p.by - p.yaw)
         view.jolt.vx += a * 1.5 + (Math.random() - 0.5) * 0.6
         view.jolt.vy -= 0.9 * Math.min(1.6, e.amount / 20)
@@ -330,15 +411,23 @@ export async function cellar({ leave, map = 'mill' }) {
         break
     }
   }
+  let reading = null
   function paper(text) {
-    hold()
+    // Two of you: one reads, and the other had better keep his lamp on the door.
+    if (duo) {
+      controls.live = false
+      controls.let()
+      document.exitPointerLock?.()
+    } else hold()
     const sheet = el('div'),
       wrap_ = el('section')
     wrap_.id = 'paper'
-    sheet.append(el('p', t(text)), button(t('Put it away'), () => {
+    reading = () => {
+      reading = null
       wrap_.remove()
-      resume()
-    }))
+      if (phase === 'live' || !duo) resume()
+    }
+    sheet.append(el('p', t(text)), button(t('Put it away'), () => reading?.()))
     wrap_.append(sheet)
     document.body.insertBefore(wrap_, $('#modal'))
   }
@@ -351,14 +440,21 @@ export async function cellar({ leave, map = 'mill' }) {
     document.exitPointerLock?.()
   }
   function resume() {
+    if (held.theirs) return moment()
     phase = 'live'
+    since = 0
     controls.live = true
     left = 0
     if (!touch) hud.root.querySelector('.field').requestPointerLock?.()?.catch?.(() => {})
   }
   function pause() {
     if (phase !== 'live') return
+    reading?.()
     hold()
+    if (duo) {
+      held.mine = true
+      pair.send({ k: 'hold', on: true })
+    }
     sound.hold(true)
     const speed = el('input')
     Object.assign(speed, { type: 'range', min: 0.4, max: 2, step: 0.05, value: settings.look })
@@ -382,18 +478,80 @@ export async function cellar({ leave, map = 'mill' }) {
       sure(t('Give up'), t('Tap again to leave the cellar'), () => {
         phase = 'above'
         $('#modal').close()
-        home()
+        if (pair) out()
+        else home()
       }),
     ).onclose = () => {
       $('#modal').onclose = null
       sound.hold(false)
-      if (phase === 'held') resume()
+      if (phase !== 'held') return
+      if (duo) {
+        held.mine = false
+        pair.send({ k: 'hold', on: false })
+      }
+      resume()
+    }
+  }
+  // The other one has stopped the game. It stops for both.
+  function moment() {
+    dialog(el('h2', t('One moment')), el('p', t('Your friend has stopped the game.')), sure(t('Give up'), t('Tap again to leave the cellar'), out))
+    $('#modal').onclose = null
+    $('#modal').oncancel = (e) => e.preventDefault()
+  }
+  function word(what) {
+    switch (what.k) {
+      case 'ready':
+        waits = true
+        both()
+        break
+      case 'start':
+        descend(what.seed)
+        break
+      case 'do':
+        if (pair.lead) duo?.hear(what.l)
+        break
+      case 'now':
+        if (!pair.lead) duo?.hear(what)
+        break
+      case 'hold':
+        held.theirs = !!what.on
+        if (held.mine || !duo) break
+        if (held.theirs && phase === 'live') {
+          hold()
+          sound.hold(true)
+          moment()
+        } else if (!held.theirs && phase === 'held') {
+          $('#modal').oncancel = null
+          $('#modal').close()
+          sound.hold(false)
+          resume()
+        }
+    }
+  }
+  // The other one is not there any more.
+  function farewell(why) {
+    reading?.()
+    if (phase === 'live') hold()
+    $('#modal').oncancel = null
+    dialog(el('h2', t('Your friend has gone')), el('p', t(why === 'left' ? 'They have gone back up.' : 'They left, or the connection dropped.')), button(t('Back'), () => $('#modal').close(), { kind: 'primary' })).onclose = () => {
+      $('#modal').onclose = null
+      out()
     }
   }
   function begin() {
+    const seed = Math.floor(Math.random() * 2 ** 32)
+    if (pair) pair.send({ k: 'start', seed })
+    descend(seed)
+  }
+  function descend(seed) {
+    // What the other side says from now on is about this night.
+    if (pair) duo = pair.lead ? hosting(create(seed, 2), pair.send) : visiting(seed, pair.send)
+    const night = duo?.s ?? create(seed)
+    held = { mine: false, theirs: false, quiet: false }
+    since = 0
     dark(true, 0.35)
     setTimeout(() => {
-      s = create()
+      s = night
       view.clear()
       sound.clear()
       s.anatomy = (u) => view.dead.anatomy(u)
@@ -421,14 +579,18 @@ export async function cellar({ leave, map = 'mill' }) {
     }, 380)
   }
   function finish(how) {
+    reading?.()
     phase = 'over'
+    // Whoever is left behind has not come back up.
+    if (s.gone && !s.gone.includes(s.p.id)) how = 'left'
+    const dead = how === 'dead' || how === 'left'
     controls.live = false
     controls.let()
     document.exitPointerLock?.()
     hud.root.classList.add('away')
     const own = best(),
       better = s.round > (own.round ?? 0) || (s.round === own.round && s.killed > own.killed)
-    keep({ told: true, best: { ...kept.best, [here.id]: { ...own, ...(better ? { round: s.round, killed: s.killed } : {}), ...(how !== 'dead' ? { out: true } : {}) } } })
+    keep({ told: true, [shelf]: { ...kept[shelf], [here.id]: { ...own, ...(better ? { round: s.round, killed: s.killed } : {}), ...(dead ? {} : { out: true }) } } })
     setTimeout(
       () => {
         page.hidden = false
@@ -440,19 +602,21 @@ export async function cellar({ leave, map = 'mill' }) {
         if (s.round) mark.innerHTML = tally(s.round)
         const now = best()
         page.replaceChildren(
-          el('h1', t(how === 'dead' ? 'You stay down there' : how === 'done' ? 'It is quiet now' : 'You came back up')),
+          el('h1', t(dead ? 'You stay down there' : how === 'done' ? 'It is quiet now' : 'You came back up')),
           mark,
-          el('p', t(how === 'dead' ? (by[s.by] ?? 'The dark got you.') : how === 'done' ? here.goal.done : here.goal.out)),
-          el('p', [t('Round {round}, {killed} put down.', s), s.shots && t('{n}% of your shots hit.', { n: Math.round((s.hits / s.shots) * 100) }), t('You earned {n} francs. The wall kept {m} of them.', { n: s.p.earned, m: s.p.paid })].filter(Boolean).join(' ')),
+          el('p', t(how === 'left' ? 'Your comrade has gone without you.' : dead ? (by[(duo && s.p.slain) || s.by] ?? 'The dark got you.') : how === 'done' ? here.goal.done : here.goal.out)),
+          el('p', [t('Round {round}, {killed} put down.', s), duo && t('{n} of them by you.', { n: s.p.killed }), s.p.shots && t('{n}% of your shots hit.', { n: Math.round((s.p.hits / s.p.shots) * 100) }), t('You earned {n} francs. The wall kept {m} of them.', { n: s.p.earned, m: s.p.paid })].filter(Boolean).join(' ')),
           el('p', better && s.round > 0 ? t('Further than ever before.') : now.round ? t('Best so far: round {round}, {killed} put down.', now) : '', 'soft'),
           (() => {
             const row = el('div', '', 'row')
-            row.append(button(t('Go down again'), begin, { kind: 'primary' }), button(t('Leave'), home, { kind: 'plain' }))
+            if (!pair || pair.lead) row.append(button(t('Go down again'), begin, { kind: 'primary' }))
+            else row.append(el('p', t('Your friend decides whether you go down again.')))
+            row.append(button(t('Leave'), pair ? out : home, { kind: 'plain' }))
             return row
           })(),
         )
       },
-      how === 'dead' ? 1900 : 700,
+      dead ? 1900 : 700,
     )
   }
   function home() {
@@ -461,7 +625,12 @@ export async function cellar({ leave, map = 'mill' }) {
     idle()
     above()
   }
+  let gone = false
   function out() {
+    if (gone) return
+    gone = true
+    $('#modal').onclose = $('#modal').oncancel = null
+    if ($('#modal').open) $('#modal').close()
     document.removeEventListener('visibilitychange', unseen)
     canvas.removeEventListener('webglcontextlost', lost)
     canvas.removeEventListener('webglcontextrestored', again)
@@ -497,6 +666,10 @@ export async function cellar({ leave, map = 'mill' }) {
   idle()
   show(world)
   world.resize()
+  if (pair) {
+    pair.send({ k: 'ready' })
+    both()
+  }
   // For tests: the state, and time that passes without a picture.
   window.cellarGame = {
     // Time only passes when it is told to.

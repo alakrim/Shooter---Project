@@ -171,6 +171,8 @@ function exit() {
   leaving()
 }
 export const onLeave = (action) => (leaving = action)
+// The other one has gone back to the room, so this one goes as well.
+export const quit = () => active && exit()
 function pause() {
   if (!active || paused) return
   cancelAnimationFrame(raf)

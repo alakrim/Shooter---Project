@@ -419,7 +419,7 @@ function collect(s) {
 export function trade(s) {
   const job = () => s.shop.job,
     hits = new Set(),
-    paid = (e, amount, why) => as(s, s.men[e.man], () => earn(s, amount, why))
+    paid = (e, amount, why) => as(s, s.men[e.man ?? 0], () => earn(s, amount, why))
   for (const e of [...s.events]) {
     if (e.kind === 'flesh' && e.how !== 'burn' && !hits.has(e.id + ' ' + e.man)) {
       hits.add(e.id + ' ' + e.man)
@@ -440,7 +440,7 @@ export function trade(s) {
       if (s.shop.boards++ < pay.boards * s.men.length) paid(e, pay.board, 'board')
       if (job()?.kind === 'boards') got(s)
     }
-    if (e.kind === 'hurt' && job()?.kind === 'whole' && job().man === e.man) lost(s)
+    if (e.kind === 'hurt' && job()?.kind === 'whole' && job().man === (e.man ?? 0)) lost(s)
     if (e.kind === 'round') s.shop.boards = 0
     if (e.kind === 'quiet') {
       for (const p of s.men) if (!p.out) as(s, p, () => earn(s, pay.round, 'round'))

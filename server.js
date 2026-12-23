@@ -1,113 +1,82 @@
 import http from 'node:http'
-import { randomBytes } from 'node:crypto'
+import { networkInterfaces } from 'node:os'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
-import { WebSocketServer, WebSocket } from 'ws'
-import { sizes } from './src/battle.js'
-import { valid, match } from './src/match.js'
+import { WebSocketServer } from 'ws'
+
+// The game for everybody on this network, and one room in which two of them
+// can meet. The app does the same by itself (android/Room.java); this is for
+// playing from a computer. What is said in the room is in src/link.js.
 const mime = {
-  html: 'text/html',
-  css: 'text/css',
-  js: 'text/javascript',
-  woff: 'font/woff',
-  woff2: 'font/woff2',
-  ogg: 'audio/ogg',
-  webp: 'image/webp',
-  bin: 'application/octet-stream',
-  svg: 'image/svg+xml',
-  txt: 'text/plain',
+  html: 'text/html', css: 'text/css', js: 'text/javascript', json: 'application/json', txt: 'text/plain',
+  woff: 'font/woff', woff2: 'font/woff2', ogg: 'audio/ogg', bin: 'application/octet-stream',
+  svg: 'image/svg+xml', webp: 'image/webp', jpg: 'image/jpeg', png: 'image/png',
 }
 const base = fileURLToPath(new URL('./dist/', import.meta.url))
-const send = (peer, value) => {
-  if (peer.readyState === WebSocket.OPEN) peer.send(JSON.stringify(value))
-}
+const largest = 1 << 18
+// The first address other devices in the house can reach.
+export const address = () =>
+  Object.values(networkInterfaces()).flat().find((a) => a.family === 'IPv4' && !a.internal && /^(10|192\.168|172\.(1[6-9]|2\d|3[01]))\./.test(a.address))?.address ?? '127.0.0.1'
+
 export function host() {
-  const rooms = new Map()
   const server = http.createServer(async (req, res) => {
-    const path = req.url.split('?')[0]
-    const file = path === '/' ? 'index.html' : path.slice(1)
+    const file = req.url.split('?')[0].slice(1) || 'index.html'
     const type = mime[file.split('.').pop()]
-    if (!/^(assets\/)?[\w.-]+$/.test(file) || !Object.hasOwn(mime, file.split('.').pop())) {
-      res.writeHead(404).end()
-      return
-    }
+    if (!/^([\w-]+\/)*[\w-][\w.-]*$/.test(file) || file.includes('..') || !type) return res.writeHead(404).end()
     try {
       let data = await readFile(base + file)
-      if (file === 'index.html')
-        data = data.toString().replace('<head>', '<head><meta name="coop" content="enabled">')
-      res.writeHead(200, { 'Content-Type': type })
+      if (file === 'index.html') data = data.toString().replace('<head>', '<head><meta name="coop" content="' + (room.host ? 'guest' : 'open') + '">')
+      res.writeHead(200, { 'Content-Type': type, 'Cache-Control': file === 'index.html' ? 'no-store' : 'max-age=600' })
       res.end(data)
     } catch {
       res.writeHead(404).end()
     }
   })
   const sockets = new WebSocketServer({
-    server,
-    path: '/battle',
-    // The opening plan may include fifty positions, stances and bearings.
-    maxPayload: 16384,
-    verifyClient: ({ origin, req }) =>
-      !origin || origin === 'http://' + req.headers.host || origin === 'https://' + req.headers.host,
+    server, path: '/room', maxPayload: largest,
+    verifyClient: ({ origin, req }) => !origin || origin === 'http://' + req.headers.host || origin === 'https://' + req.headers.host,
   })
-  function close(room) {
-    rooms.delete(room.code)
-    clearTimeout(room.expiry)
-    clearInterval(room.timer)
-    for (const peer of room.players) peer.close()
-  }
-  function begin(room) {
-    clearTimeout(room.expiry)
-    const game = (room.game = match(room.orders, room.size))
-    const messages = game.initial()
-    room.players.forEach((peer, i) => send(peer, messages[i]))
-    room.timer = setInterval(() => {
-      const updates = game.tick()
-      if (!updates) return
-      const ended = updates[0].state.winner !== -1
-      room.players.forEach((peer, i) => {
-        if (ended || peer.bufferedAmount <= 65536) send(peer, updates[i])
-      })
-      if (ended) close(room)
-    }, 1000 / 30)
+  let room = {}
+  function empty() {
+    const { host, guest, waiting } = room
+    room = {}
+    for (const peer of [host, guest, waiting]) peer?.close()
   }
   sockets.on('connection', (peer) => {
-    let room
-    const timeout = setTimeout(() => peer.close(), 15000)
     peer.on('error', () => peer.terminate())
     peer.on('message', (raw) => {
-      if (room && raw.length > 2048) return peer.close(1009)
-      let msg
-      try {
-        msg = JSON.parse(raw)
-      } catch {
-        return peer.close()
+      const text = raw.toString()
+      if (room.guest && peer === room.host) return void (room.guest.bufferedAmount < 1 << 21 && room.guest.send(text))
+      if (peer === room.guest) return void (room.host.bufferedAmount < 1 << 21 && room.host.send(text))
+      if (text === 'host') {
+        if (room.host) return peer.send('busy')
+        room = { host: peer }
+        return peer.send('door ' + address() + ':' + server.address().port)
       }
-      if (!msg || typeof msg !== 'object') return peer.close()
-      if (!room) {
-        clearTimeout(timeout)
-        if (valid(msg.host) && sizes.includes(msg.size ?? 25) && rooms.size < 24) {
-          const code = randomBytes(3).toString('hex').toUpperCase()
-          room = { code, players: [peer], orders: msg.host, size: msg.size ?? 25 }
-          rooms.set(code, room)
-          room.expiry = setTimeout(() => close(room), 120000)
-          send(peer, { code })
-        } else if (typeof msg.join === 'string' && rooms.get(msg.join)?.players.length === 1) {
-          room = rooms.get(msg.join)
-          room.players.push(peer)
-          begin(room)
-        } else peer.close(1008, 'Room unavailable')
-        return
+      if (text === 'knock') {
+        if (!room.host || room.waiting || room.guest) return peer.send(room.host ? 'busy' : 'closed')
+        room.waiting = peer
+        return room.host.send('knock')
       }
-      room.game?.input(room.players.indexOf(peer), msg)
+      if (peer !== room.host || !room.waiting) return
+      if (text === 'admit') {
+        room.guest = room.waiting
+        room.waiting = null
+        room.guest.send('open')
+        room.host.send('open')
+      } else if (text === 'refuse') {
+        room.waiting.send('closed')
+        room.waiting = null
+      }
     })
     peer.on('close', () => {
-      clearTimeout(timeout)
-      if (room && rooms.has(room.code)) close(room)
+      if (peer === room.host || peer === room.guest) empty()
+      else if (peer === room.waiting) room.waiting = null
     })
   })
   return server
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const port = Number(process.env.PORT || 5173)
-  host().listen(port, '0.0.0.0', () => console.log('Ashline co-op listening on port ' + port))
+  const port = Number(process.env.PORT || 8080)
+  host().listen(port, '0.0.0.0', () => console.log('Ashline is at http://' + address() + ':' + port))
 }

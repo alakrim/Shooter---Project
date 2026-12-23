@@ -113,81 +113,66 @@ export function validPacket(packet, first, expectedSize) {
   )
 }
 
-// WebMessagePort carries framed messages to a native Wi-Fi socket. Give the
-// existing client the same send/message/close interface as a browser room.
-export function phoneRoom(port) {
-  let active = false,
-    leader = false,
-    game,
-    size,
+// A battle over the line to the other device. Whoever leads runs the match for
+// both; to the battle itself this looks like any socket.
+export function battleLine(send, plan, size) {
+  const lead = !!plan
+  let game,
     timer,
     ready = false,
-    finished = false
-  const post = (data) => port.postMessage(data)
+    first = true
   const deliver = (packet) => link.onmessage?.({ data: JSON.stringify(packet) })
-  function finish(reason) {
-    if (link.readyState === 3) return
+  function stop() {
     clearInterval(timer)
     link.readyState = 3
-    port.onmessage = null
-    if (!finished) post('close')
-    link.onclose?.({ reason })
-  }
-  function hostTick() {
-    if (!ready) return
-    const frames = game.tick()
-    if (!frames) return
-    finished = frames[0].state.winner !== -1
-    post((finished ? 'last ' : 'data ') + JSON.stringify(frames[1]))
-    deliver(frames[0])
   }
   const link = {
     readyState: 1,
-    close() {
-      finish('closed')
+    close: stop,
+    // The line has gone, or what came over it makes no sense.
+    lost(reason) {
+      if (link.readyState === 3) return
+      stop()
+      link.onclose?.({ reason })
+    },
+    // Once both have the field ready.
+    begin() {
+      game = match(plan, size)
+      const frames = game.initial()
+      send(frames[1])
+      timer = setInterval(() => {
+        if (!ready) return
+        const next = game.tick()
+        if (!next) return
+        send(next[1])
+        if (next[0].state.winner !== -1) stop()
+        deliver(next[0])
+      }, 1000 / 30)
+      return frames[0]
     },
     send(data) {
       const msg = JSON.parse(data)
-      if (!active) {
-        active = true
-        leader = !!msg.host
-        if (leader) {
-          size = msg.size ?? 25
-          game = match(msg.host, size)
-          post('host')
-        } else post('join ' + msg.join)
-      } else if (leader) game.input(0, msg)
-      else post('data ' + data)
+      if (lead) game.input(0, msg)
+      else send(msg)
+    },
+    // Answers with the first picture of the battle, which is what starts it.
+    hear(msg) {
+      if (link.readyState === 3) return
+      if (lead) {
+        if (!soldier(msg?.id, size)) return link.lost('invalid')
+        game.input(1, msg)
+        ready = true
+        return
+      }
+      if (!validPacket(msg, first, first ? undefined : size)) return link.lost('invalid')
+      size = msg.state.size
+      if (first) {
+        first = false
+        return msg
+      }
+      if (msg.state.winner !== -1) stop()
+      deliver(msg)
     },
   }
-  let first = true
-  port.onmessage = ({ data }) => {
-    if (data === 'wifi' || data === 'closed') return finish(data)
-    if (data.startsWith('code ')) return deliver({ code: data.slice(5) })
-    if (data === 'open' && leader) {
-      const frames = game.initial()
-      post('data ' + JSON.stringify(frames[1]))
-      timer = setInterval(hostTick, 1000 / 30)
-      deliver(frames[0])
-    }
-    if (!data.startsWith('data ')) return
-    try {
-      const payload = JSON.parse(data.slice(5))
-      if (leader) {
-        if (!soldier(payload?.id, size)) return finish('invalid')
-        game.input(1, payload)
-        ready = true
-      } else {
-        if (!validPacket(payload, first, size)) return finish('invalid')
-        size = payload.state.size
-        first = false
-        deliver(payload)
-      }
-    } catch (error) {
-      console.error(error)
-      finish('invalid')
-    }
-  }
-  queueMicrotask(() => link.onopen?.())
   return link
 }

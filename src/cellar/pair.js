@@ -86,6 +86,7 @@ export function hosting(s, send) {
     news = []
   const waiting = []
   const h = {
+    s,
     // What came from the other side.
     hear(list) {
       if (!Array.isArray(list)) return

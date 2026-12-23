@@ -11,11 +11,11 @@ import { create } from './battle.js'
 import { currentPlan, deployed, dutyOf, duties, fit, mission, missionName, ranks, sections, setup, task } from './campaign.js'
 import { hub } from './hub.js'
 import { icon } from './icons.js'
-import { phoneRoom } from './lan.js'
 import { manNames, muster, observed, planFor, resize, squadNames } from './orders.js'
 import { Planner } from './planner.js'
-import { onLeave, prepareWorld, start } from './play.js'
+import { onLeave, prepareWorld, quit, start } from './play.js'
 import { Relief } from './relief.js'
+import { enable, friend, knock } from './room.js'
 import { Bench } from './bench.js'
 import { createMenuBackdrop } from './backdrop.js'
 import { maps, records } from './cellar/kept.js'
@@ -87,7 +87,9 @@ function painted(which) {
 // --- title ------------------------------------------------------------------
 // Two games under one name. Whichever is chosen brings its own picture and
 // opens its own ways in.
-let chosen = 'war'
+let chosen = 'war',
+  // Set once there is a way to reach somebody else.
+  coop = null
 function title() {
   screen('title')
   const c = hub.campaign
@@ -113,13 +115,13 @@ function title() {
       go: [
         button(c ? t('Continue the campaign') : t('Start the campaign'), () => company(), { kind: 'primary' }),
         button(t('Single battle'), () => skirmish()),
-        ...(coop ? [button(t('Play with a friend'), () => coop())] : []),
+        ...(coop ? [button(t('Play with a friend'), () => coop(), { kind: 'pair' })] : []),
       ],
     },
     dead: {
       name: t('Zombies'),
       about: t('You alone, a lamp, and whatever they sealed in.') + ' ' + (best.round ? t('Your best so far is round {n}.', { n: best.round }) : t('Better with headphones.')),
-      go: maps.map((m, i) => button(t(m.name), () => below(m.id), i ? {} : { kind: 'primary' })),
+      go: [...maps.map((m, i) => button(t(m.name), () => below(m.id), i ? {} : { kind: 'primary' })), ...(coop ? [button(t('Play with a friend'), () => coop(), { kind: 'pair' })] : [])],
     },
   }
   const pick = (id) => {
@@ -147,12 +149,19 @@ function title() {
   setTimeout(() => $('#title').hidden || bench(), 1500)
 }
 // The cellar brings its own pictures and sounds, so it is only fetched when asked for.
-async function below(map) {
+async function below(map, pair) {
   chosen = 'dead'
   screen('cellar')
   show(null)
   const { cellar } = await import('./cellar/game.js')
-  cellar({ map, leave: title })
+  cellar({
+    map,
+    pair,
+    leave() {
+      title()
+      pair?.done()
+    },
+  })
 }
 const routes = {
   plan: (c) => attack(c),
@@ -461,81 +470,49 @@ function credits() {
 }
 
 // --- two players on one network ---------------------------------------------
-let coop = null
-if (document.querySelector('meta[name=coop]')) installCoop()
+// The app hands over a channel to its own small server; a page that came from
+// such a server says so in its head.
+const door = document.querySelector('meta[name=coop]')?.content
+const together = {
+  size: () => battle.perSide,
+  plan: () => ({ plan: battle.plans.bases.orders, size: battle.perSide }),
+  field: () => prepareWorld(true),
+  quit,
+  cellar: ({ map, pair }) => below(map, pair),
+  battle(msg, socket, done) {
+    audio.init()
+    onLeave(() => {
+      title()
+      done()
+    })
+    start(msg.start, { connection: { socket, msg } })
+  },
+}
+function meet(port) {
+  enable(port, together)
+  coop = friend
+  if (!$('#title').hidden) title()
+}
+if (door) meet(null)
 if (location.origin === 'https://appassets.androidplatform.net') {
   window.addEventListener('message', (e) => {
-    if (e.data === 'ashline-lan' && e.ports.length === 1) installCoop(e.ports[0])
+    if (e.data === 'ashline-lan' && e.ports.length === 1) meet(e.ports[0])
   })
 }
-function installCoop(port) {
-  const size = port ? 10 : 6
-  coop = () => {
-    const code = Object.assign(el('input'), { id: 'code', placeholder: t('{n}-letter code', { n: size }), maxLength: size, autocomplete: 'off' })
-    code.setAttribute('aria-label', t('Room code'))
-    dialog(
-      el('h2', t('Play with a friend')),
-      el('p', t('Two of you lead one platoon, {n} against {n}. Both phones need to be on the same trusted Wi-Fi. Whoever hosts brings the battle plan.', { n: battle.perSide })),
-      Object.assign(button(t('Host with my plan'), () => connect({ host: battle.plans.bases.orders, size: battle.perSide }), { kind: 'primary' }), { id: 'host' }),
-      code,
-      Object.assign(button(t('Join with a code'), () => connect({ join: code.value.toUpperCase().trim() })), { id: 'join' }),
-      Object.assign(button(t('Back'), () => $('#modal').close(), { kind: 'plain' }), { id: 'cancel' }),
-    )
-  }
-  if (!$('#title').hidden) title()
-  async function connect(request) {
-    audio.init()
-    const loading = el('h2', t('Getting the field ready…'))
-    const modal = dialog(loading)
-    const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
-    const cancelledLoad = () => !modal.open || !loading.isConnected
-    await nextFrame()
-    await nextFrame()
-    if (cancelledLoad() || !(await prepareWorld(true))) return
-    await nextFrame()
-    if (cancelledLoad()) return
-    const socket = port
-      ? phoneRoom(port)
-      : new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/battle')
-    let cancelled = false
-    const head = el('h2', t('Connecting…')),
-      text = el('p', t('Waiting for the host.'))
-    dialog(head, text, button(t('Cancel'), cancel))
-    function cancel() {
-      cancelled = true
-      audio.mix(false)
-      socket.close()
-      modal.close()
-      modal.removeEventListener('cancel', cancel)
-    }
-    modal.addEventListener('cancel', cancel)
-    socket.onopen = () => socket.send(JSON.stringify(request))
-    socket.onmessage = (e) => {
-      if (cancelled) return
-      const msg = JSON.parse(e.data)
-      if (msg.code) {
-        head.textContent = msg.code
-        head.className = 'code'
-        text.textContent = port
-          ? t('On the other phone, choose Play with a friend and enter this code. It works for two minutes.')
-          : t('Your friend opens this address on the same network and joins with this code. It works for two minutes.')
-      } else if (msg.start) {
-        modal.removeEventListener('cancel', cancel)
-        modal.close()
-        onLeave(title)
-        start(msg.start, { connection: { socket, msg } })
-      }
-    }
-    socket.onclose = (event) => {
-      if (cancelled) return
-      cancel()
-      dialog(
-        el('h2', t('No room there')),
-        el('p', event.reason === 'wifi' ? t('Connect both phones to the same private Wi-Fi and try again.') : t('Check the code and the network, or host a new room.')),
-        button(t('Back'), () => modal.close(), { kind: 'primary' }),
-      )
-    }
-  }
+// Somebody typed in the address their friend read out. The first touch is also
+// what lets a browser make a noise and use the whole screen.
+function guest() {
+  dialog(
+    el('h2', t('Your friend is behind this door')),
+    el('p', t('Knock, and wait until you are let in. A controller works, and so do a mouse and keys, or your thumbs.')),
+    button(t('Knock'), () => {
+      document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })?.catch?.(() => {})
+      audio.init()
+      knock()
+    }, { kind: 'primary' }),
+    Object.assign(button(t('Look around alone'), () => $('#modal').close(), { kind: 'plain' }), { id: 'cancel' }),
+  )
 }
 void fit
 title()
+if (door === 'guest') guest()
