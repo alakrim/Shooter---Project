@@ -485,7 +485,8 @@ export async function createMate(renderer, hands, cookie) {
       at.copy(lamp.position).addScaledVector(beam, max(0.1, min(far * 0.86, far - 0.45)))
       const there = roomAt(at.x, at.z)?.id
       bounce.position.copy(at)
-      bounce.intensity = there && rooms.has(there) ? (1.3 * on) / (0.7 + far * far * 0.12) : 0
+      // Close to his own chest it would paint him white.
+      bounce.intensity = there && rooms.has(there) ? (1.3 * on * smooth(0, 1.6, far)) / (0.7 + far * far * 0.12) : 0
       bounce.color.setHex(0xffd9b0)
       if (him.flash > 0 && shown && !m.out) {
         bounce.position.copy(him.muzzle).addScaledVector(beam, 0.1)
