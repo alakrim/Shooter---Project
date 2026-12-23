@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { advance, create, distance, kinds, reachable, rise, wave } from '../src/cellar/sim.js'
+import * as plan from '../src/cellar/plan.js'
+import * as ground from '../src/cellar/ground.js'
 import { cage, engine, holes, machine, racks, rooms, spots, ways } from '../src/cellar/plan.js'
 import { cellOf, centre, cols, flow, kindOf, limit, move, rows, walkable } from '../src/cellar/ground.js'
 import { haunt, kinds as turns } from '../src/cellar/dread.js'
@@ -269,4 +271,53 @@ test('Nobody gets stuck between the furniture', () => {
       })
       assert.ok(there, `${kind} from ${from.x.toFixed(1)}, ${from.z.toFixed(1)} to ${to.x.toFixed(1)}, ${to.z.toFixed(1)} ends at ${u.x.toFixed(1)}, ${u.z.toFixed(1)}`)
     }
+})
+
+test('There is no corner where nobody can come near you', () => {
+  // Every place a man could squeeze into, on a fine grid from the lift.
+  const h = 0.0625,
+    { x0, x1, z0, z1 } = plan.bounds,
+    w = Math.ceil((x1 - x0) / h),
+    seen = new Uint8Array(w * Math.ceil((z1 - z0) / h)),
+    where = (i) => ({ x: x0 + ((i % w) + 0.5) * h, z: z0 + (Math.floor(i / w) + 0.5) * h })
+  const first = Math.floor((0 - x0) / h) + w * Math.floor((14.4 - z0) / h),
+    queue = [first],
+    field = new Uint16Array(ground.cols * ground.rows)
+  ground.flow(field, 0, 14.4, plan.ways.map(() => ({ open: true })))
+  seen[first] = 1
+  for (let n = 0; n < queue.length; n++) {
+    const { x, z } = where(queue[n])
+    // The way from here leads out, however the grid falls.
+    let way = false
+    for (let i = -2; i <= 2 && !way; i++) for (let j = -2; j <= 2 && !way; j++) way = ground.reached(field, x + i * ground.cell, z + j * ground.cell)
+    assert.ok(way, `${x.toFixed(2)}, ${z.toFixed(2)}`)
+    for (const d of [1, -1, w, -w]) {
+      const j = queue[n] + d
+      if (seen[j]) continue
+      seen[j] = 1
+      const v = where(j),
+        p = ground.move({ ...v }, 0, 0)
+      if (Math.hypot(p.x - v.x, p.z - v.z) < 1e-6 && ground.open(v.x, v.z)) queue.push(j)
+    }
+  }
+  assert.ok(queue.length > 60000)
+  // And the search from there starts on the right side of the wall.
+  for (let n = 0; n < queue.length; n += 61) {
+    const { x, z } = where(queue[n])
+    ground.flow(field, x, z, plan.ways.map(() => ({ open: true })))
+    assert.ok(ground.reached(field, 0.1, 14.4), `from ${x.toFixed(2)}, ${z.toFixed(2)}`)
+    if (!ground.walkable(x, z)) assert.ok([-1, 0, 1].some((i) => [-1, 0, 1].some((j) => field[ground.cellOf(x + i * ground.cell, z + j * ground.cell)] <= 28)), `near ${x.toFixed(2)}, ${z.toFixed(2)}`)
+  }
+})
+
+test('A shot does not wake those behind a locked gate, and the round ends without them', () => {
+  const s = create(3)
+  s.dead.length = 0
+  s.queue.length = 0
+  s.phase = 'wave'
+  s.round = 2
+  const u = { id: 9001, kind: 'walker', x: 0, z: -17.4, y: 0, yaw: 0, hp: 100, full: 100, state: 'hunt', t: 0, gone: 0, low: false, high: 0, speed: 0.8, pace: 0, seed: 0.4, look: 0, cd: 0, calm: 9, wait: 0, vx: 0, vz: 0, wind: 0.4, limb: { head: 50, armL: 40, armR: 40, legL: 60, legR: 60 } }
+  s.dead.push(u)
+  for (let i = 0; i < 30; i++) advance(s, { yaw: 0, pitch: 0 })
+  assert.equal(s.phase, 'quiet')
 })

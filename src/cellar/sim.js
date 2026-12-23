@@ -1,5 +1,5 @@
 import { cage, engine, gaps, holes, machine, props, racks, rooms, spots, start, ways } from './plan.js'
-import { ahead, body, cellOf, cols, doorOf, flow, limit, move, ray, reached, roomAt, rows, sees, shut, walkable } from './ground.js'
+import { ahead, body, cellOf, cols, doorOf, flow, limit, move, open, ray, reached, roomAt, rows, sees, shut, walkable } from './ground.js'
 import { arms, club, longGuns } from './arms.js'
 import { notes } from './notes.js'
 import { clamp, distance, eye, lampAt, lit, seen, step, tell, wrap } from './senses.js'
@@ -127,7 +127,14 @@ export function create(seed = floor(Math.random() * 2 ** 32)) {
 
 function loud(s, x, z, r) {
   s.noise = max(s.noise, r)
-  for (const u of s.dead) if (u.state === 'sleep' && hypot(u.x - x, u.z - z) < r * 0.45) wake(s, u)
+  for (const u of s.dead) if (u.state === 'sleep' && hypot(u.x - x, u.z - z) < r * 0.45 && comes(s, u)) wake(s, u)
+}
+// Is there a way from him to you? Not from behind a locked gate. A bed or the
+// floor under a table is no place to walk, so look around it as well.
+function comes(s, u) {
+  if (['dig', 'tear', 'climb', 'drop'].includes(u.state)) return true
+  for (let i = -5; i <= 5; i++) for (let j = -5; j <= 5; j++) if (reached(s.field, u.x + i * 0.25, u.z + j * 0.25)) return true
+  return false
 }
 function wake(s, u) {
   u.state = 'rise'
@@ -270,7 +277,7 @@ function perform(s, it) {
     tell(s, 'power', { x: engine.x, z: engine.z })
     loud(s, p.x, p.z, 40)
     // It wakes the house.
-    s.queue.push(...wave(max(2, s.round - 1), s.rng).slice(0, 6))
+    s.queue.push(...wave(max(3, s.round), s.rng).slice(0, 7))
     s.phase = 'wave'
   }
   if (it.kind === 'stop') {
@@ -284,7 +291,8 @@ function perform(s, it) {
   if (it.kind === 'call') {
     s.lift = 'coming'
     s.liftAt = s.time + (s.tone ? 75 : 45)
-    s.queue.push(...wave(s.round + 1, s.rng).slice(0, 8 + s.round))
+    // However early you are, the way out is the worst of it.
+    s.queue.push(...wave(max(5, s.round + 1), s.rng).slice(0, 9 + max(3, s.round)))
     if (s.phase === 'quiet') s.phase = 'wave'
     const who = ['runner', 'dodger', 'crawler', 'runner']
     s.cells = ways.flatMap((w, id) => (w.cell && s.doors[id].locked ? [{ id, kind: who.splice(floor(s.rng() * who.length), 1)[0] }] : []))
@@ -536,6 +544,13 @@ function player(s, input) {
   const x = p.x,
     z = p.z
   move(p, p.vx * step, p.vz * step, body, s.doors)
+  // No squeezing in between bed and wall where nobody could follow.
+  if (!open(p.x, p.z) && open(x, z)) {
+    const to = [{ x: p.x, z }, { x, z: p.z }].find((v) => open(v.x, v.z) ) ?? { x, z }
+    p.x = to.x
+    p.z = to.z
+    move(p, 0, 0, body, s.doors)
+  }
   const gone = hypot(p.x - x, p.z - z)
   p.moving = gone / step / 4
   const before = floor(p.bob)
@@ -655,13 +670,14 @@ function director(s) {
     }
   } else if (s.queue.length) {
     s.next -= step
-    if (s.next <= 0 && living.length < together(s.round)) {
+    const level = s.lift === 'coming' ? max(5, s.round) : s.round
+    if (s.next <= 0 && living.length < together(level)) {
       if (arrive(s, s.queue[0])) {
         s.queue.shift()
-        s.next = max(0.9, 4.6 - s.round * 0.5) * (0.7 + 0.6 * s.rng())
+        s.next = max(0.9, 4.6 - level * 0.5) * (0.7 + 0.6 * s.rng())
       } else s.next = 0.5
     }
-  } else if (!living.length) {
+  } else if (!living.some((u) => comes(s, u))) {
     s.phase = 'quiet'
     s.until = 24
     // Some of what was empty has something in it again. Nobody saw who.

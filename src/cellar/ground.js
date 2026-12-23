@@ -43,8 +43,35 @@ export const doorOf = new Int8Array(cols * rows).fill(-1)
     }
   }
 }
+// Gaps between things that lead nowhere are not free either: a man who squeezed
+// into one would be out of everybody's reach.
+{
+  const start = ways.find((d) => d.kind === 'arch' || d.a === 'lift' || d.b === 'lift')
+  const queue = [at(start.x, start.z)],
+    joined = new Uint8Array(kindOf.length)
+  joined[queue[0]] = 1
+  for (let n = 0; n < queue.length; n++)
+    for (const d of [1, -1, cols, -cols]) {
+      const j = queue[n] + d
+      if (joined[j] || kindOf[j] !== 0) continue
+      joined[j] = 1
+      queue.push(j)
+    }
+  for (let i = 0; i < kindOf.length; i++) if (!kindOf[i] && !joined[i]) kindOf[i] = 1
+}
 export const walkable = (x, z) => kindOf[at(x, z)] === 0
 
+// Is somebody who stands here within an arm's length of free ground?
+export function open(x, z) {
+  for (let i = -2; i <= 2; i++)
+    for (let j = -2; j <= 2; j++) {
+      const k = at(x + i * cell, z + j * cell)
+      if (kindOf[k]) continue
+      const c = centre(k)
+      if ((c.x - x) ** 2 + (c.z - z) ** 2 < 0.22) return true
+    }
+  return false
+}
 // The leaf of a shut door, as a box.
 export const leaves = ways.map((d, k) =>
   d.axis === 'x' ? { x0: d.x - 0.07, x1: d.x + 0.07, z0: d.z0, z1: d.z1, h: d.h, base: 0, door: k } : { x0: d.x0, x1: d.x1, z0: d.z - 0.07, z1: d.z + 0.07, h: d.h, base: 0, door: k },
@@ -163,10 +190,11 @@ export function flow(out, x, z, doors, price = 260) {
   let from = at(x, z)
   if (kindOf[from]) {
     // Standing against a wall. Start from the nearest free cell.
+    const here = from
     let best = 1e9
     for (let i = -4; i <= 4; i++)
       for (let j = -4; j <= 4; j++) {
-        const k = from + i + j * cols
+        const k = here + i + j * cols
         if (k < 0 || k >= kindOf.length || kindOf[k]) continue
         const c = centre(k),
           d = (c.x - x) ** 2 + (c.z - z) ** 2

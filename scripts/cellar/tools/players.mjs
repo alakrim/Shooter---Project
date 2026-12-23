@@ -2,8 +2,11 @@
 const R='../../../src/cellar/'
 const m=await import(R+'sim.js'),g=await import(R+'ground.js'),pl=await import(R+'plan.js'),{arms}=await import(R+'arms.js')
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
-const [,,from=0,n=4]=process.argv,V=process.env.V
+const [,,from=0,n=4]=process.argv,V=process.env.V,C=!!process.env.CLUMSY // CLUMSY=1: does not know the house, walks, shoots badly
 const res=[]
+// Where to stand for every drawer: a free place from which the hand finds it.
+const stand=new Map();{const s=m.create(5),f=new Uint16Array(g.cols*g.rows);s.doors.forEach(d=>{d.locked=false;d.barred=0;d.open=true});g.flow(f,s.p.x,s.p.z,s.doors)
+  pl.spots.forEach((v,i)=>{let b=9;for(let a=-6;a<=6;a++)for(let c=-6;c<=6;c++){const x=v.x+a*.25,z=v.z+c*.25,d=Math.hypot(a,c)*.25;if(d>=b||f[g.cellOf(x,z)]>=65000)continue;Object.assign(s.p,{x,z,yaw:Math.atan2(v.x-x,z-v.z)});const it=m.reachable(s);if(it&&it.kind==='search'&&it.id===i){b=d;stand.set(v.x+','+v.z,{x,z})}}})}
 for(let k=+from;k<+from+ +n;k++){
   const s=m.create((k*79190113+5)>>>0);let path=null,goal=null,react=0,last=-1,stuck=0,px=0,pz=0;const field=new Uint16Array(g.cols*g.rows);const seenK={},dmg={}
   const wantAt=(x,z)=>{g.flow(field,x,z,s.doors.map(d=>({...d,barred:0,locked:d.locked&&!d.barred})))}
@@ -15,10 +18,10 @@ for(let k=+from;k<+from+ +n;k++){
     for(const u of s.dead){if(u.hp<=0||['dig','sleep'].includes(u.state))continue;const d=m.distance(u,p);if(d<best&&d<(m.lit(s,u,1.2)||d<3?13:0)&&g.sees(p.x,p.z,u.x,u.z,s.doors)){best=d;t=u}}
     maxLive=Math.max(maxLive,s.dead.filter(u=>u.hp>0&&u.state!=='sleep').length)
     let aimYaw=p.yaw,walkTo=null
-    if(t){if(t.id!==last){react=s.time+.35;last=t.id}
+    if(t){if(t.id!==last){react=s.time+(C?.75:.35);last=t.id}
       const parts=m.anatomy(t);const c=parts.find(q=>q[0]===(best<6&&!t.low&&t.kind!=='stoker'?'head':'chest'))[1]
-      aimYaw=Math.atan2(c[0]-p.x,p.z-c[2])+Math.sin(s.time*3.1)*.02;inp.pitch=Math.atan2(c[1]-1.62,Math.hypot(c[0]-p.x,c[2]-p.z))+Math.cos(s.time*2.7)*.015
-      const dy=Math.abs(wrap(aimYaw-p.yaw));if(s.time>react&&dy<.05&&best<(p.slot&&arms[p.guns[1].id].pellets?6:11))inp.fire=s.tick%8<2;inp.aim=best>4
+      aimYaw=Math.atan2(c[0]-p.x,p.z-c[2])+Math.sin(s.time*3.1)*(C?.075:.02);inp.pitch=Math.atan2(c[1]-1.62,Math.hypot(c[0]-p.x,c[2]-p.z))+Math.cos(s.time*2.7)*(C?.05:.015)
+      const dy=Math.abs(wrap(aimYaw-p.yaw));if(s.time>react&&dy<(C?.11:.05)&&best<(p.slot&&arms[p.guns[1].id].pellets?6:11))inp.fire=s.tick%8<2;inp.aim=best>4
       if(best<2.6){inp.z=-1}
     } else last=-1
     // errands
@@ -30,12 +33,12 @@ for(let k=+from;k<+from+ +n;k++){
         pl.spots.forEach((v,i)=>{if(!s.spots[i].open)list.push({...v,w:1})})
         pl.racks.forEach((v,i)=>{if(s.racks[i].gun&&!p.guns[1])list.push({...v,w:.5})})
         g.flow(field,p.x,p.z,s.doors.map(d=>({...d,barred:0})))
-        let b=1e9;goal=null;for(const v of list){let d=65000;for(let i=-4;i<=4;i++)for(let j=-4;j<=4;j++)d=Math.min(d,field[g.cellOf(v.x+i*.25,v.z+j*.25)]);if(d>=65000)continue;d=d/40+v.w*12;if(d<b){b=d;goal=v}}
-        if(goal)wantAt(goal.x,goal.z)
+        let b=1e9;goal=null;for(const v of list){let d=65000,to=stand.get(v.x+','+v.z)??null;if(to)d=field[g.cellOf(to.x,to.z)];else for(let i=-5;i<=5;i++)for(let j=-5;j<=5;j++){const c=field[g.cellOf(v.x+i*.25,v.z+j*.25)];if(c<d&&Math.hypot(i,j)<5.3){d=c;to={x:v.x+i*.25,z:v.z+j*.25}}}if(d>=65000)continue;d=C?((v.x*13.7+v.z*7.3+k*3.1)%1+1)%1*60+d/160+v.w*12:d/40+v.w*12;if(d<b){b=d;goal={...v,to}}}
+        if(goal)wantAt(goal.to.x,goal.to.z)
       }
       if(goal&&!inp.fire){const to=g.ahead(field,p.x,p.z,3),d=Math.hypot(goal.x-p.x,goal.z-p.z)
-        if(d<1.25||field[g.cellOf(p.x,p.z)]<60){if(!t)aimYaw=Math.atan2(goal.x-p.x,p.z-goal.z);inp.act=!goal.wait&&(!held||s.offer?.need)}
-        else if(to){const y=Math.atan2(to.x-p.x,p.z-to.z);if(!t){aimYaw=y;inp.pitch=-.05;inp.z=1;inp.run=s.phase==='wave'&&best<20}else{inp.z=Math.cos(wrap(y-p.yaw));inp.x=Math.sin(wrap(y-p.yaw))}
+        if(d<1.05||field[g.cellOf(p.x,p.z)]<11){if(!t)aimYaw=Math.atan2(goal.x-p.x,p.z-goal.z);inp.act=!goal.wait&&(!held||s.offer?.need)}
+        else if(to){const y=Math.atan2(to.x-p.x,p.z-to.z);if(!t){aimYaw=y;inp.pitch=-.05;inp.z=1;inp.run=!C&&s.phase==='wave'&&best<20}else{inp.z=Math.cos(wrap(y-p.yaw));inp.x=Math.sin(wrap(y-p.yaw))}
           if(s.offer&&['pry','open'].includes(s.offer.kind))inp.act=!held||s.offer.need>0,inp.z=s.offer.kind==='pry'?0:inp.z}
         if(s.offer?.kind==='nail'&&s.phase==='quiet'&&s.until>4&&!t)inp.act=true,inp.z=0
       }
