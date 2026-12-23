@@ -1,6 +1,6 @@
 // What is remembered about the nights down there, and which places there are.
 // Small, because the title screen needs it before anything else is loaded.
-export const maps = [{ id: 'mill', name: 'The mill cellar' }]
+export const maps = [{ id: 'mill', name: 'The mill cellar' }, { id: 'quarry', name: 'The chalk quarry' }]
 const store = 'ashline.cellar.v1'
 export const kept = (() => {
   try {

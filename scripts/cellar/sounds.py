@@ -386,6 +386,13 @@ put('horn', -8, env(mix((small(blast, 4, 1400), 1), (noise(2.6, 60, 1800, -2), 0
 for k in range(3):
     put('front', -22, small(mix(*[(eq(thump(62 + 8 * rng.random(), 26, 1.4), 20, 260) + 0.25 * env(noise(1.4, 30, 260), (0, 0), (0.05, 1), (1.4, 0)), 0.5 + 0.5 * rng.random(), q_) for q_ in np.cumsum(0.25 + 0.7 * rng.random(3 + k))]), 3, 420), a=0.05, b=1.2)
 
+# --- the quarry
+# Three charges in the rock: a blow, the roof thinking about it, and then stones.
+stones = [(slow(eq(cut(load(SFX % f'wood_hit_0{1 + i % 3}'), 0, 0.3), 200, 2600), 0.45 + 0.7 * rng.random()), 0.12 + 0.35 * rng.random(), 0.5 + 4.6 * (i / 46) ** 1.5) for i in range(46)]
+put('blast', -8, small(mix((thump(78, 24, 1.5), 1.2), (thump(120, 34, 0.7), 1, 0.06), (thump(96, 30, 0.9), 1, 0.15), (env(noise(6, 40, 900, -3), (0, 0), (0.02, 1), (0.5, 0.5), (2.2, 0.22), (6, 0)), 1), (env(noise(1.2, 300, 6000, -3), (0, 1), (0.25, 0.3), (1.2, 0)), 0.35), *stones), 4, 700), a=0.002, b=1.0)
+tick = lambda: env(eq(noise(0.05), 900 + 1500 * rng.random(), 5200), (0, 1), (0.05, 0))
+put('trickle', -30, loop(mix((env(noise(6, 500, 4200, -3), (0, 1), (6, 1)), 0.16), *[(tick(), 0.3 + rng.random(), 5.8 * rng.random()) for _ in range(90)]), 0.6), a=0, b=0)
+
 # --- end to end ----------------------------------------------------------------------
 gap = np.zeros(int(0.03 * R))
 line, at, index = [], 0, {}

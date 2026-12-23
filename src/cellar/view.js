@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { eye, kinds, lampAt, mains, rise } from './sim.js'
 import { hit, ray } from './ground.js'
-import { roomOf, ways } from './plan.js'
+import { map, roomOf, ways } from './plan.js'
 import { blotches, cookie, free, shared, treat } from './look.js'
 import { loadHouse, visible } from './house.js'
 import { furnish } from './room.js'
@@ -93,6 +93,8 @@ export async function createView(renderer, progress) {
   const held = { yaw: 0, pitch: 0, set: false }
   const p3 = new T.Vector3(),
     dir = new T.Vector3()
+  let day = 0,
+    dust = 0
   const view = {
     scene, camera, house, room, dead, hands, fx, lamp, bounce, post, held, rooms: new Set(), scale: 1, wide: 1, far: 5, near: 1, aim: 0, down: 0, jolt: { x: 0, y: 0, vx: 0, vy: 0 },
     resize(w, h, ratio) {
@@ -173,11 +175,17 @@ export async function createView(renderer, progress) {
         bounce.intensity = 26 * hands.flash
         bounce.color.setHex(0xffb060)
       }
-      shared.uHaze.value.copy(lamp.color).multiplyScalar(0.0062 * on)
+      dust = s.lift === 'dead' ? 0 : dust * Math.exp(-dt / 24)
+      shared.uHaze.value.copy(lamp.color).multiplyScalar(0.0062 * on * (1 + 3.4 * dust))
       shared.uTime.value = now
       shared.uGuns.value = guns(now).bright * 1.5
       const lit = mains(s)
-      shared.uGlow.value.set(0.41, lit ? 1.5 : 0, 0.5 + 0.07 * Math.sin(now * 9) + 0.05 * Math.sin(now * 23.7), lit ? (Math.sin(now * 17) + Math.sin(now * 5.3) > -0.6 ? 1.35 : 0.14) : 0)
+      const flicker = Math.sin(now * 17) + Math.sin(now * 5.3) > -0.6 ? 1.35 : 0.14
+      // An engine that has run for two years without anybody seeing to it.
+      const uneven = map.current ? 0.93 + 0.07 * Math.sin(now * 2.3) - (Math.sin(now * 0.71) + Math.sin(now * 0.43) > 1.8 ? 0.55 : 0) : 1
+      // In the quarry no lamp fails. The last layer is the morning, once the road is open.
+      day += ((map.fall && s.lift === 'here' ? 1 : 0) - day) * (1 - Math.exp(-dt * 0.5))
+      shared.uGlow.value.set(0.41, lit ? 1.5 * uneven : 0, 0.5 + 0.07 * Math.sin(now * 9) + 0.05 * Math.sin(now * 23.7), map.fall ? 1.5 * day : lit ? flicker : 0)
     },
     cull(s, look) {
       const half = Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect) + 0.12
@@ -186,10 +194,15 @@ export async function createView(renderer, progress) {
       for (const id in house.byRoom) house.byRoom[id].visible = seen.has(id)
       for (const w of ways) house.byRoom['way:' + w.id].visible = seen.has(w.a) || seen.has(w.b)
       view.rooms = seen
-      if (sky) sky.visible = [...seen].some((id) => roomOf[id].sky || roomOf[id].windows)
+      if (sky) sky.visible = [...seen].some((id) => roomOf[id].sky || roomOf[id].windows || roomOf[id].open || (map.fall && id === map.shaft.room))
       room.show(s, seen, camera)
     },
     hear(events, s) {
+      if (map.fall && events.some((e) => e.kind === 'lift' && e.how === 'called')) {
+        dust = 1
+        view.jolt.vy -= 1.5
+        view.jolt.vx += 1.1
+      }
       dead.hear(events, s)
       hands.hear(events)
       fx.hear(events, s, view)

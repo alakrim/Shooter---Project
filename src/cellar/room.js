@@ -25,8 +25,9 @@ const clamp = (v, a, b) => max(a, min(b, v))
 // Leaves of a door: kind, hinge as a share of the width, side it swings to.
 const leaves = { door: [['door', 0, 1]], double: [['swing', 0, 1], ['swing', 1, -1]], gate: [['gateL', 0, 1], ['gateR', 1, -1]] }
 const plate = (w) => (w.w > 1.6 ? [['iron09', 0, 1], ['iron09', 1, -1]] : [[w.w > 1.2 ? 'iron15' : 'iron1', 0, 1]])
-const hung = (w) => (w.kind === 'arch' ? [] : w.kind === 'heap' ? [['heap', 0, 1]] : (leaves[w.kind] ?? plate(w)))
-const swinging = ['door', 'swing', 'iron1', 'iron15', 'iron09', 'gateL', 'gateR', 'heap']
+const pile = () => (map.fall ? 'heapQ' : 'heap')
+const hung = (w) => (w.kind === 'arch' ? [] : w.kind === 'heap' ? [[pile(), 0, 1]] : (leaves[w.kind] ?? plate(w)))
+const swinging = ['door', 'swing', 'iron1', 'iron15', 'iron09', 'gateL', 'gateR', 'heap', 'heapQ']
 
 // The tips of the candles in the holder and of those that stand round it.
 const wicks = [[0, 0.585, 0, 0.13], [0.079, 0.53, -0.046, 0.12], [-0.062, 0.546, 0.06, 0.12], [0.028, 0.222, 0.144, 0.1], [0.164, 0.19, 0.097, 0.1], [-0.175, 0.185, 0.113, 0.1], [-0.217, 0.18, 0.042, 0.1], [0.109, 0.14, 0.228, 0.09], [-0.171, 0.13, 0.243, 0.09]]
@@ -89,11 +90,11 @@ function prices() {
 export async function furnish(surfaces, progress) {
   const things = await loadThings(surfaces, progress)
   const { group, stock, kinds } = things
-  const fixed = Object.entries(stand()).filter(([kind]) => kinds[kind] && kind !== 'wheelchair').map(([kind, spots]) => ({ stock: stock(kind, spots.length, { shadow: !kind.startsWith('papers') }), spots: spots.map((s) => ({ ...s, matrix: at(s.x, s.y, s.z, rad(s.turn), s.scale).clone() })) }))
+  const fixed = Object.entries(stand()).filter(([kind]) => kinds[kind] && !['wheelchair', 'fall'].includes(kind)).map(([kind, spots]) => ({ stock: stock(kind, spots.length, { shadow: !kind.startsWith('papers') }), spots: spots.map((s) => ({ ...s, matrix: at(s.x, s.y, s.z, rad(s.turn), s.scale).clone() })) }))
   const moving = {},
     many = {}
   for (const w of ways) for (const [kind] of hung(w)) many[kind] = (many[kind] ?? 0) + 1
-  for (const [kind, n] of [...swinging.map((k) => [k, many[k] ?? 0]), ['plank', holes.length * 5], ['cage', 1], ['lattice', 2], ['bulb', lamps.length], ['operating', 2], ['wheelchair', max(1, chairs.length)], ['hatchS', hatches.length], ['hatchT', 1], ['hatchN', hatches.length], ['hatchL', 1], ['dropC', 3], ['dropP', 3], ['dropB', 3], ['dropK', 3]])
+  for (const [kind, n] of [...swinging.map((k) => [k, many[k] ?? 0]), ['plank', holes.length * 5], ...(map.fall ? [['fall', 1], ['fallen', 1], ['charges', 1], ['plungerT', 1]] : [['cage', 1], ['lattice', 2]]), ['bulb', lamps.length], ['operating', 2], ['wheelchair', max(1, chairs.length)], ['hatchS', hatches.length], ['hatchT', 1], ['hatchN', hatches.length], ['hatchL', 1], ['dropC', 3], ['dropP', 3], ['dropB', 3], ['dropK', 3]])
     if (n && kinds[kind]) moving[kind] = stock(kind, n, kind === 'plank' ? { tint: (i) => [0.52, 0.47, 0.42].map((v) => v * (0.62 + 0.5 * abs(sin(i * 7.3)))) } : {})
   if (lockers.length + hatches.length) {
     await document.fonts?.load('600 46px Besley').catch(() => {})
@@ -149,7 +150,7 @@ export async function furnish(surfaces, progress) {
       d = s.doors[id]
     if (w.kind === 'arch') return
     if (w.kind === 'heap') {
-      if (!d.broken) moving.heap.add(at(w.x, 0, w.z, w.axis === 'x' ? PI / 2 : 0))
+      if (!d.broken) moving[pile()].add(at(w.x, 0, w.z, w.axis === 'x' ? PI / 2 : 0))
       return
     }
     const kinds = hung(w)
@@ -274,19 +275,29 @@ export async function furnish(surfaces, progress) {
         }
       })
       moving.plank.end()
-      moving.cage.begin()
-      moving.lattice.begin()
-      if (seen.has(shaft.room)) {
-        const x = (shaft.x0 + shaft.x1) / 2
-        moving.cage.add(at(x, room.lift ?? 0, shaft.z0 + 0.05))
-        moving.lattice.add(at(shaft.x0, 0, shaft.z0 - 0.02))
-        moving.lattice.add(at(shaft.x1, 0, shaft.z0 - 0.02, PI))
-      }
-      moving.cage.end()
-      moving.lattice.end()
+      wayOut(s, seen)
       waiter(s, seen)
       left(s)
     },
+  }
+  // The lift behind its lattice, or what fell on the cart road.
+  function wayOut(s, seen) {
+    const x = (shaft.x0 + shaft.x1) / 2,
+      kinds = map.fall ? ['fall', 'fallen', 'charges', 'plungerT'] : ['cage', 'lattice']
+    for (const k of kinds) moving[k].begin()
+    if (map.fall) {
+      if (seen.has(shaft.room)) {
+        moving[s.lift === 'dead' ? 'fall' : 'fallen'].add(at(x, 0, shaft.z0, PI))
+        if (s.power && s.lift === 'dead') moving.charges.add(at(x, 0, shaft.z0, PI))
+      }
+      const q = map.props.find((p) => p.kind === 'plunger')
+      if (seen.has(q.room)) moving.plungerT.add(at(...on(q, 0, 0.73 + (s.lift === 'dead' ? 0.2 : 0), 0.02), rad(q.turn)))
+    } else if (seen.has(shaft.room)) {
+      moving.cage.add(at(x, room.lift ?? 0, shaft.z0 + 0.05))
+      moving.lattice.add(at(shaft.x0, 0, shaft.z0 - 0.02))
+      moving.lattice.add(at(shaft.x1, 0, shaft.z0 - 0.02, PI))
+    }
+    for (const k of kinds) moving[k].end()
   }
   // The dumb waiter: shutter, tray, needle, lantern, and what lies in it.
   function waiter(s, seen) {

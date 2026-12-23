@@ -161,7 +161,7 @@ export function visible(x, z, yaw, half, doors) {
     for (const [w, k] of through[room]) {
       if (k === came) continue
       const d = doors[k]
-      if (!(d.open || d.broken || d.swing > 0.01 || w.kind === 'gate')) continue
+      if (!(d.open || d.broken || d.swing > 0.01 || w.kind === 'gate' || w.kind === 'heap')) continue
       let lo = 9,
         hi = -9
       const dx = Math.max(w.x0 - x, 0, x - w.x1),

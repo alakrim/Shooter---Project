@@ -1,7 +1,7 @@
 import { audio } from '../sound.js'
 import { ahead, cellOf, limit, roomAt, sees } from './ground.js'
 import { arms } from './arms.js'
-import { cage, engine, machine, phones, ways } from './plan.js'
+import { cage, engine, machine, map, phones, ways } from './plan.js'
 import { guns } from './sky.js'
 import { distance } from './sim.js'
 
@@ -453,6 +453,14 @@ export function createSound() {
         play('breaker', { at: spot(machine), wet: 1, rate: 0.5, vital: true })
         break
       case 'lift':
+        if (map.fall) {
+          if (e.how === 'here') play('stone', { at: spot(cage), wet: 0.9, vital: true })
+          else {
+            play('breaker', { own: true, gain: 0.8, rate: 1.5 })
+            play('blast', { at: spot(cage, 1), wet: 1, gain: 2.2, vital: true, vary: 0, delay: 0.35 })
+          }
+          break
+        }
         play('bell', { at: spot(cage), wet: 0.9, vital: true, vary: 0.01 })
         if (e.how === 'here') play('gate', { at: spot(cage), wet: 0.8, vital: true, delay: 0.5 })
         break
@@ -730,7 +738,7 @@ export function createSound() {
     want('bad', true, () => play('bad', { loop: true, gain: 0.001, wet: 0.2, vital: true, vary: 0 }))
     want('engine', s.power && clock > engineAt, () => play('running', { at: spot(engine), loop: true, gain: 0.75, wet: 0.9, vital: true, vary: 0, fade: 0.8 }))
     if (!s.power) engineAt = clock + 3.7
-    want('hoist', s.lift === 'coming', () => play('hoist', { at: spot(cage, 1.5), loop: true, gain: 0.3, wet: 0.9, vital: true, vary: 0, fade: 0.8 }))
+    want('hoist', s.lift === 'coming', () => play(map.fall ? 'trickle' : 'hoist', { at: spot(cage, 1.5), loop: true, gain: 0.3, wet: 0.9, vital: true, vary: 0, fade: 0.8 }))
     // What you hold sings while it burns, and what you burnt goes on burning.
     want('flame', clock - lit_ < 0.16 && !s.over, () => play('flame', { own: true, loop: true, gain: 1, wet: 0.9, vital: true, vary: 0, fade: 0.05 }))
     const torch = s.dead.filter((u) => u.fire > s.time).sort((a, b) => distance(a, p) - distance(b, p))[0]
@@ -745,7 +753,7 @@ export function createSound() {
     const g = guns(s.time)
     if (g.n >= 0 && g.n !== salvo) {
       salvo = g.n
-      const open_ = room?.sky || room?.windows
+      const open_ = room?.sky || room?.windows || room?.open
       play('front', { gain: open_ ? 1.5 : 0.35, wet: open_ ? 0.6 : 1, delay: 2.6, rate: between(0.85, 1.05), vital: true })
     }
     // A hall answers longer than a passage.

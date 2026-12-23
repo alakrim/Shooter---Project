@@ -9,6 +9,7 @@ import bpy
 import numpy as np
 from mathutils import Vector, noise
 from shape import Model, cloth_over, ground, merged, rot, solid_cloth, turn
+import dugout
 import plant
 
 P = json.load(open(sys.argv[1]))
@@ -1001,6 +1002,9 @@ def operating():
 def runs(r):
     """What hangs from the ceiling of one room, in place."""
     m = Model()
+    if P.get('fall'):
+        dugout.runs(m, r, P)
+        return m
     rid, h = r['id'], r['h']
     x0, x1, z0, z1 = r['x0'], r['x1'], r['z0'], r['z1']
     if r.get('vault') and rid != 'chapel':
@@ -1101,7 +1105,8 @@ KINDS = {
     'gateL': (lambda: bars(1.09, 2.3, 0), None), 'gateR': (lambda: bars(1.09, 2.3, 1), None), 'heap': (heap, None), 'plank': (plank, None), 'cage': (cage, None), 'lattice': (lattice, None), 'bulb': (bulb, None), 'operating': (operating, None),
 }
 KINDS.update(plant.KINDS)
-FLOORLESS = plant.FLOORLESS | {'plank', 'bulb', 'operating', 'door', 'swing', 'iron1', 'iron15', 'iron09', 'gateL', 'gateR', 'lattice', 'cage', 'papers'}
+KINDS.update(dugout.KINDS)
+FLOORLESS = plant.FLOORLESS | dugout.FLOORLESS | {'plank', 'bulb', 'operating', 'door', 'swing', 'iron1', 'iron15', 'iron09', 'gateL', 'gateR', 'lattice', 'cage', 'papers'}
 
 
 if __name__ == '__main__':

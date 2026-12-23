@@ -6,7 +6,7 @@ Everything is a "sheet": a flat rectangle in metres, cut by openings and then
 bent into place. Its flat coordinates double as the light map chart.
 Game space throughout: x east, y up, z south.
 """
-import json, math, pickle, sys
+import json, math, os, pickle, sys
 import bpy  # noqa: F401  brings mathutils
 import numpy as np
 from mathutils import Vector, noise
@@ -36,6 +36,8 @@ SKIN = {
     'shed': dict(floor='flags', low=('brick', 1.5), rail=None, high='white', ceil='timber', skirt=None, frame='iron'),
     'kiln': dict(floor='concrete', low=None, rail=None, high='brick', ceil='concrete', skirt=None, frame='iron'),
     'char': dict(floor='concrete', low=None, rail=None, high='concrete2', ceil='concrete', skirt=None, frame='iron'),
+    'lined': dict(floor='boards', low=None, rail=None, high='timber', ceil='timber', skirt=None, frame='timber'),
+    'chalk': dict(frame='timber', high='chalk'),
     'chapel': dict(floor='flags', low=None, rail=None, high='white', ceil='white', skirt='stone', frame='stone'),
 }
 
@@ -52,8 +54,9 @@ def inside(poly, x, y):
     return hit
 
 
-def cut_sheet(s0, s1, t0, t1, cuts, step=None):
-    """Triangles of a rectangle minus polygons. `step` adds inner points."""
+def cut_sheet(s0, s1, t0, t1, cuts, step=None, lines=None):
+    """Triangles of a rectangle minus polygons. `step` adds inner points, `lines`
+    says where they are."""
     pts = [(s0, t0), (s1, t0), (s1, t1), (s0, t1)]
     edges = [(0, 1), (1, 2), (2, 3), (3, 0)]
     live = []
@@ -75,6 +78,9 @@ def cut_sheet(s0, s1, t0, t1, cuts, step=None):
                     pts.append(p)
                 elif 0 < i < ns or 0 < j < nt:
                     pts.append(p)
+    for i, s in enumerate(lines[0] if lines else []):
+        for j, y in enumerate(lines[1]):
+            pts.append((s, y))
     v, _, f, *_ = delaunay_2d_cdt([Vector(p) for p in pts], edges, [], 0, 1e-5)
     v = np.array([p[:] for p in v])
     f = np.array(f)
@@ -184,7 +190,23 @@ def ragged(cx, cy, w, h, seed, n=26, power=3.2, rough=0.13):
     return q
 
 
+def dug(d):
+    """Whether a doorway was only cut through the rock."""
+    return 'chalk' in (ROOM[d['a']]['skin'], ROOM[d['b']]['skin'])
+
+
+def mouth(q):
+    """Where the cart road leaves the quarry."""
+    return arch_poly((q['x0'] + q['x1']) / 2, q['x1'] - q['x0'], 2.75, 0.8)
+
+
 def way_poly(d):
+    if d['kind'] == 'arch' and dug(d):
+        q = arch_poly(d['at'], d['w'], d['h'], min(1.0, d['w'] * 0.42), 11)
+        rough = lambda i, a: 0.09 * noise.noise(Vector((d['at'] * 3 + i * 1.7, a * 5.3, d['w'])))
+        side = lambda x: [(x + rough(i, x), y) for i, y in enumerate((0.01, 0.5, 1.0, q[1][1] - 0.15))]
+        top = [(x + rough(i, 2), y + rough(i, 3)) for i, (x, y) in enumerate(q[1:-1])]
+        return [(q[0][0], -0.5)] + side(q[0][0]) + top + side(q[-1][0])[::-1] + [(q[-1][0], -0.5)]
     return arch_poly(d['at'], d['w'], d['h'], 0.42) if d['kind'] in ('arch', 'gate', 'heap') else rect_poly(d['at'], d['w'], d['h'])
 
 
@@ -204,7 +226,7 @@ def cuts_of(r, side):
             c.append(('hole', h, HOLE[h['id']]))
     S = P['shaft']
     if r['id'] == S['room'] and side == 's':
-        c.append(('shaft', None, rect_poly((S['x0'] + S['x1']) / 2, S['x1'] - S['x0'], 2.75)))
+        c.append(('shaft', None, mouth(S) if P.get('fall') else rect_poly((S['x0'] + S['x1']) / 2, S['x1'] - S['x0'], 2.75)))
     for q in panes(r, side):
         c.append(('window', q, [(q[0], q[2]), (q[0], q[3]), (q[1], q[3]), (q[1], q[2])]))
     return c
@@ -315,6 +337,8 @@ def cap(room, surf, ring, normal, res=0.6):
 
 # --- rooms ---------------------------------------------------------------------
 def build(r):
+    if r['skin'] == 'chalk':
+        return rock.build(r)
     k = SKIN[r['skin']]
     rid = r['id']
     vault = Vault(r) if r.get('vault') else None
@@ -592,6 +616,9 @@ def tracks():
     """Rails let into the floor, and the gate they went out by."""
     for t in P.get('tracks') or []:
         r = ROOM[t['room']]
+        if 'x' in t:
+            rock.rails(t)
+            continue
         for s in (-0.72, 0.72):
             solid(t['room'], 'iron', (t['x0'], 0, t['z'] + s - 0.035), (t['x1'], 0.03, t['z'] + s + 0.035), 'nsu', 0.8)
             flat(t['room'], 'iron', [(t['x0'], 0.004, t['z'] + s - 0.12), (t['x1'], 0.004, t['z'] + s - 0.12), (t['x1'], 0.004, t['z'] + s + 0.12), (t['x0'], 0.004, t['z'] + s + 0.12)], (0, 1, 0), 0.6)
@@ -612,6 +639,9 @@ def piers():
     """Rock or masonry left standing in a room."""
     for room, x0, x1, z0, z1 in P['pillars']:
         r = ROOM[room]
+        if r['skin'] == 'chalk':
+            rock.standing(r, x0, x1, z0, z1)
+            continue
         inner = dict(x0=x0, x1=x1, z0=z0, z1=z1)
         for side in 'nswe':
             at, lo, hi, n = wall_of(inner, side)
@@ -624,7 +654,9 @@ def joists(r, gaps):
     if r.get('bays'):
         carried(r)
         return
-    if rid == 'ward':
+    if r['skin'] == 'lined':
+        lined(r)
+    elif rid == 'ward':
         solid(rid, 'plaster', (-5.68, h - 0.36, r['z0']), (-5.32, h, r['z1']), 'web')
         for z in (-6.6, -2.2, 2.1):
             solid(rid, 'plaster', (r['x0'], h - 0.24, z - 0.13), (-5.68, h, z + 0.13), 'nsb')
@@ -634,7 +666,7 @@ def joists(r, gaps):
         for i in (1, 2):
             x = a + (b - a) * i / 3 + (0.5 if rid == 'theatre' and i == 2 else 0)
             solid(rid, 'plaster' if rid != 'morgue' else 'concrete2', (x - 0.13, h - 0.26, r['z0']), (x + 0.13, h, r['z1']), 'web')
-    elif rid in ('stores', 'office', 'wash', 'boiler', 'pay', 'pack', 'kiln', 'char'):
+    elif rid in ('stores', 'office', 'count', 'wash', 'boiler', 'pay', 'pack', 'kiln', 'char'):
         every, w, d = (1.05, 0.07, 0.2) if rid not in ('pack', 'kiln', 'char') else (1.9, 0.12, 0.3)
         n = round((r['x1'] - r['x0']) / every)
         for i in range(1, n):
@@ -648,7 +680,29 @@ def joists(r, gaps):
                 solid(rid, 'timber', (x - w, h - d, r['z0']), (x + w, h, r['z1']), 'web')
 
 
-def burst(room, g, ring, h):
+def lined(r):
+    """Posts and caps over boards: how the Germans liked to live."""
+    rid, h = r['id'], r['h']
+    n = round((r['x1'] - r['x0']) / 1.6)
+    for i in range(1, n):
+        x = r['x0'] + (r['x1'] - r['x0']) * i / n
+        g = [g for g in P['gaps'] if g['room'] == rid and abs(g['x'] - x) < 0.85]
+        for a, b in clear([(q['z'] - 0.78, q['z'] + 0.78) for q in g], r['z0'], r['z1']):
+            solid(rid, 'timber', (x - 0.09, h - 0.2, a), (x + 0.09, h, b), 'webns')
+    for side in 'nswe':
+        wall = wall_of(r, side)
+        _, lo, hi, _ = wall
+        taken = [(min(p[0] for p in q) - 0.12, max(p[0] for p in q) + 0.12) for _, _, q in cuts_of(r, side)]
+        m = round((hi - lo) / 1.6)
+        for i in range(1, m):
+            s = lo + (hi - lo) * i / m
+            if not any(a - 0.08 < s < b + 0.08 for a, b in taken):
+                bar(rid, 'timber', wall, s - 0.08, s + 0.08, 0, h - (0.2 if side in 'ns' else 0), 0.12, res=0.7)
+        for a, b in clear(taken, lo, hi):
+            bar(rid, 'timber', wall, a, b, 0, 0.16, 0.03, res=0.7)
+
+
+def burst(room, g, ring, h, of=('brick', 'earth')):
     """What is above a hole in the ceiling: broken brick, then dark earth."""
     ring = np.array(ring, float)
     m = ring.mean(0)
@@ -659,9 +713,9 @@ def burst(room, g, ring, h):
         for j in range(len(q)):
             q[j] += np.array(noise.noise_vector(Vector(q[j] * 2.4))) * [0.09, 0.05, 0.09] * (1 + i * 0.4)
         rings.append(q)
-    tube(room, 'brick', rings[:3], res=0.7)
-    tube(room, 'earth', rings[2:], res=0.5)
-    cap(room, 'earth', rings[-1], (0, -1, 0))
+    tube(room, of[0], rings[:3], res=0.7)
+    tube(room, of[1], rings[2:], res=0.5)
+    cap(room, of[1], rings[-1], (0, -1, 0))
 
 
 def breach(h):
@@ -677,7 +731,8 @@ def breach(h):
         for j in range(len(p)):
             p[j] += np.array(noise.noise_vector(Vector(p[j] * 5))) * 0.05
         rings.append(p)
-    tube(h['room'], 'brick', rings, res=1.0)
+    wall_, ground = (rock.surf_of(r),) * 2 if r['skin'] == 'chalk' else ('brick', 'chalk2') if P.get('fall') else ('brick', 'earth')
+    tube(h['room'], wall_, rings, res=1.0)
     s, y = q[:, 0], q[:, 1]
     sc = s.mean()
     big = []
@@ -688,8 +743,8 @@ def breach(h):
             p[j] += np.array(noise.noise_vector(Vector(p[j] * 1.9))) * rough * 1.5
             p[j][1] = max(p[j][1], -0.04)
         big.append(p)
-    tube(h['room'], 'earth', big, res=0.7)
-    cap(h['room'], 'earth', big[-1], n)
+    tube(h['room'], ground, big, res=0.7)
+    cap(h['room'], ground, big[-1], n)
 
 
 def reveal(d):
@@ -705,6 +760,8 @@ def reveal(d):
     surf = {'iron': 'iron', 'door': k['frame'], 'double': k['frame']}.get(d['kind'], 'plaster')
     if d['kind'] in ('door', 'double') and k['frame'] == 'iron':
         surf = 'paint'
+    if P.get('fall') and d['kind'] in ('arch', 'gate', 'heap'):
+        surf = rock.mortar(d) or rock.surf_of(ra)
     mid = q.mean(0)
     for (p, r) in zip(q, q[1:]):
         w = r - p
@@ -722,9 +779,10 @@ def reveal(d):
         push(room, surf, v, nn, uv, [(j * (b - a), i * l) for i, j in ((0, 0), (1, 0), (1, 1), (0, 1))], [(0, 1, 2), (0, 2, 3)], 0.9)
     # threshold
     x0, x1, z0, z1 = d['x0'], d['x1'], d['z0'], d['z1']
-    v = [(x0, 0, z0), (x1, 0, z0), (x1, 0, z1), (x0, 0, z1)]
+    y = 0.004 if P.get('fall') else 0
+    v = [(x0, y, z0), (x1, y, z0), (x1, y, z1), (x0, y, z1)]
     uv = [(p[0], p[2]) for p in v]
-    push(room, 'stone' if d['kind'] != 'iron' else 'iron', v, [(0, 1, 0)] * 4, uv, uv, [(0, 1, 2), (0, 2, 3)], 0.9)
+    push(room, 'iron' if d['kind'] == 'iron' else 'trodden' if P.get('fall') else 'stone', v, [(0, 1, 0)] * 4, uv, uv, [(0, 1, 2), (0, 2, 3)], 0.9)
 
 
 def well():
@@ -753,13 +811,19 @@ def well():
     bar(id_, 'iron', wall, c - 1.5, c + 1.5, 2.75, 2.98, 0.09)
 
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import rock  # noqa: E402  works with what is defined above
+if P.get('fall'):
+    rock.prepare()
 for r in P['rooms']:
     build(r)
 for h in P['holes']:
     breach(h)
 for d in P['ways']:
     reveal(d)
-well()
+rock.tunnel() if P.get('fall') else well()
+if P.get('cable'):
+    rock.wire(P['cable'])
 tracks()
 piers()
 tri = sum(len(c['f']) for c in out)
