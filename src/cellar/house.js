@@ -6,7 +6,7 @@ import { shared, treat } from './look.js'
 // seen from where you stand.
 const base = (import.meta.env?.BASE_URL ?? './') + 'cellar/'
 // A phone with little memory gets every picture at half size.
-export const lean = typeof navigator !== 'undefined' && (navigator.deviceMemory ?? 8) <= 3
+export const lean = typeof navigator !== 'undefined' && (navigator.deviceMemory ?? 8) <= 4
 export const fetched = async (name) => {
   const r = await fetch(base + name)
   if (!r.ok) throw new Error('Missing ' + name)

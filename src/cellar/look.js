@@ -135,8 +135,9 @@ export function treat(material, { wall = false, floor = false, packed = true, ex
         )
         .replace(
           '#include <normal_fragment_maps>',
+          // With your nose to the wall the relief would only be black holes.
           `vec3 mapN = vec3(pack.xy * 2.0 - 1.0, 0.0);
-          mapN.xy *= normalScale${floor ? ' * (1.0 - 0.85 * wet)' : ''};
+          mapN.xy *= normalScale${floor ? ' * (1.0 - 0.85 * wet)' : ''}${wall ? ' * (0.22 + 0.78 * smoothstep(0.2, 1.5, length(vViewPosition)))' : ''};
           mapN.z = sqrt(max(0.05, 1.0 - dot(mapN.xy, mapN.xy)));
           normal = normalize(tbn * mapN);`,
         )

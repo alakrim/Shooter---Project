@@ -108,8 +108,18 @@ export async function cellar({ leave }) {
   function idle() {
     s = create(11)
     view.clear()
-    Object.assign(s.p, { x: 13.5, z: 9.5, yaw: 0.6 })
+    Object.assign(s.p, { x: -12.2, z: 7.25, yaw: 1.3 })
     Object.assign(look, { yaw: s.p.yaw, pitch: -0.05, x: s.p.x, z: s.p.z, bob: 0 })
+    clock = 1
+  }
+  // The lamp fails now and then. Sometimes somebody stands there afterwards.
+  function wait() {
+    const n = Math.floor(clock / 9),
+      t = clock % 9
+    s.p.dark = n && t < 0.34 ? 0.2 : 0
+    const x = n && t > 0.2 ? [null, -3.6, null, -6.4, null, -8.9][n % 6] : null
+    if (x === null) s.nine = null
+    else s.nine ??= { kind: 'nine', id: -9, hp: 1, gone: 0, high: 0, look: 0, seed: 0.37, x, y: 0, z: 6.9, yaw: -Math.PI / 2, pace: 0, t: 0, seen: 0, told: true, state: 'stand' }
   }
 
   try {
@@ -147,8 +157,9 @@ export async function cellar({ leave }) {
       clock += dt
       if (phase === 'above') {
         s.time += dt
-        look.yaw = s.p.yaw + Math.sin(clock * 0.21) * 0.35
-        look.pitch = -0.06 + Math.sin(clock * 0.33) * 0.05
+        wait()
+        look.yaw = s.p.yaw + Math.sin(clock * 0.21) * 0.1
+        look.pitch = -0.04 + Math.sin(clock * 0.33) * 0.025
         sound.update(s, dt, look.yaw, true)
         draw(dt)
         return true
