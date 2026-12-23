@@ -1,9 +1,10 @@
-import { cage, engine, gaps, holes, machine, props, racks, rooms, spots, start, ways } from './plan.js'
+import { cage, engine, gaps, holes, machine, map, props, rooms, spots, start, ways } from './plan.js'
 import { ahead, body, cellOf, cols, doorOf, flow, limit, move, open, ray, reached, roomAt, rows, sees, shut, walkable } from './ground.js'
-import { arms, club, longGuns } from './arms.js'
+import { club, stats } from './arms.js'
 import { notes } from './notes.js'
 import { clamp, distance, eye, lampAt, lit, seen, step, tell, wrap } from './senses.js'
 import { calm, haunt, sitting } from './dread.js'
+import { deal, earn, fresh, pay, purse, trade, wares } from './trade.js'
 import { standing, wheels } from './wheels.js'
 
 // Everything that happens in the cellar, sixty times a second and without a
@@ -91,29 +92,20 @@ export function create(seed = floor(Math.random() * 2 ** 32)) {
     seed, rng, tick: 0, time: 0, round: 0, phase: 'quiet', until: 46, queue: [], next: 0, killed: 0, shots: 0, hits: 0, over: null,
     p: {
       ...start, pitch: 0, vx: 0, vz: 0, hp: 100, breath: 1, spent: false, lamp: true, cell: 1, cells: 0, dressings: 1, slot: 0, cd: 0, load: 0, swing: 0, swap: 0,
-      guns: [{ id: 'revolver', ammo: 6, spare: 24 }], moving: 0, running: false, bob: 0, hurt: -9, by: null, dark: 0, act: null,
+      full: 100, money: pay.start, earned: 0, paid: 0, tonics: {}, guns: [{ ...fresh('revolver'), spare: 24 }], moving: 0, running: false, bob: 0, hurt: -9, spared: -9, by: null, dark: 0, act: null,
     },
-    doors: ways.map((d) => ({ open: d.kind === 'arch', broken: d.kind === 'arch', barred: d.barred ?? 0, locked: !!(d.power || d.cell), hp: { iron: 320, gate: 240, double: 130, heap: 1 }[d.kind] ?? 100, swing: d.kind === 'arch' ? 1 : 0 })),
+    doors: ways.map((d) => ({ open: d.kind === 'arch', broken: d.kind === 'arch', barred: d.barred ?? 0, locked: !!(d.power || d.cell || d.price), price: d.price ?? 0, hp: { iron: 320, gate: 240, double: 130, heap: 1 }[d.kind] ?? 100, swing: d.kind === 'arch' ? 1 : 0 })),
     holes: holes.map((h, i) => ({ boards: i < 3 ? 3 : 1 + floor(rng() * 4), busy: 0 })),
     spots: spots.map(() => ({ open: false, item: null, at: 0 })),
-    racks: racks.map(() => ({ gun: null })),
-    dead: [], events: [], fuses: 0, power: false, tone: true, lift: 'dead', liftAt: 0, notes: 0, field: new Uint16Array(cols * rows), sister: { next: 0 }, noise: 0, chairs: standing(), fear: calm(), nine: null, out: 0, cells: [],
+    dead: [], events: [], fuses: 0, power: false, tone: true, lift: 'dead', liftAt: 0, notes: 0, field: new Uint16Array(cols * rows), sister: { next: 0 }, noise: 0, chairs: standing(), fear: calm(), nine: null, out: 0, cells: [], shop: purse(),
   }
-  // The trench gun is always in the stores. The rest lie where they lie.
-  const guns = longGuns.slice(1)
-  racks.forEach((r, i) => {
-    const id = i ? guns.splice(floor(rng() * guns.length), 1)[0] : 'trenchgun'
-    if (id) s.racks[i].gun = { id, ammo: arms[id].magazine, spare: arms[id].found }
-  })
-  // Three fuses, in three rooms, none of them near the lift.
-  const away = spots.filter((v) => !['lift', 'office', 'south', 'boiler', 'chapel'].includes(v.room))
-  const taken = new Set()
-  while (taken.size < 3) {
-    const v = away[floor(rng() * away.length)]
-    if (taken.has(v.room)) continue
-    taken.add(v.room)
-    s.spots[v.id].item = 'fuse'
+  // Three fuses in three rooms. One of them is always behind something that
+  // has to be paid for first.
+  for (const from of map.fuses) {
+    const away = spots.filter((v) => from.includes(v.room))
+    s.spots[away[floor(rng() * away.length)].id].item = 'fuse'
   }
+  s.shop.hatch.at = map.first[floor(rng() * map.first.length)]
   // Some of those who lie about are only lying about.
   for (const b of props) {
     if ((b.dead || b.kind === 'body') && rng() < (b.room === 'chapel' ? 0.75 : 0.45)) {
@@ -158,12 +150,24 @@ function wake(s, u) {
 
 export function hurt(s, amount, from) {
   const p = s.p
-  if (s.over || p.hp <= 0) return
+  if (s.over || p.hp <= 0 || s.time < p.spared) return
   p.hp -= amount
   p.hurt = s.time
   p.by = from ? atan2(from.x - p.x, p.z - from.z) : null
   p.act = null
   tell(s, 'hurt', { amount, x: p.x, z: p.z, kind2: from?.kind })
+  if (p.hp <= 0 && p.tonics.ration) {
+    // Not yet. Whoever stands around you did not expect it either.
+    delete p.tonics.ration
+    p.hp = 60
+    p.spared = s.time + 2.4
+    for (const u of s.dead)
+      if (u.hp > 0 && distance(u, p) < 4.5 && ['hunt', 'attack', 'leap', 'dodge', 'howl', 'charge'].includes(u.state) && u.kind !== 'matron') {
+        const a = atan2(u.x - p.x, p.z - u.z)
+        Object.assign(u, { state: 'reel', t: -0.7, y: 0, kx: sin(a) * 5, kz: -cos(a) * 5 })
+      }
+    tell(s, 'again', { x: p.x, z: p.z })
+  }
   if (p.hp <= 0) {
     p.hp = 0
     s.over = 'dead'
@@ -192,6 +196,7 @@ export function reachable(s) {
     const x = w.axis === 'z' ? clamp(p.x, w.x0 + 0.2, w.x1 - 0.2) : w.x,
       z = w.axis === 'x' ? clamp(p.z, w.z0 + 0.2, w.z1 - 0.2) : w.z
     if (d.barred > 0) offer(x, z, { kind: 'pry', id, need: d.barred, text: w.kind === 'heap' ? 'Clear the way' : 'Break it open' })
+    else if (d.price) return
     else if (d.locked) offer(x, z, { kind: 'none', id, need: 0, text: w.power ? 'No power' : 'Locked. Something is in there' })
     else if (!d.open) offer(x, z, { kind: 'open', id, need: 0, text: 'Open' })
     else if (w.kind !== 'heap' && hypot(p.x - w.x, p.z - w.z) > 0.62) offer(w.x, w.z, { kind: 'shut', id, need: 0, text: 'Shut the door' }, 1.5, 0.8)
@@ -199,10 +204,7 @@ export function reachable(s) {
   spots.forEach((v, id) => {
     if (!s.spots[id].open) offer(v.x, v.z, { kind: 'search', id, need: 0.8, text: 'Search' })
   })
-  racks.forEach((r, id) => {
-    const g = s.racks[id].gun
-    if (g) offer(r.x, r.z, { kind: 'take', id, need: 0, text: 'Take the ' + arms[g.id].name.replace(/^(Trench|Lewis|Revolver)/, (w) => w.toLowerCase()).replace('lewis', 'Lewis') }, 1.6)
-  })
+  wares(s, offer)
   holes.forEach((h, id) => {
     const at = s.holes[id]
     if (at.boards < 5 && !s.dead.some((u) => u.hole === id && u.state === 'climb')) offer(h.x, h.z, { kind: 'nail', id, need: 0.85, text: 'Nail it shut' }, 1.45, 0.7)
@@ -218,9 +220,9 @@ function loot(s, id) {
   let item = at.item
   at.item = null
   if (!item) {
-    const g = p.guns.reduce((a, b) => (a.spare / arms[a.id].spare < b.spare / arms[b.id].spare ? a : b))
-    const thin = 1 - g.spare / arms[g.id].spare
-    const odds = { rounds: 34 + 50 * thin, dressing: p.dressings ? 7 : p.hp < 60 ? 30 : 16, cell: p.cells ? 5 : p.cell < 0.4 ? 40 : 15, note: s.notes < notes.length ? 13 : 0, rat: 5, nothing: 11 }
+    const g = p.guns.reduce((a, b) => (a.spare / stats(a).spare < b.spare / stats(b).spare ? a : b))
+    const thin = 1 - g.spare / stats(g).spare
+    const odds = { rounds: 34 + 50 * thin, dressing: p.dressings ? 7 : p.hp < 60 ? 30 : 16, cell: p.cells ? 5 : p.cell < 0.4 ? 40 : 15, note: s.notes < notes.length ? 13 : 0, coins: 12, rat: 5, nothing: 9 }
     let roll = s.rng() * Object.values(odds).reduce((a, b) => a + b)
     item = Object.keys(odds).find((k) => (roll -= odds[k]) < 0) ?? 'nothing'
   }
@@ -231,15 +233,17 @@ function loot(s, id) {
   let gun
   if (item === 'rounds') {
     // Whatever you are shortest of.
-    const g = p.guns.reduce((a, b) => (a.spare / arms[a.id].spare < b.spare / arms[b.id].spare ? a : b))
-    g.spare = min(arms[g.id].spare, g.spare + arms[g.id].found)
+    const g = p.guns.reduce((a, b) => (a.spare / stats(a).spare < b.spare / stats(b).spare ? a : b))
+    g.spare = min(stats(g).spare, g.spare + stats(g).found)
     gun = g.id
   }
+  if (item === 'coins') earn(s, pay.find, 'find')
   tell(s, 'loot', { item, gun, x: v.x, z: v.z, spot: id, note: item === 'note' ? s.notes++ : undefined })
 }
 function perform(s, it) {
   const p = s.p,
     d = s.doors[it.id]
+  if (deal(s, it)) return
   if (it.kind === 'pry') {
     d.barred = 0
     d.open = true
@@ -255,15 +259,6 @@ function perform(s, it) {
   if (it.kind === 'search') {
     Object.assign(s.spots[it.id], { open: true, at: s.round })
     loot(s, it.id)
-  }
-  if (it.kind === 'take') {
-    const g = s.racks[it.id].gun
-    s.racks[it.id].gun = p.guns[1] ?? null
-    p.guns[1] = g
-    p.slot = 1
-    p.load = 0
-    p.swap = 0.5
-    tell(s, 'take', { gun: g.id, x: p.x, z: p.z })
   }
   if (it.kind === 'nail') {
     s.holes[it.id].boards++
@@ -371,7 +366,9 @@ export function wound(s, u, name, damage, d, how = 'shot', point = null) {
       at.plate = true
     } else damage *= 1.7
   }
+  if (s.time < s.shop.brandy) damage *= 4
   const total = damage * (at.plate ? 1 : worth[name])
+  u.last = name
   u.hp -= total
   u.limb[name] !== undefined && (u.limb[name] -= total)
   tell(s, 'flesh', at)
@@ -415,12 +412,12 @@ function die(s, u, dx, dz, how) {
   u.dz = dz
   if (u.hole !== undefined) s.holes[u.hole].busy = max(0, s.holes[u.hole].busy - 1)
   if (how !== 'tone') s.killed++
-  tell(s, 'kill', { id: u.id, x: u.x, z: u.z, how, who: u.kind })
+  tell(s, 'kill', { id: u.id, x: u.x, z: u.z, how, who: u.kind, part: how === 'tone' ? null : u.last, side: !!stats(s.p.guns[s.p.slot]).side })
 }
 function fire(s, input) {
   const p = s.p,
     g = p.guns[p.slot],
-    a = arms[g.id]
+    a = stats(g)
   g.ammo--
   s.shots++
   p.cd = a.every
@@ -483,6 +480,7 @@ export function advance(s, input = {}) {
     d.swing += clamp(to - d.swing, -step * 3.4 * k, step * 2.4 * k)
     if (d.slow && d.swing === to) delete d.slow
   }
+  trade(s)
   // Bodies stay a while, then only while somebody is looking.
   if (s.tick % 60 === 0) {
     const cold = s.dead.filter((u) => u.hp <= 0)
@@ -497,12 +495,16 @@ function player(s, input) {
   p.swap = max(0, p.swap - step)
   p.dark = max(0, p.dark - step)
   const g = p.guns[p.slot],
-    a = arms[g.id]
+    a = stats(g),
+    quick = p.tonics.steady ? 0.62 : 1,
+    march = !!p.tonics.march
 
   // Hands first: whatever takes both of them stops the rest.
   const it = reachable(s)
   s.offer = it
-  if (input.act && it && it.kind !== 'none' && p.swing <= 0) {
+  // Whoever has paid lets go before he pays again.
+  if (!input.act) p.paying = false
+  if (input.act && it && it.kind !== 'none' && p.swing <= 0 && !(it.price && p.paying)) {
     if (!it.need) {
       if (!p.held) perform(s, it)
     } else {
@@ -519,6 +521,7 @@ function player(s, input) {
       if (it.kind === 'pry') s.doors[it.id].barred = max(0.01, s.doors[it.id].barred - step)
       if (it.kind === 'pry' ? s.doors[it.id].barred <= 0.02 : p.act.t >= it.need) {
         p.act = null
+        p.paying = !!it.price
         perform(s, it)
       }
     }
@@ -531,11 +534,11 @@ function player(s, input) {
     mz = clamp(input.z ?? 0, -1, 1),
     m = hypot(mx, mz)
   const run = !!input.run && mz > 0.5 && !p.spent && !busy && !input.aim
-  p.breath = clamp(p.breath + (run && m > 0.1 ? -step / 5.5 : step / 7), 0, 1)
+  p.breath = clamp(p.breath + (run && m > 0.1 ? -step / (march ? 11 : 5.5) : step / (march ? 4.5 : 7)), 0, 1)
   if (p.breath <= 0) p.spent = true
   if (p.breath > 0.35) p.spent = false
   p.running = run && m > 0.1
-  const speed = (p.running ? 3.95 : input.aim ? 1.35 : 2.35) * (a.heavy ?? 1) * (busy ? 0.15 : 1) * (s.time - p.hurt < 0.5 ? 0.72 : 1) / max(1, m)
+  const speed = (p.running ? 3.95 : input.aim ? 1.35 : 2.35) * (march ? 1.08 : 1) * (a.heavy ?? 1) * (busy ? 0.15 : 1) * (s.time - p.hurt < 0.5 ? 0.72 : 1) / max(1, m)
   const wx = (mx * cos(p.yaw) + mz * sin(p.yaw)) * speed,
     wz = (mx * sin(p.yaw) - mz * cos(p.yaw)) * speed
   const k = 1 - exp(-step * (m > 0.05 ? 11 : 14))
@@ -571,20 +574,20 @@ function player(s, input) {
     p.cell = 1
     tell(s, 'cell', {})
   }
-  if (input.dress && p.dressings && p.hp < 95) {
+  if (input.dress && p.dressings && p.hp < p.full - 5) {
     p.dressings--
-    p.hp = min(100, p.hp + 55)
+    p.hp = min(p.full, p.hp + 55)
     p.swap = 0.9
     tell(s, 'dress', {})
   }
   // A scratch heals. Half a man does not.
-  if (s.time - p.hurt > 7 && p.hp < 50) p.hp = min(50, p.hp + step * 4)
+  if (s.time - p.hurt > 7 && p.hp < p.full / 2) p.hp = min(p.full / 2, p.hp + step * 4)
 
   // Arms.
   if (input.other && p.guns[1] && p.swap <= 0) {
     p.slot = 1 - p.slot
     p.load = 0
-    p.swap = 0.45
+    p.swap = 0.45 * quick
     tell(s, 'swap', { gun: p.guns[p.slot].id })
     return
   }
@@ -613,12 +616,12 @@ function player(s, input) {
       g.ammo += n
       g.spare -= n
       tell(s, 'loaded', { gun: g.id })
-      if (a.shells && g.ammo < a.magazine && g.spare > 0 && !input.fire) p.load = a.reload
+      if (a.shells && g.ammo < a.magazine && g.spare > 0 && !input.fire) p.load = a.reload * quick
     }
   }
   const free = p.swap <= 0 && p.swing <= 0 && !busy
   if (free && input.reload && p.load <= 0 && g.ammo < a.magazine && g.spare > 0) {
-    p.load = a.reload
+    p.load = a.reload * quick
     tell(s, 'load', { gun: g.id })
   }
   const pull = input.fire && (!a.single || !p.pulled)
@@ -639,7 +642,7 @@ function player(s, input) {
     p.load = 0
     fire(s, input)
   } else if (g.spare > 0) {
-    p.load = a.reload
+    p.load = a.reload * quick
     tell(s, 'load', { gun: g.id })
   } else tell(s, 'click', {})
 }

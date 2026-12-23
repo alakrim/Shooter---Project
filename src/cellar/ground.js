@@ -1,52 +1,58 @@
-import { bounds, furniture, holes, props, rooms, roomAt, shaft, walls, ways } from './plan.js'
+import { bounds, each, furniture, holes, props, rooms, roomAt, shaft, start, walls, ways } from './plan.js'
 
-// Walking, looking and finding the way in the cellar. Doors are the only part
-// that changes, so everything else is worked out once.
+// Walking, looking and finding the way down there. Doors are the only part
+// that changes, so everything else is worked out once for every building.
 export const cell = 0.25
-export const cols = Math.ceil((bounds.x1 - bounds.x0) / cell),
-  rows = Math.ceil((bounds.z1 - bounds.z0) / cell)
 export const body = 0.27
+export let cols, rows
+// 0 free, 1 furniture, 2 wall. Way cells carry the number of their door.
+export let kindOf, doorOf
+// The leaf of a shut door, as a box.
+export let leaves
 const at = (x, z) => Math.floor((x - bounds.x0) / cell) + cols * Math.floor((z - bounds.z0) / cell)
 export const cellOf = at
 export const centre = (i) => ({ x: bounds.x0 + ((i % cols) + 0.5) * cell, z: bounds.z0 + (Math.floor(i / cols) + 0.5) * cell })
 
-const solid = [...walls.filter((b) => b.base === 0), ...furniture]
 // Boxes by square metre, so a step or a bullet only looks at its neighbours.
 const patch = 2
-const across = Math.ceil((bounds.x1 - bounds.x0) / patch)
-const patches = Array.from({ length: across * Math.ceil((bounds.z1 - bounds.z0) / patch) }, () => [])
-const everything = [...walls, ...furniture]
-for (const b of everything)
-  for (let i = Math.floor((b.x0 - bounds.x0 - 0.4) / patch); i <= Math.floor((b.x1 - bounds.x0 + 0.4) / patch); i++)
-    for (let j = Math.floor((b.z0 - bounds.z0 - 0.4) / patch); j <= Math.floor((b.z1 - bounds.z0 + 0.4) / patch); j++) patches[i + across * j]?.push(b)
+let across, patches
 export const near = (x, z) => patches[Math.floor((x - bounds.x0) / patch) + across * Math.floor((z - bounds.z0) / patch)] ?? []
 
-// 0 free, 1 furniture, 2 wall. Way cells carry the number of their door.
-export const kindOf = new Uint8Array(cols * rows)
-export const doorOf = new Int8Array(cols * rows).fill(-1)
-{
-  const inside = (x, z, r, by = 0) => x >= r.x0 - by && x <= r.x1 + by && z >= r.z0 - by && z <= r.z1 + by
-  for (let i = 0; i < kindOf.length; i++) {
-    const { x, z } = centre(i)
-    const open = rooms.some((r) => inside(x, z, r)) || ways.some((d) => inside(x, z, d)) || inside(x, z, shaft)
-    if (!open) {
-      kindOf[i] = 2
-      continue
-    }
-    ways.forEach((d, k) => {
-      if (inside(x, z, d, 0.13)) doorOf[i] = k
-    })
-    for (const b of solid) {
+each(() => {
+  cols = Math.ceil((bounds.x1 - bounds.x0) / cell)
+  rows = Math.ceil((bounds.z1 - bounds.z0) / cell)
+  across = Math.ceil((bounds.x1 - bounds.x0) / patch)
+  patches = Array.from({ length: across * Math.ceil((bounds.z1 - bounds.z0) / patch) }, () => [])
+  for (const b of [...walls, ...furniture])
+    for (let i = Math.floor((b.x0 - bounds.x0 - 0.4) / patch); i <= Math.floor((b.x1 - bounds.x0 + 0.4) / patch); i++)
+      for (let j = Math.floor((b.z0 - bounds.z0 - 0.4) / patch); j <= Math.floor((b.z1 - bounds.z0 + 0.4) / patch); j++) if (i >= 0 && i < across) patches[i + across * j]?.push(b)
+  leaves = ways.map((d, k) =>
+    d.axis === 'x' ? { x0: d.x - 0.07, x1: d.x + 0.07, z0: d.z0, z1: d.z1, h: d.h, base: 0, door: k } : { x0: d.x0, x1: d.x1, z0: d.z - 0.07, z1: d.z + 0.07, h: d.h, base: 0, door: k },
+  )
+
+  kindOf = new Uint8Array(cols * rows).fill(2)
+  doorOf = new Int8Array(cols * rows).fill(-1)
+  const inside = (r, by, f) => {
+    const x1 = Math.min(cols - 1, Math.floor((r.x1 + by - bounds.x0) / cell)),
+      z1 = Math.min(rows - 1, Math.floor((r.z1 + by - bounds.z0) / cell))
+    for (let i = Math.max(0, Math.floor((r.x0 - by - bounds.x0) / cell)); i <= x1; i++)
+      for (let j = Math.max(0, Math.floor((r.z0 - by - bounds.z0) / cell)); j <= z1; j++) {
+        const k = i + cols * j,
+          { x, z } = centre(k)
+        if (x >= r.x0 - by && x <= r.x1 + by && z >= r.z0 - by && z <= r.z1 + by) f(k, x, z)
+      }
+  }
+  for (const r of [...rooms, ...ways, shaft]) inside(r, 0, (k) => (kindOf[k] = 0))
+  ways.forEach((d, n) => inside(d, 0.13, (k) => kindOf[k] < 2 && (doorOf[k] = n)))
+  for (const b of [...walls.filter((v) => v.base === 0), ...furniture])
+    inside(b, body, (k, x, z) => {
       const dx = Math.max(b.x0 - x, 0, x - b.x1),
         dz = Math.max(b.z0 - z, 0, z - b.z1)
-      if (dx * dx + dz * dz < body * body) kindOf[i] = Math.max(kindOf[i], b.prop === undefined ? 2 : 1)
-    }
-  }
-}
-// Gaps between things that lead nowhere are not free either: a man who squeezed
-// into one would be out of everybody's reach.
-{
-  const start = ways.find((d) => d.kind === 'arch' || d.a === 'lift' || d.b === 'lift')
+      if (dx * dx + dz * dz < body * body) kindOf[k] = Math.max(kindOf[k], b.prop === undefined ? 2 : 1)
+    })
+
+  // Gaps between things that lead nowhere are not free either: a man who
+  // squeezed into one would be out of everybody's reach.
   const queue = [at(start.x, start.z)],
     joined = new Uint8Array(kindOf.length)
   joined[queue[0]] = 1
@@ -58,7 +64,7 @@ export const doorOf = new Int8Array(cols * rows).fill(-1)
       queue.push(j)
     }
   for (let i = 0; i < kindOf.length; i++) if (!kindOf[i] && !joined[i]) kindOf[i] = 1
-}
+})
 export const walkable = (x, z) => kindOf[at(x, z)] === 0
 
 // Is somebody who stands here within an arm's length of free ground?
@@ -72,10 +78,6 @@ export function open(x, z) {
     }
   return false
 }
-// The leaf of a shut door, as a box.
-export const leaves = ways.map((d, k) =>
-  d.axis === 'x' ? { x0: d.x - 0.07, x1: d.x + 0.07, z0: d.z0, z1: d.z1, h: d.h, base: 0, door: k } : { x0: d.x0, x1: d.x1, z0: d.z - 0.07, z1: d.z + 0.07, h: d.h, base: 0, door: k },
-)
 export const shut = (door) => door && !door.open && !door.broken
 
 // Push a body out of everything it touches.
@@ -182,7 +184,8 @@ export function sees(ax, az, bx, bz, doors, ay = 1.6, by = 1.4) {
 // Everybody down here goes to the same place, so one field of distances from
 // the player serves them all. Shut doors can be crossed, at the price of the
 // time it takes to beat them down.
-const step = [1, -1, cols, -cols, 1 + cols, 1 - cols, -1 + cols, -1 - cols]
+let step
+each(() => (step = [1, -1, cols, -cols, 1 + cols, 1 - cols, -1 + cols, -1 - cols]))
 const cost = [10, 10, 10, 10, 14, 14, 14, 14]
 const limit = 65000
 export function flow(out, x, z, doors, price = 260) {

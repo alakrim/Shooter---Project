@@ -1,4 +1,4 @@
-import { cage, engine, holes, machine, spots, ways } from './plan.js'
+import { cage, each, engine, holes, machine, spots, ways } from './plan.js'
 import { ahead, cell, cellOf, centre, cols, doorOf, flow, limit, ray, reached, roomAt, rows, sees, shut, walkable } from './ground.js'
 import { bearing, clamp, distance, lampAt, lit, seen, step, tell, wrap } from './senses.js'
 
@@ -9,7 +9,8 @@ const { PI, abs, cos, floor, hypot, max, min, sin } = Math
 
 export const calm = () => ({ next: 13, omen: 7, last: '', heard: '', used: {}, act: null, search: null })
 
-const doorways = ways.map((w, id) => ({ ...w, id }))
+let doorways
+each(() => (doorways = ways.map((w, id) => ({ ...w, id }))))
 const awake = (s, within) => s.dead.some((u) => u.hp > 0 && !['sleep', 'dig', 'tear'].includes(u.state) && distance(u, s.p) < within)
 const alight = (s) => s.power && s.out <= 0
 // The lamp fails, and the lamps on the wall with it.
@@ -22,7 +23,7 @@ export function fail(s, seconds) {
 // He is not in his bed. He hurts nobody and nobody down there touches him. He
 // goes to where something is missing, and he does not wait.
 function wanted(s) {
-  if (s.power) return s.tone ? machine : cage
+  if (s.power) return s.tone && machine ? machine : cage
   if (s.fuses >= 3) return engine
   // The nearest fuse, through doors you have not opened yet as well.
   const from = flow(new Uint16Array(cols * rows), s.p.x, s.p.z, s.doors.map(ajar))
@@ -304,7 +305,7 @@ const turns = {
   cell: {
     odds: 6,
     go(s) {
-      const w = about(s, doorways, 0, 4.2).find((v) => v.cell && shut(s.doors[v.id]) && roomAt(s.p.x, s.p.z)?.id === 'west')
+      const w = about(s, doorways, 0, 4.2).find((v) => v.cell && shut(s.doors[v.id]) && roomAt(s.p.x, s.p.z)?.id === v.b)
       if (!w) return false
       s.fear.act = { kind: 'cell', t: 0, id: w.id, left: 3 + floor(s.rng() * 3), at: 0 }
       return true

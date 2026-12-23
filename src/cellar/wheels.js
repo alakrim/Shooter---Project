@@ -1,11 +1,12 @@
 import { move } from './ground.js'
-import { props } from './plan.js'
+import { each, props } from './plan.js'
 import { distance, step, tell, wrap } from './senses.js'
 
 // The wheelchairs are the only furniture that moves. Whoever walks into one
 // pushes it: you, one of them, or somebody you do not see.
 const { cos, exp, hypot, min, sin } = Math
-export const chairs = props.filter((p) => p.kind === 'wheelchair')
+export let chairs
+each(() => (chairs = props.filter((p) => p.kind === 'wheelchair')))
 const round = 0.33
 const gap = 0.6
 

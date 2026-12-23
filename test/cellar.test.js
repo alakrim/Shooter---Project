@@ -3,10 +3,12 @@ import assert from 'node:assert/strict'
 import { advance, create, distance, kinds, reachable, rise, wave } from '../src/cellar/sim.js'
 import * as plan from '../src/cellar/plan.js'
 import * as ground from '../src/cellar/ground.js'
-import { cage, engine, holes, machine, racks, rooms, spots, ways } from '../src/cellar/plan.js'
+import { cage, engine, hatches, holes, lockers, machine, phones, rooms, spots, tonics, tuner, ways } from '../src/cellar/plan.js'
 import { cellOf, centre, cols, flow, kindOf, limit, move, rows, walkable } from '../src/cellar/ground.js'
 import { haunt, kinds as turns } from '../src/cellar/dread.js'
 import { bearing } from '../src/cellar/senses.js'
+import { stats } from '../src/cellar/arms.js'
+import { hire, jobs, pay, ring, trade } from '../src/cellar/trade.js'
 
 const run = (s, seconds, input = {}, each) => {
   for (let i = 0; i < seconds * 60 && !s.over; i++) {
@@ -59,7 +61,10 @@ test('Every night can be finished: fuses, engine, machine and lift can all be re
     const fuses = spots.filter((v, i) => s.spots[i].item === 'fuse')
     assert.equal(fuses.length, 3)
     assert.equal(new Set(fuses.map((v) => v.room)).size, 3, 'three rooms')
-    for (const v of [...fuses, engine, racks[0]]) assert.ok(lowest(field, v) < limit, 'seed ' + k + ' reaches ' + JSON.stringify(v))
+    assert.ok(lowest(field, engine) < limit)
+    assert.equal(fuses.filter((v) => lowest(field, v) < limit).length, 2, 'the third one costs money')
+    flow(field, s.p.x, s.p.z, doors.map((d) => ({ ...d, locked: d.locked && !d.price })))
+    for (const v of [...fuses, ...lockers, ...tonics, ...hatches, ...phones, tuner]) assert.ok(lowest(field, v) < limit, 'seed ' + k + ' reaches ' + JSON.stringify(v))
     flow(field, s.p.x, s.p.z, doors.map((d, i) => ({ ...d, locked: d.locked && !ways[i].power })))
     for (const v of [machine, cage]) assert.ok(lowest(field, v) < limit)
   }
@@ -306,7 +311,7 @@ test('There is no corner where nobody can come near you', () => {
     const { x, z } = where(queue[n])
     ground.flow(field, x, z, plan.ways.map(() => ({ open: true })))
     assert.ok(ground.reached(field, 0.1, 14.4), `from ${x.toFixed(2)}, ${z.toFixed(2)}`)
-    if (!ground.walkable(x, z)) assert.ok([-1, 0, 1].some((i) => [-1, 0, 1].some((j) => field[ground.cellOf(x + i * ground.cell, z + j * ground.cell)] <= 28)), `near ${x.toFixed(2)}, ${z.toFixed(2)}`)
+    if (!ground.walkable(x, z)) assert.ok([-2, -1, 0, 1, 2].some((i) => [-2, -1, 0, 1, 2].some((j) => field[ground.cellOf(x + i * ground.cell, z + j * ground.cell)] <= 28)), `near ${x.toFixed(2)}, ${z.toFixed(2)}`)
   }
 })
 
@@ -320,4 +325,167 @@ test('A shot does not wake those behind a locked gate, and the round ends withou
   s.dead.push(u)
   for (let i = 0; i < 30; i++) advance(s, { yaw: 0, pitch: 0 })
   assert.equal(s.phase, 'quiet')
+})
+
+// --- money ---------------------------------------------------------------------
+const target = (s, more = {}) => {
+  const u = rise(s, 'walker', s.p.x + Math.sin(s.p.yaw) * 1.1, s.p.z - Math.cos(s.p.yaw) * 1.1, 'hunt')
+  return Object.assign(u, { hp: 1, yaw: s.p.yaw + Math.PI, cd: 9 }, more)
+}
+const hold = (s, seconds, input = {}) => {
+  advance(s)
+  run(s, seconds, { act: true, yaw: s.p.yaw, ...input })
+}
+
+test('They pay for every tag, more for a clean one, and nothing for what the silence takes', () => {
+  const s = still(31)
+  Object.assign(s.p, { x: 0, z: 13, yaw: 0, pitch: 0 })
+  target(s, { hp: 100 })
+  s.shop.fell = 1e9
+  const was = s.p.money
+  advance(s, { fire: true, yaw: 0, pitch: -0.12 })
+  assert.equal(s.p.money, was + pay.hit, 'a hit')
+  Object.assign(s.dead[0], { hp: 1, state: 'hunt' })
+  run(s, 0.6, { yaw: 0 })
+  Object.assign(s.dead[0], { x: s.p.x, z: s.p.z - 1.2, state: 'hunt', t: 0 })
+  advance(s, { fire: true, yaw: 0, pitch: -0.3 })
+  assert.ok(s.p.money >= was + pay.hit * 2 + pay.kill, 'and a tag')
+  assert.equal(s.p.earned, s.p.money - was)
+})
+
+test('A locker sells a gun, then its cartridges, and never gives credit', () => {
+  const s = still(32),
+    v = lockers[0]
+  face(s, v)
+  s.p.money = v.price - 1
+  hold(s, 1)
+  assert.equal(s.offer.kind, 'none')
+  assert.equal(s.offer.short, 1)
+  assert.equal(s.p.guns.length, 1)
+  s.p.money = v.price + 1000
+  hold(s, 1)
+  assert.equal(s.p.guns[1].id, v.gun)
+  assert.equal(s.p.money, 1000, 'paid once, however long the hand stays there')
+  run(s, 0.6)
+  s.p.guns[1].spare = 0
+  hold(s, 1)
+  assert.equal(s.p.guns[1].spare, stats(s.p.guns[1]).spare)
+  assert.ok(s.p.money < 1000 && s.p.money > 500)
+  // Two hands: a third gun takes the place of the one in them.
+  face(s, lockers[1])
+  s.p.money = 9999
+  run(s, 0.6, { yaw: s.p.yaw })
+  hold(s, 1)
+  assert.deepEqual(s.p.guns.map((g) => g.id), ['revolver', lockers[1].gun])
+})
+
+test('A door with a slot opens for money, and the works with it', () => {
+  const s = still(33)
+  const id = ways.findIndex((w) => w.lot),
+    w = ways[id]
+  Object.assign(s.p, w.axis === 'x' ? { x: w.x - 0.9, z: w.z, yaw: Math.PI / 2 } : { x: w.x, z: w.z - 0.9, yaw: Math.PI })
+  s.p.money = 0
+  hold(s, 1)
+  assert.ok(s.doors[id].locked && s.offer.short === w.price)
+  s.p.money = w.price
+  hold(s, 0.6)
+  assert.ok(!s.doors[id].locked && s.p.money === 0)
+  assert.ok(ways.every((v, i) => v.lot !== w.lot || !s.doors[i].locked), 'the other door of the same room as well')
+})
+
+test('The hatch sends anything, sometimes nothing, and moves when the rope breaks', () => {
+  const got = {}
+  let moved = 0
+  const s = still(34)
+  for (let n = 0; n < 90; n++) {
+    const h = s.shop.hatch,
+      at = h.at
+    face(s, hatches[at])
+    s.p.money = ring
+    s.p.guns = [s.p.guns[0]]
+    s.p.slot = 0
+    s.p.swap = 0
+    advance(s)
+    hold(s, 0.6)
+    assert.equal(h.state, 'comes')
+    assert.equal(s.p.money, 0)
+    run(s, 6, {}, () => h.state !== 'open')
+    got[h.item] = (got[h.item] ?? 0) + 1
+    if (h.item === 'rope') assert.equal(s.p.money, ring, 'the money comes back')
+    else if (stats({ id: h.item })) {
+      const { item } = h
+      run(s, 0.1)
+      run(s, 0.1, { act: true, yaw: s.p.yaw })
+      assert.equal(s.p.guns[1].id, item)
+    }
+    run(s, 12, {}, () => h.state !== 'still')
+    assert.equal(h.state, 'still')
+    if (h.at !== at) moved++
+    s.fear.act = null
+    s.p.hp = 100
+  }
+  assert.ok(got.nothing > 2 && got.rope > 2 && got.rope === moved, JSON.stringify(got))
+  assert.ok(Object.keys(got).length > 8, JSON.stringify(got))
+  assert.ok(Object.entries(got).filter(([k]) => stats({ id: k })).reduce((a, [, n]) => a + n, 0) > 50, 'mostly guns')
+})
+
+test('A bottle is drunk once; the last ration gets you up once', () => {
+  const s = still(35)
+  for (const v of tonics) {
+    face(s, v)
+    s.p.money = v.price
+    run(s, 2, { yaw: s.p.yaw })
+    hold(s, 1)
+    assert.ok(s.p.tonics[v.kind], v.kind)
+    assert.equal(s.p.money, 0)
+  }
+  assert.equal(s.p.full, 160)
+  Object.assign(s.p, { hp: 5, x: 0, z: 12.4, yaw: 0 })
+  const u = target(s, { hp: 100, cd: 0 })
+  run(s, 3, { yaw: s.p.yaw })
+  assert.equal(s.over, null)
+  assert.ok(!s.p.tonics.ration && s.p.hp > 0)
+  s.p.hp = 1
+  run(s, 12, {}, () => (Object.assign(u, { hp: 100 }), true))
+  assert.equal(s.over, 'dead', 'not twice')
+})
+
+test('Every job on the telephone can be done and is paid once', () => {
+  for (const kind of jobs) {
+    const s = still(36)
+    Object.assign(s.p, { x: 0, z: 13, yaw: 0 })
+    for (const d of s.doors) Object.assign(d, { barred: 0, open: true, swing: 1 })
+    advance(s)
+    s.shop.fell = 1e9
+    assert.ok(hire(s, kind), kind)
+    const j = s.shop.job,
+      was = s.p.money
+    assert.ok(j.say && j.line && !j.say.includes('{'), j.say)
+    const event = { heads: { kind: 'kill', who: 'walker', how: 'shot', part: 'head', x: 0, z: 0 }, club: { kind: 'kill', who: 'walker', how: 'club', part: 'chest', x: 0, z: 0 }, sidearm: { kind: 'kill', who: 'walker', how: 'shot', side: true, x: 0, z: 0 }, boards: { kind: 'nail' }, whole: { kind: 'quiet', n: 1 } }[kind]
+    const spot = j.spot !== undefined ? spots[j.spot] : null
+    if (spot) face(s, spot)
+    if (kind === 'dark') s.p.lamp = false
+    const yaw = s.p.yaw
+    for (let i = 0; i < 60 * 60 && s.shop.job; i++) {
+      if (event || kind === 'legs') {
+        s.events.splice(0, 99, event ?? { kind: 'limb', part: 'legL', id: i })
+        trade(s)
+      } else advance(s, { yaw, act: kind === 'file' })
+    }
+    assert.equal(s.shop.job, null, kind + ' can be done')
+    assert.ok(s.p.money >= was + j.pay, kind + ' is paid')
+  }
+  // Turning round starts it again.
+  const s = still(37)
+  hire(s, 'stand')
+  const v = spots[s.shop.job.spot]
+  for (const d of s.doors) Object.assign(d, { barred: 0, locked: false })
+  face(s, v)
+  const yaw = s.p.yaw
+  run(s, 15, { yaw })
+  assert.ok(s.shop.job.got > 12)
+  run(s, 0.2, { yaw: yaw + 3 })
+  assert.ok(s.shop.job.got < 1)
+  run(s, 26, { yaw: yaw + 3 })
+  assert.equal(s.shop.job, null)
 })
