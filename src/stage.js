@@ -33,7 +33,8 @@ function frame(now) {
   if (!view) return
   raf = requestAnimationFrame(frame)
   if (document.hidden) return
-  const dt = Math.min(0.05, (now - last) / 1000)
+  // A frame can carry an older time than the moment the view was shown.
+  const dt = Math.max(0, Math.min(0.05, (now - last) / 1000))
   last = now
   // A still picture costs nothing: only draw when the view says it moved.
   const moving = view.step(dt)

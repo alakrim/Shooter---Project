@@ -108,7 +108,10 @@ export async function createHands() {
     },
     drift = { x: 0, y: 0 },
     was = { yaw: 0, pitch: 0, id: '', ammo: 0 },
-    v = new T.Vector3()
+    v = new T.Vector3(),
+    v4 = new T.Quaternion(),
+    calmQ = new T.Quaternion(),
+    e = new T.Euler(0, 0, 0, 'YXZ')
   let kick = 0,
     kickV = 0,
     since = 9,
@@ -215,17 +218,20 @@ export async function createHands() {
       at6[3] -= runs * (long ? 0.25 : 0.4)
       at6[1] -= (work * 0.16 + dip * 0.34 + low2 * 0.2) * 1
       at6[3] -= work * 0.5 + dip * 0.8
-      // A blow with whatever is in the hand.
+      // A blow with whatever is in the hand. The arms do not turn as far as the gun does.
+      let bent = 0
       if (p.swing > 0) {
         const q = 1 - p.swing / club.every
         const back = bump(0, 0.14, 0.15, 0.24, q),
           hit = bump(0.15, 0.27, 0.36, 0.85, q)
-        at6[0] += back * 0.06 - hit * 0.13
+        calmQ.setFromEuler(e.set(at6[3] + hit * (long ? 0.3 : 0.1), at6[4], at6[5]))
+        at6[0] += back * 0.06 - hit * (long ? 0.05 : 0.1)
         at6[1] += back * 0.09 - hit * 0.02
-        at6[2] += back * 0.08 - hit * 0.2
+        at6[2] += back * 0.08 - hit * (long ? 0.06 : 0.12)
         at6[3] += back * 0.7 - hit * 0.55
         at6[4] += hit * 0.75
         at6[5] += hit * 0.5
+        bent = max(back * 0.6, hit * (long ? 0.95 : 0.8))
       }
       // Loading: q goes from 0 to 1, or is below 0.
       const q = p.load > 0 && was.id === item.id ? 1 - p.load / self.reload : -1
@@ -290,8 +296,12 @@ export async function createHands() {
       }
       gun.position.set(at6[0], at6[1], at6[2])
       gun.rotation.set(at6[3], at6[4], at6[5])
-      right.place(dt, rightOff)
-      left.place(dt, leftOff)
+      if (bent) {
+        calmQ.premultiply(v4.copy(gun.quaternion).invert())
+        v4.identity().slerp(calmQ, bent)
+      }
+      right.place(dt, rightOff, bent && v4)
+      left.place(dt, leftOff, bent && mech && v4)
       if (due && since >= due.after) {
         brass.out(due, gun)
         due = 0

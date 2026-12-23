@@ -96,7 +96,7 @@ export function createThings(file, maps) {
 
 // Spent brass. It belongs to the hands, so it is gone before it could land.
 export function createBrass(hull) {
-  const material = treat(new T.MeshStandardMaterial({ color: 0xa8843e, roughness: 0.42 }), { packed: false, key: 'brass', extra: { head: 'uniform vec3 uSpill, uLens;\n', finish: spill } })
+  const material = treat(new T.MeshStandardMaterial({ color: 0x6f5a33, roughness: 0.36 }), { packed: false, key: 'brass', extra: { head: 'uniform vec3 uSpill, uLens;\n', finish: spill } })
   const tube = new T.CylinderGeometry(0.92, 1, 1, 9, 1).rotateX(Math.PI / 2)
   tube.boundingSphere = everywhere
   const all = Array.from({ length: 7 }, (_, i) => {
@@ -202,7 +202,8 @@ export function createArm(file, side, maps) {
       wear()
     },
     // `off`: how far from where it belongs, x y z and turns about them.
-    place(dt, off) {
+    // `turn`: how the arm turns in the hand, because the elbow stays behind.
+    place(dt, off, turn) {
       m = min(1, m + dt * pace)
       const k = m * m * (3 - 2 * m),
         a = grips[from],
@@ -210,6 +211,7 @@ export function createArm(file, side, maps) {
       between.value = k
       group.position.lerpVectors(a.at, b.at, k)
       group.quaternion.slerpQuaternions(a.turn, b.turn, k)
+      if (turn) group.quaternion.premultiply(turn)
       if (!off) return
       group.position.x += off[0]
       group.position.y += off[1]
