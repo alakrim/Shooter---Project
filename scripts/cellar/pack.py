@@ -142,7 +142,32 @@ j += b' ' * (-len(j) % 4)
 os.makedirs(out, exist_ok=True)
 open(out + '/house.bin', 'wb').write(struct.pack('<I', len(j)) + j + b''.join(blocks))
 print('house', nv, 'vertices', ni // 3, 'triangles', len(meshes), 'meshes', os.path.getsize(out + '/house.bin') // 1024, 'KB')
+
+
+def shut(light, plan):
+    """The night sky finds hairlines between two walls that nobody sees. In a
+    room without a hole to the sky nothing may be brighter than the dark is,
+    except near a doorway of a room that has one."""
+    pos, value = light['position'], light['map'][..., 0]
+    x, z, y = pos[..., 0], -pos[..., 1], pos[..., 2]
+    most = 0.034 ** 0.25  # DARK in light.py
+    open_ = {r['id'] for r in plan['rooms'] if r.get('sky') or r.get('open') or r.get('windows')}
+    for r in plan['rooms']:
+        if r['id'] in open_:
+            continue
+        near = np.zeros(value.shape, np.float32)
+        for w in plan['ways']:
+            if r['id'] in (w['a'], w['b']) and open_ & {w['a'], w['b']}:
+                near = np.maximum(near, np.clip((7 - np.hypot(x - w['x'], z - w['z'])) / 4, 0, 1))
+        inside = light['cover'] & (x > r['x0'] - 0.35) & (x < r['x1'] + 0.35) & (z > r['z0'] - 0.35) & (z < r['z1'] + 0.35) & (y < r['h'] + 0.6)
+        for o in plan['rooms']:
+            if o['id'] in open_:
+                inside &= ~((x > o['x0']) & (x < o['x1']) & (z > o['z0']) & (z < o['z1']))
+        value[inside] = np.minimum(value[inside], most + (1 - most) * near[inside])
+
+
 if light['map'] is not None:
+    shut(light, json.load(open(plan)))
     m = (np.clip(light['map'], 0, 1) * 255 + 0.5).astype(np.uint8)
     Image.fromarray(m, 'RGBA').save(out + '/light.webp', lossless=True, exact=True, method=4)
     print('light', m.shape, os.path.getsize(out + '/light.webp') // 1024, 'KB')
