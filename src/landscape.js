@@ -4,6 +4,7 @@ import * as T from 'three'
 import { random, cover, objectives, clamp } from './battle.js'
 import { height, craters, gridZ, reserveLine, linkX, links } from './ground.js'
 import { field, raidPost } from './navigation.js'
+import { wire } from './bases.js'
 import { Model, rounded, shard } from './models.js'
 import { aftermath, patchWall } from './aftermath.js'
 
@@ -297,20 +298,13 @@ function obstacles(tile, r, pick) {
     m.add(gravel, x + 0.124 * Math.sin(a), y, z + 0.124 * Math.cos(a), 0.052, 0.052, 0.04, 0x826245)
   }
   for (const s of [-1, 1]) {
-    for (const [x0, z0, len] of [
-      [-50, 11, 7],
-      [-34, 11, 7],
-      [-20, 14, 5],
-      [-10, 9, 6],
-      [4, 21.8, 6],
-      [9, 11, 8],
-      [23, 14, 4],
-      [32, 11, 6],
-      [40, 18, 6],
-      [47, 7, 5],
-    ]) {
+    for (const w of wire) {
+      if ((w.side ? -1 : 1) !== s) continue
+      const x0 = s > 0 ? w.x0 : -w.x1,
+        z0 = Math.abs(w.z),
+        len = w.x1 - w.x0
       const z = z0 * s
-      const n = len * 11
+      const n = Math.floor(len * 11)
       const point = (j) => {
         const x = s * (x0 + j / 11),
           angle = j * 0.614

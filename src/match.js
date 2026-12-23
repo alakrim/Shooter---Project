@@ -37,8 +37,9 @@ export const valid = (orders) =>
               (v.watch === undefined || validWatch(v.watch)) &&
               (v.order === undefined || validDirective(v.order, false)),
           ))) &&
-      (p.wait === undefined || [0, 20, 40].includes(p.wait)) &&
-      (p.flag === undefined || ['A', 'B', 'C'].includes(p.flag)) &&
+      (p.wait === undefined || [0, 20, 40, -1].includes(p.wait)) &&
+      (p.how === undefined || ['quiet', 'steady', 'fast'].includes(p.how)) &&
+      (p.flag === undefined || ['A', 'B', 'C', 'D'].includes(p.flag)) &&
       (p.tactic === undefined || tactics.includes(p.tactic)),
   )
 const num = (x) => (Number.isFinite(x) ? x : 0)

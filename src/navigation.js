@@ -1,9 +1,10 @@
 import { height } from './ground.js'
+import { homePost, raidPost, works } from './bases.js'
+export { homePost, raidPost } from './bases.js'
 export const clamp = (n, a, b) => Math.max(a, Math.min(n, b))
 export const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
 // The planning canvas includes an unplayable margin for labels and controls.
 export const field = { width: 168, depth: 154, x: 72, z: 66, deployX: 67, front: 27, rear: 52 }
-export const raidPost = { name: 'D', site: 'Command post', x: 9, z: -47 }
 export const objectives = [
   { name: 'A', site: 'Quarry', x: -48, z: 7 },
   { name: 'B', site: 'Relay', x: 0, z: 0 },
@@ -24,8 +25,10 @@ export const opposing = () => [
   { x: -58, z: -36 },
   { x: -42, z: -44 },
 ]
+// Every place an order can name: the three sites and the two command posts.
+export const sites = [...objectives, homePost, raidPost]
 export const route = (p) =>
-  objectives.find((f) => f.name === p.flag) ??
+  sites.find((f) => f.name === p.flag) ??
   objectives.reduce((a, b) => (distance(a, p) <= distance(b, p) ? a : b))
 export const cover = []
 for (const side of [-1, 1]) {
@@ -90,6 +93,7 @@ for (const sign of [-1, 1]) {
   ])
     cover.push({ x: x * sign, z: z * sign, w, d, h, kind })
 }
+cover.push(...works(0), ...works(1))
 cover.forEach((c, id) => {
   c.id = id
   c.top = height(c.x, c.z) + c.h

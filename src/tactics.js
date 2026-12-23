@@ -44,7 +44,7 @@ export function validDirective(d, campaign = false) {
   if (d === undefined || d === null) return true
   if (typeof d !== 'object' || Array.isArray(d)) return false
   if (d.action !== undefined && !soldierActions.includes(d.action)) return false
-  if (d.flag !== undefined && !['A', 'B', 'C'].includes(d.flag)) return false
+  if (d.flag !== undefined && !['A', 'B', 'C', 'D'].includes(d.flag)) return false
   if (d.via !== undefined) {
     if (
       !Array.isArray(d.via) ||
