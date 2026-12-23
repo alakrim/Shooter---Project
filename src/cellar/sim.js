@@ -1,0 +1,1137 @@
+import { cage, engine, gaps, holes, machine, props, racks, rooms, spots, start, ways } from './plan.js'
+import { ahead, body, cellOf, cols, doorOf, flow, limit, move, ray, reached, roomAt, rows, sees, shut } from './ground.js'
+import { arms, club, longGuns } from './arms.js'
+import { notes } from './notes.js'
+
+// Everything that happens in the cellar, sixty times a second and without a
+// screen. The view reads this state; it never changes it.
+export const step = 1 / 60
+const { PI, abs, atan2, cos, exp, floor, hypot, max, min, round, sin, sqrt } = Math
+const wrap = (a) => atan2(sin(a), cos(a))
+const clamp = (v, a, b) => max(a, min(b, v))
+export const distance = (a, b) => hypot(a.x - b.x, a.z - b.z)
+export const eye = 1.62
+const far = { x: -200, z: -200 }
+
+function random(seed) {
+  let a = seed >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+// --- the dead ----------------------------------------------------------------
+// Speeds in metres a second. `wind` is the warning before a blow lands.
+export const kinds = {
+  walker: { hp: (n) => 88 + 14 * n, speed: [0.72, 1.15], reach: 1.05, hurt: 24, wind: 0.5, rest: 0.8, turn: 2.8, bang: 12 },
+  runner: { hp: (n) => 58 + 9 * n, speed: [3.7, 4.3], reach: 1.1, hurt: 16, wind: 0.3, rest: 0.5, turn: 5.5, bang: 9 },
+  dodger: { hp: (n) => 74 + 10 * n, speed: [2.3, 2.7], reach: 1.1, hurt: 20, wind: 0.34, rest: 0.6, turn: 6, bang: 0 },
+  crawler: { hp: (n) => 42 + 7 * n, speed: [2.9, 3.4], reach: 0.95, hurt: 14, wind: 0.24, rest: 0.55, turn: 9, bang: 6 },
+  stoker: { hp: (n) => 620 + 130 * n, speed: [1.25, 1.35], reach: 1.5, hurt: 48, wind: 0.75, rest: 1.1, turn: 1.9, bang: 400 },
+  matron: { hp: () => 320, speed: [2.5, 2.7], reach: 1.15, hurt: 42, wind: 0.05, rest: 0.4, turn: 12, bang: 400 },
+}
+// Parts of a body, as bits in `gone`.
+export const part = { head: 1, armL: 2, armR: 4, legL: 8, legR: 16 }
+const limbs = ['head', 'armL', 'armR', 'legL', 'legR']
+
+// Who comes in a round, in order. The first ones teach you the new one.
+export function wave(n, rng = () => 0.5) {
+  const count = {
+    walker: min(18, 3 + round(n * 1.7)),
+    crawler: n < 2 ? 0 : min(9, 1 + floor((n - 2) * 0.9)),
+    runner: n < 3 ? 0 : min(10, 1 + floor((n - 3) * 1.1)),
+    dodger: n < 4 ? 0 : min(8, 1 + floor((n - 4) * 0.8)),
+    stoker: n >= 5 && n % 3 === 2 ? 1 + floor(n / 9) : 0,
+  }
+  const rest = []
+  for (const [k, c] of Object.entries(count)) for (let i = 0; i < c; i++) rest.push(k)
+  for (let i = rest.length - 1; i > 0; i--) {
+    const j = floor(rng() * (i + 1))
+    ;[rest[i], rest[j]] = [rest[j], rest[i]]
+  }
+  // Two slow ones open every round.
+  for (let i = 0; i < 2; i++) {
+    const k = rest.indexOf('walker', i)
+    if (k > i) [rest[i], rest[k]] = [rest[k], rest[i]]
+  }
+  return rest
+}
+export const together = (n) => min(10, 3 + n)
+
+let serial = 0
+function rise(s, kind, x, z, state, more = {}) {
+  const k = kinds[kind],
+    hp = k.hp(s.round)
+  const u = {
+    id: ++serial, kind, x, z, y: 0, yaw: 0, hp, full: hp, state, t: 0, gone: 0, low: false, high: 0,
+    speed: k.speed[0] + (k.speed[1] - k.speed[0]) * s.rng(), pace: 0, seed: s.rng(), look: s.rng() * 4 | 0, cd: 0, calm: 0, wait: 0, vx: 0, vz: 0,
+    limb: { head: hp * 0.55, armL: hp * 0.42, armR: hp * 0.42, legL: hp * 0.6, legR: hp * 0.6 },
+    ...more,
+  }
+  u.yaw = more.yaw ?? s.rng() * 2 * PI
+  s.dead.push(u)
+  return u
+}
+
+// --- the game ----------------------------------------------------------------
+export function create(seed = floor(Math.random() * 2 ** 32)) {
+  const rng = random(seed)
+  serial = 0
+  const s = {
+    seed, rng, tick: 0, time: 0, round: 0, phase: 'quiet', until: 26, queue: [], next: 0, killed: 0, shots: 0, hits: 0, over: null,
+    p: {
+      ...start, pitch: 0, vx: 0, vz: 0, hp: 100, breath: 1, spent: false, lamp: true, cell: 1, cells: 0, dressings: 1, slot: 0, cd: 0, load: 0, swing: 0, swap: 0,
+      guns: [{ id: 'revolver', ammo: 6, spare: 24 }], moving: 0, running: false, bob: 0, hurt: -9, by: null, dark: 0, act: null,
+    },
+    doors: ways.map((d) => ({ open: d.kind === 'arch', broken: d.kind === 'arch', barred: d.barred ?? 0, locked: !!(d.power || d.cell), hp: { iron: 320, gate: 240, double: 130, heap: 1 }[d.kind] ?? 100, swing: d.kind === 'arch' ? 1 : 0 })),
+    holes: holes.map((h, i) => ({ boards: i < 3 ? 3 : 1 + floor(rng() * 4), busy: 0 })),
+    spots: spots.map(() => ({ open: false, item: null, at: 0 })),
+    racks: racks.map(() => ({ gun: null })),
+    dead: [], events: [], fuses: 0, power: false, tone: true, lift: 'dead', liftAt: 0, notes: 0, field: new Uint16Array(cols * rows), sister: { next: 0 }, omen: { next: 40, last: '' }, noise: 0,
+  }
+  // The trench gun is always in the stores. The rest lie where they lie.
+  const guns = longGuns.slice(1)
+  racks.forEach((r, i) => {
+    const id = i ? guns.splice(floor(rng() * guns.length), 1)[0] : 'trenchgun'
+    if (id) s.racks[i].gun = { id, ammo: arms[id].magazine, spare: arms[id].found }
+  })
+  // Three fuses, in three rooms, none of them near the lift.
+  const away = spots.filter((v) => !['lift', 'office', 'south', 'boiler', 'chapel'].includes(v.room))
+  const taken = new Set()
+  while (taken.size < 3) {
+    const v = away[floor(rng() * away.length)]
+    if (taken.has(v.room)) continue
+    taken.add(v.room)
+    s.spots[v.id].item = 'fuse'
+  }
+  // Some of those who lie about are only lying about.
+  for (const b of props) {
+    if ((b.dead || b.kind === 'body') && rng() < (b.room === 'chapel' ? 0.75 : 0.45)) {
+      const a = (b.turn * PI) / 180
+      rise(s, 'walker', b.x, b.z, 'sleep', { yaw: a, bed: b.dead ? 0.62 : 0, prop: b.id })
+    }
+  }
+  flow(s.field, s.p.x, s.p.z, s.doors)
+  return s
+}
+const tell = (s, kind, more) => s.events.push({ kind, ...more })
+
+export const lampAt = (s) => (s.p.lamp && s.p.dark <= 0 ? (s.p.cell > 0.2 ? 1 : 0.35 + s.p.cell * 3.25) : 0)
+// Is the beam on this spot?
+export function lit(s, u, wide = 0.4) {
+  const p = s.p
+  if (!lampAt(s)) return false
+  const d = distance(u, p)
+  if (d > 15) return false
+  if (d > 0.5 && abs(wrap(atan2(u.x - p.x, p.z - u.z) - p.yaw)) > wide) return false
+  return sees(p.x, p.z, u.x, u.z, s.doors)
+}
+const seen = (s, u) => abs(wrap(atan2(u.x - s.p.x, s.p.z - u.z) - s.p.yaw)) < 0.72 && distance(u, s.p) < 26 && sees(s.p.x, s.p.z, u.x, u.z, s.doors)
+
+function loud(s, x, z, r) {
+  s.noise = max(s.noise, r)
+  for (const u of s.dead) if (u.state === 'sleep' && hypot(u.x - x, u.z - z) < r * 0.45) wake(s, u)
+}
+function wake(s, u) {
+  u.state = 'rise'
+  u.t = 0
+  tell(s, 'rise', { id: u.id, x: u.x, z: u.z, bed: u.bed })
+}
+
+export function hurt(s, amount, from) {
+  const p = s.p
+  if (s.over || p.hp <= 0) return
+  p.hp -= amount
+  p.hurt = s.time
+  p.by = from ? atan2(from.x - p.x, p.z - from.z) : null
+  p.act = null
+  tell(s, 'hurt', { amount, x: p.x, z: p.z, kind2: from?.kind })
+  if (p.hp <= 0) {
+    p.hp = 0
+    s.over = 'dead'
+    s.by = from?.kind ?? null
+    tell(s, 'over', { how: 'dead' })
+  }
+}
+
+// --- what a hand can reach ---------------------------------------------------
+// The thing in front of you, what it would do and how long it takes to hold.
+export function reachable(s) {
+  const p = s.p,
+    best = { score: 0.62, it: null }
+  const offer = (x, z, it, reach = 1.5, wide = 0.95) => {
+    const d = hypot(x - p.x, z - p.z)
+    if (d > reach) return
+    const off = d < 0.35 ? 0 : abs(wrap(atan2(x - p.x, p.z - z) - p.yaw))
+    if (off > wide) return
+    const score = d * 0.32 + off * 0.3
+    if (score < best.score) Object.assign(best, { score, it })
+  }
+  ways.forEach((w, id) => {
+    const d = s.doors[id]
+    if (w.kind === 'arch' || d.broken || abs(w.x - p.x) > 2.4 || abs(w.z - p.z) > 2.4) return
+    // Aim at the nearest part of the leaf, not its middle.
+    const x = w.axis === 'z' ? clamp(p.x, w.x0 + 0.2, w.x1 - 0.2) : w.x,
+      z = w.axis === 'x' ? clamp(p.z, w.z0 + 0.2, w.z1 - 0.2) : w.z
+    if (d.barred > 0) offer(x, z, { kind: 'pry', id, need: d.barred, text: w.kind === 'heap' ? 'Clear the way' : 'Break it open' })
+    else if (d.locked) offer(x, z, { kind: 'none', id, need: 0, text: w.power ? 'No power' : 'Locked. Something is in there' })
+    else if (!d.open) offer(x, z, { kind: 'open', id, need: 0, text: 'Open' })
+    else if (w.kind !== 'heap' && hypot(p.x - w.x, p.z - w.z) > 0.62) offer(w.x, w.z, { kind: 'shut', id, need: 0, text: 'Shut the door' }, 1.5, 0.8)
+  })
+  spots.forEach((v, id) => {
+    if (!s.spots[id].open) offer(v.x, v.z, { kind: 'search', id, need: 0.8, text: 'Search' })
+  })
+  racks.forEach((r, id) => {
+    const g = s.racks[id].gun
+    if (g) offer(r.x, r.z, { kind: 'take', id, need: 0, text: 'Take the ' + arms[g.id].name.replace(/^(Trench|Lewis|Revolver)/, (w) => w.toLowerCase()).replace('lewis', 'Lewis') }, 1.6)
+  })
+  holes.forEach((h, id) => {
+    const at = s.holes[id]
+    if (at.boards < 5 && !s.dead.some((u) => u.hole === id && u.state === 'climb')) offer(h.x, h.z, { kind: 'nail', id, need: 0.85, text: 'Nail it shut' }, 1.45, 0.7)
+  })
+  if (!s.power) offer(engine.x, engine.z, s.fuses < 3 ? { kind: 'none', need: 0, text: 'It needs ' + ['three fuses', 'two more fuses', 'one more fuse'][s.fuses] } : { kind: 'start', need: 4, text: 'Start the engine' }, 1.8)
+  else if (s.tone) offer(machine.x, machine.z, { kind: 'stop', need: 5, text: 'Stop the machine' }, 1.8)
+  if (s.power && s.lift !== 'coming') offer(cage.x, cage.z, s.lift === 'here' ? { kind: 'leave', need: 1.6, text: 'Go up' } : { kind: 'call', need: 0, text: 'Call the lift' }, 2)
+  return best.it
+}
+function loot(s, id) {
+  const p = s.p,
+    at = s.spots[id]
+  let item = at.item
+  at.item = null
+  if (!item) {
+    const g = p.guns.reduce((a, b) => (a.spare / arms[a.id].spare < b.spare / arms[b.id].spare ? a : b))
+    const thin = 1 - g.spare / arms[g.id].spare
+    const odds = { rounds: 34 + 50 * thin, dressing: p.dressings ? 7 : p.hp < 60 ? 30 : 16, cell: p.cells ? 5 : p.cell < 0.4 ? 40 : 15, note: s.notes < notes.length ? 13 : 0, rat: 5, nothing: 11 }
+    let roll = s.rng() * Object.values(odds).reduce((a, b) => a + b)
+    item = Object.keys(odds).find((k) => (roll -= odds[k]) < 0) ?? 'nothing'
+  }
+  const v = spots[id]
+  if (item === 'fuse') s.fuses++
+  if (item === 'dressing') p.dressings = min(3, p.dressings + 1)
+  if (item === 'cell') p.cells = min(3, p.cells + 1)
+  let gun
+  if (item === 'rounds') {
+    // Whatever you are shortest of.
+    const g = p.guns.reduce((a, b) => (a.spare / arms[a.id].spare < b.spare / arms[b.id].spare ? a : b))
+    g.spare = min(arms[g.id].spare, g.spare + arms[g.id].found)
+    gun = g.id
+  }
+  tell(s, 'loot', { item, gun, x: v.x, z: v.z, spot: id, note: item === 'note' ? s.notes++ : undefined })
+}
+function perform(s, it) {
+  const p = s.p,
+    d = s.doors[it.id]
+  if (it.kind === 'pry') {
+    d.barred = 0
+    d.open = true
+    if (ways[it.id].kind === 'heap') d.broken = true
+    tell(s, 'door', { id: it.id, x: ways[it.id].x, z: ways[it.id].z, how: 'pry' })
+    loud(s, p.x, p.z, 14)
+  }
+  if (it.kind === 'open' || it.kind === 'shut') {
+    if (it.kind === 'shut' && s.dead.some((u) => u.hp > 0 && distance(u, ways[it.id]) < 0.75)) return
+    d.open = it.kind === 'open'
+    tell(s, 'door', { id: it.id, x: ways[it.id].x, z: ways[it.id].z, how: it.kind })
+  }
+  if (it.kind === 'search') {
+    Object.assign(s.spots[it.id], { open: true, at: s.round })
+    loot(s, it.id)
+  }
+  if (it.kind === 'take') {
+    const g = s.racks[it.id].gun
+    s.racks[it.id].gun = p.guns[1] ?? null
+    p.guns[1] = g
+    p.slot = 1
+    p.load = 0
+    p.swap = 0.5
+    tell(s, 'take', { gun: g.id, x: p.x, z: p.z })
+  }
+  if (it.kind === 'nail') {
+    s.holes[it.id].boards++
+    tell(s, 'nail', { x: holes[it.id].x, z: holes[it.id].z, id: it.id })
+  }
+  if (it.kind === 'start') {
+    s.power = true
+    ways.forEach((w, k) => {
+      if (w.power) s.doors[k].locked = false
+    })
+    tell(s, 'power', { x: engine.x, z: engine.z })
+    loud(s, p.x, p.z, 40)
+    // It wakes the house.
+    s.queue.push(...wave(max(2, s.round - 1), s.rng).slice(0, 6))
+    s.phase = 'wave'
+  }
+  if (it.kind === 'stop') {
+    s.tone = false
+    s.queue.length = 0
+    s.phase = 'silence'
+    s.until = 9
+    for (const u of s.dead) if (u.hp > 0 && u.kind !== 'matron' && u.state !== 'sleep') die(s, u, 0, 0, 'tone')
+    tell(s, 'silence', { x: machine.x, z: machine.z })
+  }
+  if (it.kind === 'call') {
+    s.lift = 'coming'
+    s.liftAt = s.time + (s.tone ? 75 : 45)
+    s.queue.push(...wave(s.round + 1, s.rng).slice(0, 8 + s.round))
+    if (s.phase === 'quiet') s.phase = 'wave'
+    tell(s, 'lift', { x: cage.x, z: cage.z, how: 'called' })
+  }
+  if (it.kind === 'leave') {
+    s.over = s.tone ? 'out' : 'done'
+    tell(s, 'over', { how: s.over })
+  }
+}
+
+// --- shooting ----------------------------------------------------------------
+// Capsules of a body: name, from, to, radius. The view replaces this with the
+// bones it actually draws.
+export function anatomy(u) {
+  const f = { x: sin(u.yaw), z: -cos(u.yaw) },
+    r = { x: cos(u.yaw), z: sin(u.yaw) }
+  const big = u.kind === 'stoker' ? 1.22 : u.kind === 'matron' ? 1.1 : 1
+  const pt = (a, y, b = 0) => [u.x + f.x * a * big + r.x * b * big, u.y + y * big, u.z + f.z * a * big + r.z * b * big]
+  const up = u.high > 0.5 ? -1 : 1
+  if (u.kind === 'crawler' || u.low || u.state === 'sleep')
+    return [
+      ['head', pt(0.55, 0.36 * up), pt(0.62, 0.36 * up), 0.13], ['chest', pt(0.32, 0.34 * up), pt(-0.15, 0.32 * up), 0.17],
+      ['armL', pt(0.4, 0.3 * up, -0.2), pt(0.75, 0.06 * up, -0.34), 0.06], ['armR', pt(0.4, 0.3 * up, 0.2), pt(0.75, 0.06 * up, 0.34), 0.06],
+      ['legL', pt(-0.2, 0.3 * up, -0.12), pt(-0.7, 0.06 * up, -0.3), 0.08], ['legR', pt(-0.2, 0.3 * up, 0.12), pt(-0.7, 0.06 * up, 0.3), 0.08],
+    ]
+  const lean = u.kind === 'walker' ? 0.14 : u.kind === 'matron' ? 0 : 0.2,
+    out = u.state === 'attack' ? 0.5 : 0.24
+  return [
+    ['head', pt(lean * 1.5, 1.6), pt(lean * 1.5, 1.68), 0.12], ['chest', pt(0, 0.98), pt(lean, 1.4), 0.18],
+    ['armL', pt(lean, 1.38, -0.21), pt(out, 1.0, -0.26), 0.06], ['armR', pt(lean, 1.38, 0.21), pt(out, 1.0, 0.26), 0.06],
+    ['legL', pt(0, 0.92, -0.1), pt(0, 0.1, -0.12), 0.085], ['legR', pt(0, 0.92, 0.1), pt(0, 0.1, 0.12), 0.085],
+  ]
+}
+// Nearest approach of a ray and a segment: [distance along the ray, gap].
+function approach(o, d, a, b) {
+  const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2],
+    wx = o[0] - a[0], wy = o[1] - a[1], wz = o[2] - a[2]
+  const uu = ux * ux + uy * uy + uz * uz,
+    ud = ux * d[0] + uy * d[1] + uz * d[2],
+    wd = wx * d[0] + wy * d[1] + wz * d[2],
+    wu = wx * ux + wy * uy + wz * uz
+  const den = uu - ud * ud
+  let q = den < 1e-9 ? 0 : (wu - wd * ud) / den
+  q = clamp(q, 0, 1)
+  const t = max(0, q * ud - wd)
+  return [t, hypot(o[0] + d[0] * t - a[0] - ux * q, o[1] + d[1] * t - a[1] - uy * q, o[2] + d[2] * t - a[2] - uz * q)]
+}
+function trace(s, o, d, reach, magnet) {
+  const stop = ray(o[0], o[1], o[2], d[0], d[1], d[2], reach, s.doors)
+  const found = []
+  for (const u of s.dead) {
+    if (u.hp <= 0 || u.state === 'dig' || distance(u, { x: o[0], z: o[2] }) > stop + 1.5) continue
+    let best = null
+    for (const [name, a, b, r] of (s.anatomy ?? anatomy)(u)) {
+      if (u.gone & part[name]) continue
+      const [t, gap] = approach(o, d, a, b)
+      const slack = r + magnet * min(1, t / 6)
+      if (t < stop + 0.1 && gap < slack && (!best || gap / slack < best.gap)) best = { u, name, t, gap: gap / slack }
+    }
+    if (best) found.push(best)
+  }
+  return { stop, found: found.sort((a, b) => a.t - b.t) }
+}
+const worth = { head: 3.1, chest: 1, armL: 0.6, armR: 0.6, legL: 0.7, legR: 0.7 }
+export function wound(s, u, name, damage, d, how = 'shot') {
+  if (u.hp <= 0) return
+  const at = { id: u.id, x: u.x, z: u.z, part: name, dx: d[0], dz: d[2], how }
+  // Boiler plate, front and head. The back is only a man's back.
+  if (u.kind === 'stoker' && (name === 'chest' || name === 'head')) {
+    const back = d[0] * sin(u.yaw) - d[2] * cos(u.yaw) > 0.25
+    if (!back) {
+      damage *= name === 'head' ? 0.12 : 0.3
+      at.plate = true
+    } else damage *= 1.7
+  }
+  const total = damage * (at.plate ? 1 : worth[name])
+  u.hp -= total
+  u.limb[name] !== undefined && (u.limb[name] -= total)
+  tell(s, 'flesh', at)
+  if (u.kind === 'matron') {
+    if (u.hp <= 0 && !s.tone) return die(s, u, d[0], d[2], how)
+    if (u.hp <= 0) return vanish(s, u, 45)
+    return
+  }
+  if (u.state === 'sleep') wake(s, u)
+  if (name !== 'chest' && u.limb[name] <= 0 && !(u.gone & part[name]) && !at.plate) {
+    u.gone |= part[name]
+    tell(s, 'limb', at)
+    if (name === 'head') {
+      // Now and then the rest of him takes a while to notice.
+      if (u.hp > 0 || (how !== 'club' && s.rng() < 0.16)) {
+        u.hp = max(u.hp, 1)
+        u.state = 'headless'
+        u.t = 0
+        u.wait = 1.4 + s.rng() * 2
+        return
+      }
+    } else if (name.startsWith('leg') && !u.low && u.kind !== 'crawler' && u.hp > 0) {
+      u.low = true
+      u.state = 'fall'
+      u.t = 0
+    }
+  }
+  if (u.hp <= 0) return die(s, u, d[0], d[2], how)
+  // A heavy blow staggers everything but the big one.
+  if (total > u.full * 0.28 && u.kind !== 'stoker' && ['hunt', 'attack', 'dodge', 'leap', 'bang'].includes(u.state)) {
+    u.state = 'reel'
+    u.t = 0
+    u.cd = max(u.cd, 0.25)
+  }
+}
+function die(s, u, dx, dz, how) {
+  u.hp = 0
+  u.state = 'dead'
+  u.t = 0
+  u.dx = dx
+  u.dz = dz
+  if (u.hole !== undefined) s.holes[u.hole].busy = max(0, s.holes[u.hole].busy - 1)
+  if (how !== 'tone') s.killed++
+  tell(s, 'kill', { id: u.id, x: u.x, z: u.z, how, who: u.kind })
+}
+function fire(s, input) {
+  const p = s.p,
+    g = p.guns[p.slot],
+    a = arms[g.id]
+  g.ammo--
+  s.shots++
+  p.cd = a.every
+  const tight = input.aim ? 0.35 : 1 + p.moving * 0.8
+  const o = [p.x, eye, p.z]
+  tell(s, 'shot', { gun: g.id, x: p.x, z: p.z })
+  loud(s, p.x, p.z, 22)
+  const struck = new Map()
+  let any = false
+  for (let k = 0; k < (a.pellets ?? 1); k++) {
+    const yaw = p.yaw + (s.rng() + s.rng() - 1) * a.spread * tight,
+      pitch = p.pitch + (s.rng() + s.rng() - 1) * a.spread * tight
+    const d = [sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch)]
+    const { stop, found } = trace(s, o, d, 40, input.magnet ?? 0)
+    let left = a.through
+    for (const f of found) {
+      any = true
+      const fall = a.pellets ? clamp(1.25 - f.t / 11, 0.25, 1) : 1
+      const key = f.u.id + f.name
+      const v = struck.get(key) ?? { ...f, damage: 0, d }
+      v.damage += a.damage * fall * (left === a.through ? 1 : 0.7)
+      struck.set(key, v)
+      if (--left <= 0) break
+    }
+    if (left > 0 && stop < 40) tell(s, 'spark', { x: o[0] + d[0] * stop, y: o[1] + d[1] * stop, z: o[2] + d[2] * stop, dx: d[0], dy: d[1], dz: d[2] })
+  }
+  if (any) s.hits++
+  for (const v of struck.values()) wound(s, v.u, v.name, v.damage, v.d)
+  // Those who saw the flash and were not hit get out of the way.
+  for (const u of s.dead) if (u.kind === 'dodger' && u.state === 'hunt' && u.calm <= 0 && distance(u, p) < 12 && s.rng() < 0.5) sidestep(s, u)
+}
+const beside = (s) =>
+  s.dead.filter((u) => u.hp > 0 && !['dig', 'sleep'].includes(u.state) && u.high < 0.5 && distance(u, s.p) < club.reach && abs(wrap(atan2(u.x - s.p.x, s.p.z - u.z) - s.p.yaw)) < 0.8)
+export const inReach = (s) => beside(s).length > 0
+
+// --- one step ----------------------------------------------------------------
+export function advance(s, input = {}) {
+  s.events.length = 0
+  if (s.over) return
+  s.tick++
+  s.time += step
+  s.noise *= 0.97
+  player(s, input)
+  if (s.over) return
+  if (s.tick % 12 === 0) flow(s.field, s.p.x, s.p.z, s.doors)
+  director(s)
+  for (const u of s.dead) {
+    u.t += step
+    u.cd = max(0, u.cd - step)
+    u.calm = max(0, u.calm - step)
+    if (u.hp > 0) think(s, u)
+  }
+  crowd(s)
+  for (let k = 0; k < s.doors.length; k++) {
+    const d = s.doors[k]
+    d.swing += clamp((d.open || d.broken ? 1 : 0) - d.swing, -step * 3.4, step * 2.4)
+  }
+  // Bodies stay a while, then only while somebody is looking.
+  if (s.tick % 60 === 0) {
+    const cold = s.dead.filter((u) => u.hp <= 0)
+    s.dead = s.dead.filter((u) => u.hp > 0 || u.t < 3 || (cold.length < 12 && u.t < 60) || seen(s, u))
+  }
+}
+function player(s, input) {
+  const p = s.p
+  p.yaw = wrap(input.yaw ?? p.yaw)
+  p.pitch = clamp(input.pitch ?? p.pitch, -1.25, 1.1)
+  p.cd = max(0, p.cd - step)
+  p.swap = max(0, p.swap - step)
+  p.dark = max(0, p.dark - step)
+  const g = p.guns[p.slot],
+    a = arms[g.id]
+
+  // Hands first: whatever takes both of them stops the rest.
+  const it = reachable(s)
+  s.offer = it
+  if (input.act && it && it.kind !== 'none' && p.swing <= 0) {
+    if (!it.need) {
+      if (!p.held) perform(s, it)
+    } else {
+      if (!p.act || p.act.kind !== it.kind || p.act.id !== it.id) {
+        p.act = { kind: it.kind, id: it.id, t: 0, need: it.need }
+        tell(s, 'work', { what: it.kind, x: p.x, z: p.z })
+      }
+      p.act.t += step
+      if (it.kind === 'pry' && s.tick % 45 === 0) {
+        tell(s, 'work', { what: 'pry', x: p.x, z: p.z })
+        loud(s, p.x, p.z, 9)
+      }
+      // What has been broken stays broken.
+      if (it.kind === 'pry') s.doors[it.id].barred = max(0.01, s.doors[it.id].barred - step)
+      if (it.kind === 'pry' ? s.doors[it.id].barred <= 0.02 : p.act.t >= it.need) {
+        p.act = null
+        perform(s, it)
+      }
+    }
+  } else p.act = null
+  p.held = !!input.act
+  const busy = !!p.act
+
+  // Legs.
+  const mx = clamp(input.x ?? 0, -1, 1),
+    mz = clamp(input.z ?? 0, -1, 1),
+    m = hypot(mx, mz)
+  const run = !!input.run && mz > 0.5 && !p.spent && !busy && !input.aim
+  p.breath = clamp(p.breath + (run && m > 0.1 ? -step / 5.5 : step / 7), 0, 1)
+  if (p.breath <= 0) p.spent = true
+  if (p.breath > 0.35) p.spent = false
+  p.running = run && m > 0.1
+  const speed = (p.running ? 3.95 : input.aim ? 1.35 : 2.35) * (a.heavy ?? 1) * (busy ? 0.15 : 1) * (s.time - p.hurt < 0.5 ? 0.72 : 1) / max(1, m)
+  const wx = (mx * cos(p.yaw) + mz * sin(p.yaw)) * speed,
+    wz = (mx * sin(p.yaw) - mz * cos(p.yaw)) * speed
+  const k = 1 - exp(-step * (m > 0.05 ? 11 : 14))
+  p.vx += (wx - p.vx) * k
+  p.vz += (wz - p.vz) * k
+  const x = p.x,
+    z = p.z
+  move(p, p.vx * step, p.vz * step, body, s.doors)
+  const gone = hypot(p.x - x, p.z - z)
+  p.moving = gone / step / 4
+  const before = floor(p.bob)
+  p.bob += gone / (p.running ? 1.02 : 0.74)
+  if (floor(p.bob) !== before) {
+    tell(s, 'step', { x: p.x, z: p.z, loud: p.running })
+    if (p.running) loud(s, p.x, p.z, 7)
+  }
+
+  // The lamp eats a battery in a little over four minutes.
+  if (input.lamp) {
+    p.lamp = !p.lamp
+    tell(s, 'lamp', { on: p.lamp })
+  }
+  if (p.lamp) p.cell = max(0, p.cell - step / 260)
+  if (p.cell < 0.06 && p.cells) {
+    p.cells--
+    p.cell = 1
+    tell(s, 'cell', {})
+  }
+  if (input.dress && p.dressings && p.hp < 95) {
+    p.dressings--
+    p.hp = min(100, p.hp + 55)
+    p.swap = 0.9
+    tell(s, 'dress', {})
+  }
+  // A scratch heals. Half a man does not.
+  if (s.time - p.hurt > 7 && p.hp < 50) p.hp = min(50, p.hp + step * 4)
+
+  // Arms.
+  if (input.other && p.guns[1] && p.swap <= 0) {
+    p.slot = 1 - p.slot
+    p.load = 0
+    p.swap = 0.45
+    tell(s, 'swap', { gun: p.guns[p.slot].id })
+    return
+  }
+  if (p.swing > 0) {
+    p.swing -= step
+    if (p.swing <= club.every - club.lands && !p.landed) {
+      p.landed = true
+      const near = beside(s).sort((u, v) => distance(u, p) - distance(v, p))[0]
+      if (near) {
+        wound(s, near, s.rng() < 0.4 ? 'head' : 'chest', club.damage, [sin(p.yaw), 0, -cos(p.yaw)], 'club')
+        if (near.kind !== 'stoker' && near.hp > 0) {
+          near.state = 'reel'
+          near.t = 0
+          near.kx = sin(p.yaw) * 2.6
+          near.kz = -cos(p.yaw) * 2.6
+        }
+      }
+      tell(s, 'swing', { hit: !!near, x: p.x, z: p.z })
+    }
+  }
+  if (p.load > 0) {
+    p.load -= step
+    if (p.load <= 0) {
+      const n = a.shells ? 1 : min(a.magazine - g.ammo, g.spare)
+      g.ammo += n
+      g.spare -= n
+      tell(s, 'loaded', { gun: g.id })
+      if (a.shells && g.ammo < a.magazine && g.spare > 0 && !input.fire) p.load = a.reload
+    }
+  }
+  const free = p.swap <= 0 && p.swing <= 0 && !busy
+  if (free && input.reload && p.load <= 0 && g.ammo < a.magazine && g.spare > 0) {
+    p.load = a.reload
+    tell(s, 'load', { gun: g.id })
+  }
+  const pull = input.fire && (!a.single || !p.pulled)
+  p.pulled = !!input.fire
+  if (!pull || !free) return
+  // Too close to aim: hit him with what you are holding.
+  const close = beside(s).some((u) => distance(u, p) < 0.95 && u.kind !== 'matron')
+  if ((close && a.heavy) || (!g.ammo && !g.spare)) {
+    p.swing = club.every
+    p.landed = false
+    p.load = 0
+    tell(s, 'raise', {})
+    return
+  }
+  if (p.load > 0 && (!a.shells || !g.ammo)) return
+  if (p.cd > 0) return
+  if (g.ammo > 0) {
+    p.load = 0
+    fire(s, input)
+  } else if (g.spare > 0) {
+    p.load = a.reload
+    tell(s, 'load', { gun: g.id })
+  } else tell(s, 'click', {})
+}
+
+// --- who comes, and when ------------------------------------------------------
+function director(s) {
+  const p = s.p
+  const living = s.dead.filter((u) => u.hp > 0 && u.state !== 'sleep' && u.kind !== 'matron')
+  if (s.lift === 'coming' && s.time >= s.liftAt) {
+    s.lift = 'here'
+    tell(s, 'lift', { x: cage.x, z: cage.z, how: 'here' })
+  }
+  if (s.phase === 'quiet' || s.phase === 'silence') {
+    s.until -= step
+    if (s.until <= 0) {
+      if (s.phase === 'silence') {
+        // The note has stopped, and she is still walking.
+        s.sister.next = 0
+        s.until = 1e9
+        sister(s)
+        return
+      }
+      s.round++
+      s.phase = 'wave'
+      s.queue = wave(s.round, s.rng)
+      s.next = 0
+      tell(s, 'round', { n: s.round })
+    }
+  } else if (s.queue.length) {
+    s.next -= step
+    if (s.next <= 0 && living.length < together(s.round)) {
+      if (arrive(s, s.queue[0])) {
+        s.queue.shift()
+        s.next = max(0.9, 4.6 - s.round * 0.5) * (0.7 + 0.6 * s.rng())
+      } else s.next = 0.5
+    }
+  } else if (!living.length) {
+    s.phase = 'quiet'
+    s.until = 24
+    // Some of what was empty has something in it again. Nobody saw who.
+    s.spots.forEach((v, i) => {
+      if (v.open && s.round - v.at >= 2 && s.rng() < 0.55 && !seen(s, spots[i])) v.open = false
+    })
+    tell(s, 'quiet', { n: s.round })
+  }
+  if (s.round >= 4 || !s.tone) sister(s)
+  omens(s)
+}
+function arrive(s, kind) {
+  const p = s.p
+  const doors = []
+  const place = (x, z, it) => {
+    if (!reached(s.field, x, z)) return
+    const d = s.field[cellOf(x, z)] / 40
+    if (d < 5 || (it.gap !== undefined && d < 6)) return
+    // Near enough to matter, out of sight if there is a choice.
+    let w = 1 / (6 + d)
+    if (seen(s, { x, z })) w *= it.gap !== undefined ? 0.02 : 0.5
+    if (it.hole !== undefined) w *= 1 / (1 + 1.6 * s.holes[it.hole].busy)
+    doors.push({ ...it, w })
+  }
+  const climbs = kind === 'crawler'
+  if (climbs || (kind !== 'stoker' && s.rng() < 0.16)) for (const g of gaps) place(g.x, g.z, { gap: g.id })
+  if (!doors.length || !climbs || s.rng() < 0.35) for (const h of holes) place(h.x + h.nx * 0.7, h.z + h.nz * 0.7, { hole: h.id })
+  const sum = doors.reduce((a, b) => a + b.w, 0)
+  if (!sum) return null
+  let roll = s.rng() * sum
+  const it = doors.find((d) => (roll -= d.w) <= 0) ?? doors.at(-1)
+  if (it.gap !== undefined) {
+    const g = gaps[it.gap],
+      h = rooms.find((r) => r.id === g.room).h
+    tell(s, 'gap', { x: g.x, z: g.z })
+    return rise(s, kind, g.x + s.rng() * 0.4 - 0.2, g.z + s.rng() * 0.4 - 0.2, 'drop', { y: h, from: h })
+  }
+  const h = holes[it.hole]
+  s.holes[it.hole].busy++
+  return rise(s, kind, h.x - h.nx * 2.3, h.z - h.nz * 2.3, 'dig', { hole: it.hole, yaw: atan2(h.nx, -h.nz), side: (s.rng() - 0.5) * 0.5 })
+}
+// Sister Agathe. She stands still for as long as somebody looks at her.
+function sister(s) {
+  const p = s.p,
+    u = s.dead.find((v) => v.kind === 'matron' && v.hp > 0)
+  if (u || s.time < s.sister.next) return
+  if (!s.sister.next && s.tone) {
+    s.sister.next = s.time + 18
+    return
+  }
+  const far = rooms.filter((r) => {
+    const x = (r.x0 + r.x1) / 2,
+      z = (r.z0 + r.z1) / 2
+    return reached(s.field, x, z) && !seen(s, { x, z }) && s.field[cellOf(x, z)] / 40 > 9
+  })
+  if (!far.length) {
+    s.sister.next = s.time + 4
+    return
+  }
+  const r = far[floor(s.rng() * far.length)]
+  rise(s, 'matron', (r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2, 'hunt', { watched: 0, stays: s.tone ? 70 : 1e9 })
+  tell(s, 'sister', { x: r.x0, z: r.z0 })
+}
+function vanish(s, u, away) {
+  tell(s, 'vanish', { x: u.x, z: u.z })
+  s.p.dark = max(s.p.dark, 0.7)
+  s.sister.next = s.time + away
+  s.dead = s.dead.filter((v) => v !== u)
+}
+// Small things that are not there when you look again.
+function omens(s) {
+  if (s.time < s.omen.next || s.phase !== 'quiet' || !s.tone) return
+  s.omen.next = s.time + 26 + s.rng() * 30
+  const list = ['knock', 'steps', 'breath', 'drag', 'flicker', 'door', 'hum'].filter((k) => k !== s.omen.last)
+  const what = (s.omen.last = list[floor(s.rng() * list.length)])
+  const a = s.p.yaw + PI + (s.rng() - 0.5) * 2
+  if (what === 'flicker') s.p.dark = 0.12
+  tell(s, 'omen', { what, x: s.p.x + sin(a) * 7, z: s.p.z - cos(a) * 7 })
+}
+
+// --- how they move ------------------------------------------------------------
+function turn(u, yaw, rate) {
+  u.yaw = wrap(u.yaw + clamp(wrap(yaw - u.yaw), -rate * step, rate * step))
+}
+function walk(s, u, x, z, speed, rate) {
+  const k = kinds[u.kind]
+  const yaw = atan2(x - u.x, u.z - z)
+  turn(u, yaw, rate ?? k.turn)
+  // Slow through a sharp turn, so nobody slides sideways.
+  const go = speed * max(0.25, cos(wrap(yaw - u.yaw)))
+  u.pace += (go - u.pace) * (1 - exp(-step * 7))
+  move(u, sin(u.yaw) * u.pace * step, -cos(u.yaw) * u.pace * step, u.kind === 'stoker' ? 0.3 : 0.23, s.doors)
+}
+function sidestep(s, u) {
+  const p = s.p,
+    b = atan2(u.x - p.x, p.z - u.z)
+  // To whichever side there is room.
+  const room = (k) => {
+    const x = cos(b) * k,
+      z = sin(b) * k
+    return ray(u.x, 1, u.z, x, 0, z, 2, s.doors)
+  }
+  const l = room(-1),
+    r = room(1)
+  if (max(l, r) < 0.8) return
+  u.way = abs(l - r) < 0.5 ? (s.rng() < 0.5 ? -1 : 1) : l > r ? -1 : 1
+  u.bear = b
+  u.state = 'dodge'
+  u.t = 0
+  u.calm = max(0.55, 1.5 - s.round * 0.06) * (0.8 + s.rng() * 0.5)
+  tell(s, 'dodge', { id: u.id, x: u.x, z: u.z })
+}
+function strike(s, u, wind = 1) {
+  u.state = 'attack'
+  u.t = 0
+  u.struck = false
+  u.wind = kinds[u.kind].wind * wind
+  tell(s, 'lunge', { id: u.id, x: u.x, z: u.z, who: u.kind })
+}
+function think(s, u) {
+  const p = s.p,
+    k = kinds[u.kind],
+    d = distance(u, p),
+    toward = atan2(p.x - u.x, u.z - p.z)
+  const open = d < 12 && u.state !== 'dig' && sees(u.x, u.z, p.x, p.z, s.doors, u.low || u.kind === 'crawler' ? 0.5 : 1.5)
+  switch (u.state) {
+    case 'sleep': {
+      const close = d < 1.9 && u.t > 0
+      u.wait = close ? u.wait + step : 0
+      // Not always the first time you pass.
+      if (u.wait > 0.35 + u.seed * 1.6) wake(s, u)
+      return
+    }
+    case 'rise':
+      if (u.t > (u.bed ? 1.9 : 1.7)) {
+        if (u.bed) {
+          // He gets out on your side.
+          move(u, sin(toward) * 0.9, -cos(toward) * 0.9, 0.23, s.doors)
+          u.bed = 0
+        }
+        u.state = 'hunt'
+        tell(s, 'scream', { id: u.id, x: u.x, z: u.z, who: u.kind })
+      }
+      return
+    case 'dig': {
+      const h = holes[u.hole],
+        a = s.holes[u.hole]
+      const first = s.dead.find((v) => v.hole === u.hole && v.hp > 0 && ['dig', 'tear', 'climb'].includes(v.state)) === u
+      const stop = first ? 0.62 : 1.5
+      const out = (u.x - h.x) * -h.nx + (u.z - h.z) * -h.nz
+      u.pace = out > stop ? min(1.1, u.speed) : 0
+      const go = max(stop, out - u.pace * step)
+      u.x = h.x - h.nx * go + abs(h.nz) * u.side
+      u.z = h.z - h.nz * go + abs(h.nx) * u.side
+      u.yaw = atan2(h.nx, -h.nz)
+      if (first && out <= stop + 0.02) {
+        u.state = a.boards ? 'tear' : 'climb'
+        u.t = 0
+        u.cd = 0.7
+      }
+      return
+    }
+    case 'tear': {
+      const a = s.holes[u.hole],
+        h = holes[u.hole]
+      u.pace = 0
+      if (!a.boards) {
+        u.state = 'climb'
+        u.t = 0
+        return
+      }
+      if (u.cd <= 0) {
+        // An arm through the gap for anyone who stands too close.
+        if (a.boards < 5 && hypot(p.x - h.x, p.z - h.z) < 1.05) {
+          hurt(s, 11, u)
+          u.cd = 1.3
+          return
+        }
+        a.boards--
+        u.cd = u.kind === 'stoker' ? 0.25 : 1.25 + u.seed * 0.5
+        tell(s, 'plank', { x: h.x, z: h.z, id: u.hole, left: a.boards })
+      }
+      return
+    }
+    case 'climb': {
+      const h = holes[u.hole],
+        t = min(1, u.t / (u.kind === 'crawler' ? 0.6 : u.kind === 'runner' ? 0.8 : 1.35))
+      const q = -0.62 + 1.3 * t * t * (3 - 2 * t)
+      u.x = h.x + h.nx * q + abs(h.nz) * u.side * (1 - t)
+      u.z = h.z + h.nz * q + abs(h.nx) * u.side * (1 - t)
+      u.y = h.sill * sin(PI * t)
+      if (t >= 1) {
+        u.y = 0
+        s.holes[u.hole].busy--
+        u.hole = undefined
+        u.state = u.kind === 'runner' ? 'howl' : 'hunt'
+        u.t = 0
+        if (u.kind === 'runner') tell(s, 'scream', { id: u.id, x: u.x, z: u.z, who: u.kind })
+      }
+      return
+    }
+    case 'drop': {
+      u.fall = (u.fall ?? 0) + 9.8 * step
+      u.y = max(0, u.y - u.fall * step)
+      if (u.y <= 0) {
+        tell(s, 'land', { id: u.id, x: u.x, z: u.z })
+        u.state = u.kind === 'crawler' ? 'hunt' : 'fall'
+        u.fall = 0
+        u.t = 0
+        move(u, 0, 0, 0.23, s.doors)
+        if (u.kind === 'crawler' && d < 1.1) hurt(s, k.hurt, u)
+      }
+      return
+    }
+    case 'fall':
+      u.pace = 0
+      if (u.t > (u.low ? 0.8 : 1.5)) u.state = 'hunt'
+      return
+    case 'howl':
+      u.pace = 0
+      turn(u, toward, k.turn)
+      if (u.t > 0.75) u.state = 'hunt'
+      return
+    case 'reel': {
+      const push = exp(-u.t * 7)
+      if (u.kx) move(u, u.kx * push * step, u.kz * push * step, 0.23, s.doors)
+      u.pace = 0
+      if (u.t > 0.42) {
+        u.state = 'hunt'
+        u.kx = u.kz = 0
+      }
+      return
+    }
+    case 'headless':
+      turn(u, u.yaw + sin(u.t * 3 + u.seed * 9) * 2, 2)
+      u.pace = 0.7
+      move(u, sin(u.yaw) * 0.7 * step, -cos(u.yaw) * 0.7 * step, 0.23, s.doors)
+      if (u.t > u.wait) die(s, u, 0, 0, 'late')
+      return
+    case 'dodge': {
+      const v = 6.6 * max(0, 1 - u.t / 0.3)
+      move(u, cos(u.bear) * u.way * v * step, sin(u.bear) * u.way * v * step, 0.23, s.doors)
+      turn(u, toward, k.turn)
+      if (u.t > 0.3) {
+        u.state = 'hunt'
+        // Straight at you while you are still looking at where he was.
+        if (d < 4.2 && s.rng() < 0.55) {
+          u.state = 'leap'
+          u.t = 0
+          u.struck = false
+        }
+      }
+      return
+    }
+    case 'leap': {
+      const v = u.kind === 'crawler' ? 6.2 : 5.4,
+        long = u.kind === 'crawler' ? 0.5 : 0.55
+      if (u.t < 0.06) turn(u, toward, 40)
+      move(u, sin(u.yaw) * v * step, -cos(u.yaw) * v * step, 0.23, s.doors)
+      u.y = sin((PI * min(u.t, long)) / long) * (u.kind === 'crawler' ? 0.85 : 0.25)
+      u.pace = v
+      if (!u.struck && d < 0.85) {
+        u.struck = true
+        hurt(s, k.hurt * (u.kind === 'crawler' ? 1.15 : 1), u)
+      }
+      if (u.t > long) {
+        u.y = 0
+        u.state = 'hunt'
+        u.cd = k.rest
+        u.calm = max(u.calm, 0.5)
+      }
+      return
+    }
+    case 'attack': {
+      u.pace *= 0.9
+      if (u.t < u.wind) turn(u, toward, k.turn * 0.8)
+      if (!u.struck && u.t >= u.wind) {
+        u.struck = true
+        const reach = k.reach + 0.18 - (u.gone & part.armL && u.gone & part.armR ? 0.25 : 0)
+        const weak = u.gone & part.armL && u.gone & part.armR ? 0.6 : u.gone & (part.armL | part.armR) ? 0.75 : 1
+        if (d < reach && abs(wrap(toward - u.yaw)) < 0.95 && open) hurt(s, k.hurt * weak * (1 + s.round * 0.02) * (u.low ? 0.6 : 1), u)
+        else tell(s, 'miss', { id: u.id, x: u.x, z: u.z })
+        if (u.kind === 'matron') {
+          s.p.dark = 2.6
+          vanish(s, u, 40)
+          return
+        }
+      }
+      if (u.t > u.wind + k.rest) u.state = 'hunt'
+      return
+    }
+    case 'bang': {
+      const door = s.doors[u.door]
+      u.pace = 0
+      if (!shut(door)) {
+        u.state = 'hunt'
+        return
+      }
+      if (u.t > (u.kind === 'runner' ? 0.55 : 0.95)) {
+        u.t = 0
+        const w = ways[u.door]
+        door.hp -= k.bang
+        tell(s, 'bang', { x: w.x, z: w.z, id: u.door })
+        if (door.hp <= 0) {
+          door.broken = true
+          tell(s, 'door', { x: w.x, z: w.z, id: u.door, how: 'break' })
+        }
+      }
+      return
+    }
+    case 'charge': {
+      const x = u.x,
+        z = u.z
+      if (u.t < 0.55) {
+        // He lowers his head first. That is the time to be somewhere else.
+        turn(u, toward, 3)
+        u.pace = 0
+        return
+      }
+      move(u, sin(u.yaw) * 5.2 * step, -cos(u.yaw) * 5.2 * step, 0.3, null)
+      u.pace = 5.2
+      const door = s.doors.findIndex((v, i) => shut(v) && !v.barred && distance(ways[i], u) < 0.9)
+      if (door >= 0) {
+        s.doors[door].broken = true
+        tell(s, 'door', { x: ways[door].x, z: ways[door].z, id: door, how: 'break' })
+      }
+      if (!u.struck && d < 1.05) {
+        u.struck = true
+        hurt(s, k.hurt * 1.15, u)
+        p.vx += sin(u.yaw) * 6
+        p.vz -= cos(u.yaw) * 6
+      }
+      if (hypot(u.x - x, u.z - z) < 5.2 * step * 0.35 || u.t > 2.6) {
+        u.state = hypot(u.x - x, u.z - z) < 5.2 * step * 0.35 ? 'daze' : 'hunt'
+        u.t = 0
+        u.calm = 7
+        if (u.state === 'daze') tell(s, 'crash', { x: u.x, z: u.z })
+      }
+      return
+    }
+    case 'daze':
+      u.pace = 0
+      if (u.t > 2.1) u.state = 'hunt'
+      return
+  }
+
+  // --- hunting
+  if (u.kind === 'matron') {
+    u.stays -= step
+    const held = lit(s, u, 0.36) && d < 13
+    if (held !== u.held) {
+      u.held = held
+      if (held) tell(s, 'caught', { id: u.id, x: u.x, z: u.z, d })
+    }
+    if (held) {
+      u.pace = 0
+      u.watched += step
+      // Look for long enough and she thinks better of it.
+      if (u.watched > 7 && s.tone) vanish(s, u, 30)
+      return
+    }
+    if (u.stays <= 0 && !seen(s, u)) return vanish(s, u, 35)
+    if (d < k.reach && open) return strike(s, u)
+    if (d < 5 && open) return walk(s, u, p.x, p.z, u.speed)
+    const door = blocking(s, u)
+    if (door >= 0) s.doors[door].open = true
+    const to = ahead(s.field, u.x, u.z, 3)
+    if (to) walk(s, u, to.x, to.z, u.speed)
+    return
+  }
+  if (u.kind === 'crawler') {
+    // Over the ceiling where there is one, down again for doors and for you.
+    const room = roomAt(u.x, u.z),
+      up = u.seed < 0.62 && !u.low && u.gone === 0 && room && doorOf[cellOf(u.x, u.z)] < 0 && !nearWay(u) && d > 1.3
+    u.high = clamp(u.high + (up ? 1 : -1) * step * 2.6, 0, 1)
+    if (u.high > 0.5 && d < 2.1 && open && u.cd <= 0) {
+      u.state = 'drop'
+      u.y = (room?.h ?? 3) - 0.3
+      u.fall = 1.5
+      u.high = 0
+      u.yaw = toward
+      u.x += (p.x - u.x) * 0.55
+      u.z += (p.z - u.z) * 0.55
+      tell(s, 'lunge', { id: u.id, x: u.x, z: u.z, who: u.kind })
+      return
+    }
+    u.y = 0
+    if (u.high < 0.1 && d < 3 && d > 1.4 && open && u.cd <= 0 && u.calm <= 0 && abs(wrap(toward - u.yaw)) < 0.35 && !(u.gone & (part.legL | part.legR))) {
+      u.state = 'leap'
+      u.t = 0
+      u.struck = false
+      u.calm = 1.6
+      tell(s, 'lunge', { id: u.id, x: u.x, z: u.z, who: u.kind })
+      return
+    }
+  }
+  if (u.kind === 'dodger' && open && u.calm <= 0 && !u.low) {
+    // He watches the muzzle, not you.
+    const off = abs(wrap(atan2(u.x - p.x, p.z - u.z) - p.yaw))
+    u.wait = off < 0.05 + 0.3 / max(1.5, d) && d > 1.5 ? u.wait + step : 0
+    if (u.wait > max(0.1, 0.3 - s.round * 0.012)) {
+      u.wait = 0
+      sidestep(s, u)
+      return
+    }
+  }
+  if (u.kind === 'stoker' && open && d > 3 && d < 11 && u.calm <= 0 && abs(wrap(toward - u.yaw)) < 0.4) {
+    u.state = 'charge'
+    u.t = 0
+    u.struck = false
+    tell(s, 'scream', { id: u.id, x: u.x, z: u.z, who: u.kind })
+    return
+  }
+  if (d < k.reach && open && u.cd <= 0 && u.high < 0.3) return strike(s, u)
+  const speed = u.low ? min(0.62, u.speed) : u.speed * (u.gone & (part.legL | part.legR) && u.kind === 'crawler' ? 0.55 : 1)
+  // In sight and nothing between: straight on. A little to the side, so they
+  // do not come in single file.
+  if (open && d < 7) {
+    if (d < k.reach * 0.8) {
+      u.pace = 0
+      turn(u, toward, k.turn)
+      return
+    }
+    const weave = u.kind === 'dodger' ? sin(s.time * 2.6 + u.seed * 20) * 0.55 : u.kind === 'runner' ? sin(s.time * 1.7 + u.seed * 20) * 0.14 : 0
+    const to = ahead(s.field, u.x, u.z, 2),
+      yaw = to && d > 2 ? toward * 1 + wrap(atan2(to.x - u.x, u.z - to.z) - toward) * 0.5 + weave : toward
+    return walk(s, u, u.x + sin(yaw), u.z - cos(yaw), speed)
+  }
+  const door = blocking(s, u)
+  if (door >= 0) {
+    if (u.kind === 'dodger' && ways[door].kind !== 'iron') {
+      // He has hands, and remembers what they are for.
+      s.doors[door].open = true
+      tell(s, 'door', { x: ways[door].x, z: ways[door].z, id: door, how: 'creep' })
+      return
+    }
+    if (u.kind === 'dodger') s.doors[door].hp -= 0.15
+    u.state = 'bang'
+    u.t = 0
+    u.door = door
+    return
+  }
+  const to = ahead(s.field, u.x, u.z, 3)
+  if (to) walk(s, u, to.x, to.z, speed)
+  else u.pace = 0
+}
+const nearWay = (u) => ways.some((w) => abs(w.x - u.x) < 1.3 && abs(w.z - u.z) < 1.3)
+// The shut door he would walk into next.
+function blocking(s, u) {
+  const to = ahead(s.field, u.x, u.z, 4)
+  if (!to) return -1
+  const i = doorOf[cellOf(to.x, to.z)],
+    j = doorOf[cellOf(u.x + sin(u.yaw) * 0.4, u.z - cos(u.yaw) * 0.4)]
+  for (const k of [i, j]) if (k >= 0 && shut(s.doors[k]) && hypot(ways[k].x - u.x, ways[k].z - u.z) < 1.15) return k
+  return -1
+}
+// Nobody stands inside anybody else, the player included.
+function crowd(s) {
+  const p = s.p
+  const up = s.dead.filter((u) => u.hp > 0 && !['dig', 'tear', 'climb', 'sleep', 'drop'].includes(u.state) && u.high < 0.5)
+  for (let i = 0; i < up.length; i++) {
+    const a = up[i]
+    for (let j = i + 1; j < up.length; j++) {
+      const b = up[j],
+        dx = b.x - a.x,
+        dz = b.z - a.z,
+        l = hypot(dx, dz),
+        r = 0.56
+      if (l >= r || l < 1e-5) continue
+      const k = ((r - l) / l) * 0.18
+      move(a, -dx * k, -dz * k, 0.23, s.doors)
+      move(b, dx * k, dz * k, 0.23, s.doors)
+    }
+    const dx = p.x - a.x,
+      dz = p.z - a.z,
+      l = hypot(dx, dz)
+    if (l < 0.5 && l > 1e-5 && a.state !== 'leap') {
+      const k = ((0.5 - l) / l) * 0.4
+      move(a, -dx * k, -dz * k, 0.23, s.doors)
+      move(p, dx * k * 0.4, dz * k * 0.4, body, s.doors)
+    }
+  }
+}
+// What to do next, in one line.
+export function purpose(s) {
+  if (s.lift === 'here') return 'The lift is here. Get out.'
+  if (s.lift === 'coming') return 'The lift comes in ' + max(1, Math.ceil(s.liftAt - s.time)) + ' s. Hold on.'
+  if (!s.power) return s.fuses < 3 ? (s.fuses ? 'Fuses ' + s.fuses + ' of 3' : 'Find three fuses for the engine') : 'Start the engine in the boiler room'
+  return s.tone ? 'Call the lift. Or stop the machine in the chapel' : 'Call the lift'
+}
+export { limit, far, sqrt }
