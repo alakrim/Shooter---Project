@@ -19,7 +19,7 @@ You go down alone, in first person, with a revolver, six rounds in it and a lamp
 - **They are not all alike.** Patients are slow and there are many. Runners are not slow. Some have learnt what a raised gun means and step out of the line of fire. The crawlers use walls, ceilings and the floor under the beds. There is a stoker who never went off shift, and there is Sister Agathe. Keep looking at her.
 - **Aim at something.** Heads stop them. A leg brings them to the floor, where they go on crawling. An arm takes some of the reach away. A blow with the gun makes room when it is empty.
 - **Six weapons.** The French 1892 revolver, the trench gun, the Berthier carbine, the MP 18, the Chauchat and the Lewis gun. Each was built from drawings for this view, and each is loaded by hand the way the real one was: shell by shell, by clip, by drum, by pan. With a long gun the lamp hangs on your chest.
-- **There are two ways out.** One needs fuses and somebody who can start an engine. The other one is quieter. Neither is explained to you.
+- **There are two ways out.** One needs fuses and somebody who can start an engine. The other one is quieter. That one is not explained to you.
 - **Bed nine is empty.** He will not hurt you.
 
 Wear headphones. The left thumb walks, pushed right up it runs. The right thumb looks. Hold the word in the middle of the screen to work on a door, a board or a drawer. With a keyboard: WASD, Shift to run, the mouse to look and shoot, E to work, F for the lamp, R to reload, Q to change weapon, H for a dressing.

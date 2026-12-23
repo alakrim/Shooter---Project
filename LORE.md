@@ -2,9 +2,9 @@
 
 The Western Front, late 1917. The war is real and grinding, and somewhere under it something is being kept secret.
 
-This file is a **foundation**, not a finished setting. It fixes a few things (the time, the place, the factions, one secret programme) and leaves the rest open on purpose. Everything in the game today is ordinary war. The mystery lives in briefings, the archive and rumours. Nothing supernatural appears on the field yet.
+This file is a **foundation**, not a finished setting. It fixes a few things (the time, the place, the factions, one secret programme) and leaves the rest open on purpose. The battles on the ridge are ordinary war, and the mystery there lives in briefings, the archive and rumours. What Zarnitsa did to people is only seen in one place: under the mill, in the zombies mode.
 
-The game should feel heavy and close: mist, mud, too few men, and a contact that matters. When the setting does turn strange later, it should land like an encounter, not a power-up.
+The game should feel heavy and close: mist, mud, too few men, and a contact that matters. Where the setting turns strange, it should land like an encounter, not a power-up.
 
 The in-game Archive (`src/lore.js`, `codex`) tells the short version of what follows.
 
@@ -51,39 +51,56 @@ A chalk spine above the road to the village of Sainte-Aube, in Picardy.
 
 ## The campaign
 
-The story runs as eight missions on Black Ridge (`src/campaign.js`, `missions`), followed by endless Holding Actions. Each briefing is a normal military order with one strange detail in it.
+The story runs as eight missions on Black Ridge (`src/campaign.js`, `missions`), followed by night after night of the same war. Each briefing is a normal military order with one strange detail in it.
 
-1. **First Light.** The company takes over the Ashline. A German patrol probes the ridge.
-2. **The Quarry Crates.** Lead-sealed crates stencilled in Cyrillic are found in the quarry. Hold while they are carried out.
+1. **First Light.** The company takes over the Ashline. Hold our command post against a German patrol.
+2. **The Quarry Crates.** Lead-sealed crates stencilled in Cyrillic are found in the quarry. Hold it while they are carried out.
 3. **The Relay.** The signal station hears a transmission on a wavelength nobody uses. Take it intact.
-4. **Lights at the Mill.** Lights in the mill every night, and no sound. Machine guns cover the road.
-5. **Nordlicht.** The special detachment arrives.
-6. **The Russian.** A captain of the Russian Expeditionary Force crosses the wire with a map of the ridge and asks for the Bureau by name.
-7. **Counterstroke.** Nordlicht brings up everything it has.
-8. **Black Ridge.** Take all three flags. The Bureau wants the mill cellar opened first. The story stops at the cellar door.
+4. **Lights at the Mill.** Lights in the mill every night, and no sound. Take it, with machine guns on the road.
+5. **Nordlicht.** The special detachment arrives, with a command post of its own. Two flags: take theirs, keep ours.
+6. **The Russian.** A captain of the Russian Expeditionary Force crosses the wire with a map of the ridge and asks for the Bureau by name. Nordlicht wants him back. Hold.
+7. **Counterstroke.** Nordlicht brings up everything it has. Two flags again, and heavier.
+8. **Black Ridge.** A raid. The only key to the mill cellar hangs in Nordlicht's command post. Get in, lower the flag, get the key. The campaign stops at the cellar door.
 
 Enemy strength scales with how many soldiers you deploy, so a small company meets a patrol and a big one meets the whole detachment.
 
-- **Economy.** Pay per mission, 6 fr for every enemy put down and 15 fr per flag held at the end. A retreat pays bounties only.
+- **Economy.** Pay per mission, 6 fr for every enemy put down and 15 fr per flag. A retreat pays bounties only.
 - **Roster.** You start with five riflemen with Lebel M1886s and 150 fr. Recruits cost 45 fr and up. From the third mission a corporal back from hospital sometimes waits at the depot, at a higher price.
 - **Casualties.** A fallen soldier is wounded (misses one mission) or killed. The odds are better with a living medic and a won field.
 - **Veterans.** Survivors earn XP and climb from Private to Sergeant Major. Performance gives small capped gains to aim, nerve, handling, pace and health.
+
+## Under the mill
+
+The zombies mode (`src/cellar/`) is the other side of the cellar door. What it shows is fixed. What it means is not.
+
+- **The place.** A closed hospital under the mill, run by the Commission: a ward, a theatre, a wash room, cells, a morgue, a boiler room, a chapel. Eighty-one volunteers walked in on their own feet. Somebody nailed the drains shut and sent the lift key up without them.
+- **Ward 9.** The patients. They stopped sleeping on the ninth day and turn over all at the same moment. Some had their eyes bandaged and still turn their heads toward the chapel.
+- **The orderlies.** One of them has learned to step aside before you fire.
+- **The river company.** They went into the drains and come along walls and ceilings.
+- **The stoker.** Told to keep the engine going whatever he heard. He still does.
+- **Sister Agathe.** She would not leave the ward. She comes when nobody looks at her.
+- **Number nine.** His bed was empty and not cold. He touches nobody. He walks to where something is missing and does not like to be stared at.
+- **The machine in the chapel.** It gives the tone the relay hears at night. While it plays, they walk. If it stops they do not lie down. They look for it.
+
+Eleven papers lie about in the drawers (`src/cellar/notes.js`). They are the only voice down there and nobody explains anything. Keep it so.
+
+**Still open:** what the machine is for and who built it, what number nine is, who came up with the last lift, why the Bureau wants the place, and whether the crates and the machine belong together.
 
 ## Open threads
 
 These are rumours the game already mentions. **None of them is decided.** They are hooks to develop later, and any of them can turn out to be false.
 
 - **The crates** are heavier than lead should be, and the men who carried them say they were warm.
-- **The tone** on the relay at night is not Morse and not speech. It rises and falls.
+- **The tone** on the relay at night is not Morse and not speech. It rises and falls. It comes from under the mill. Why is not told.
 - **The volunteers.** The Russians say Zarnitsa took men from the penal companies and none came back the same. They will not say what that means.
-- **The cellar.** Nobody has opened the mill cellar. Everybody has an opinion about what is in it.
+- **The cellar.** In the campaign nobody has opened it yet. The company does not know what the zombies mode shows.
 - **The captain** from mission 6 carried a map. What it shows, and why he wanted the Bureau, is not yet told.
 - **The Bureau's initial.** Nobody in the company knows who signs the orders.
 
 Possible directions, none of them committed:
 
 - The volunteers, or men exposed to the cargo, are changed: soldiers with unusual abilities.
-- Something in the cargo, or the tone, has an effect on the dead.
+- The tone reaches further than the cellar.
 - Other powers have their own programmes. Nordlicht may be the German one.
 
 ### Code hooks for later

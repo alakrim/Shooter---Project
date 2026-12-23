@@ -25,6 +25,9 @@ python scripts/cellar/hands.py <work>/hands 2048
 # the five long guns
 python scripts/cellar/longarms.py <work>/guns 2048
 python scripts/cellar/packhands.py <work>/hands public/cellar
+python scripts/cellar/packhands.py <work>/guns public/cellar guns
+# only some grips again, after a change in grips.json (needs the full run once)
+python scripts/cellar/hands.py <work>/hands right.bolt,left.shell
 # the dead
 python scripts/cellar/dead.py …            # one after the other, see its first lines
 python scripts/cellar/packdead.py <work>/dead <work>/dead/motion.pkl public/cellar
@@ -45,17 +48,19 @@ python scripts/cellar/sounds.py <downloads> <unpacked> . public/cellar
 
 With `npm run dev` running and Playwright at hand:
 
-- `node scripts/cellar/tools/play.cjs <out> scripts/cellar/tools/weapons.cjs` takes pictures of every weapon in the running game. `reload.cjs` does the same for loading the revolver. `kit.cjs` has the helpers to put anyone anywhere.
-- `node scripts/cellar/tools/sweep.mjs walker,crawler 60` looks for places where the dead get stuck, `players.mjs 0 3` lets scripted men play whole nights and prints how far they came.
+- `node scripts/cellar/tools/play.cjs <out> scripts/cellar/tools/<what>.cjs` takes pictures in the running game. `weapons`, `revolver` (its reload), `reload` (the long guns), `shot` (after a shot), `blow`, `dead`, `wounds`, `scares`. `kit.cjs` has the helpers to put anyone anywhere. Time stands still between pictures.
+- `node scripts/cellar/tools/sweep.mjs walker,crawler 60` looks for places where the dead get stuck, `players.mjs 0 3` lets scripted men play whole nights and prints how far they came. They know the house and never miss much. `CLUMSY=1` gives you one who does not know it, walks into things and shoots badly.
 - `ASHLINE_WORK=<work> python scripts/cellar/tools/gunview.py <out.jpg> lewis` shows one gun, `poses.py <out.jpg> mp18 right.mp18,left.mp18` the hands on it.
 
 ## State on 23 December
 
-Done: building, light, marks and papers, eight kinds of dead, sounds, scares, number nine, two ways out, sculpted hands with the 1892 revolver, tests.
+Version 0.11.0. Building, light, marks and papers, six kinds of dead and number nine, six weapons with hands that fit and reloads in steps, sounds, scares, two ways out.
 
-In work: the five long guns for close view (`longarms.py`) with a grip for each (`grips.py`). The game still shows the small battlefield models in that place until both are packed.
+Measured with scripted men: one who knows the house by heart and goes straight for the lift gets out about one time in three, before round three. One who does not dies in round three to five after five to eight minutes. Calling the lift brings the strength of round five at least, so the way out is the worst of it.
 
-Next: pictures of the remaining scares and wounds, the volunteer's trousers, blankets and planks, frame cost on a phone, difficulty with scripted players, README and lore, version 0.11.0, APK.
+A picture is 60 to 170 draw calls and up to 190,000 triangles, half a millisecond of script. The pictures take 420 MB on the card, a quarter of that on a phone with 4 GB or less. If a phone is slow the picture gets coarser by itself (`pacing` in `game.js`).
+
+Not checked: a real phone, and the sound by ear. Loudness was only measured.
 
 Later, when the owner says so: controller support, zombies for two, joining from a browser, a shared screen.
 

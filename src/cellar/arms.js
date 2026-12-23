@@ -1,6 +1,5 @@
-// What a man alone can carry down there. Seconds and metres; `sway` and
-// `kick` are radians. `model` is the shape in guns.bin, the revolver has its
-// own. Damage is for the chest.
+// What a man alone can carry down there. Seconds and metres; `spread`
+// and `kick` are radians. Damage is for the chest.
 export const arms = {
   revolver: { name: 'Revolver', damage: 58, magazine: 6, spare: 60, every: 0.3, reload: 2.4, spread: 0.012, kick: 0.05, through: 1, found: 12, single: true },
   trenchgun: { name: 'Trench gun', damage: 21, pellets: 8, magazine: 6, spare: 42, every: 0.85, reload: 0.52, shells: true, spread: 0.055, kick: 0.09, through: 1, found: 8, single: true, heavy: 0.95 },
