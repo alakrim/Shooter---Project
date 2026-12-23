@@ -482,6 +482,14 @@ export function stand(rig, g, u, { ground, gun, pitch = 0, facing = g.yaw, time 
   gunP.x -= g.bank * 0.075 * (1 - lift)
   qa.setFromAxisAngle(Z, (g.bank * 0.14 + w * Math.sin(phase - 0.54) * (0.017 + 0.047 * r)) * (1 - lift))
   gunQ.multiply(qa)
+  // The bayonet: out as far as the arms go, and back.
+  const thrust = u.stab ? Math.sin(Math.PI * (1 - u.stab)) ** 0.7 : 0
+  if (thrust) {
+    gunP.lerp(carry.ready.p, thrust * 0.8)
+    gunQ.slerp(carry.aim.q, thrust * 0.85)
+    gunP.z -= 0.36 * thrust
+    gunP.y -= 0.05 * thrust
+  }
   const kick = u.recoil * 0.085
   gunP.z += kick * 0.6
   qa.setFromAxisAngle(X, u.recoil * 0.075 + breath * 0.28)

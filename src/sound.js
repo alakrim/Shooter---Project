@@ -290,6 +290,14 @@ export const audio = {
       this.voice(2950, 820, 0.12, level * 1.2, pan, 'noise', delay)
     }
   },
+  // Steel, cloth and breath. Nothing anybody would hear ten steps away.
+  blade(d) {
+    const level = 0.32 / (1 + d * d * 0.12)
+    if (level < 0.015) return
+    this.voice(420, 160, 0.13, level, 0, 'noise')
+    this.voice(2600, 900, 0.07, level * 0.4, 0, 'noise', 0.02)
+    this.voice(150, 62, 0.2, level * 0.7, 0, 'sine', 0.03)
+  },
   // One tick of the officer's watch, close to the ear.
   watch() {
     this.voice(3900, 2600, 0.028, 0.09, 0, 'square', 0, true)

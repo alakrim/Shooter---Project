@@ -193,6 +193,13 @@ button.plain {
   text-align: center;
   white-space: nowrap;
 }
+.pick.three {
+  gap: 3px;
+}
+.pick.three button {
+  padding: 0 2px;
+  font-size: 13.5px;
+}
 .pick b {
   flex: 2.2;
   align-self: center;
@@ -546,6 +553,30 @@ td:first-child {
 #score .lost {
   background: #d8402d;
 }
+/* a flag on a pole, lowered as far as it really is */
+#score .pole {
+  position: relative;
+  display: block;
+  width: 16px;
+  height: 22px;
+  border-left: 2px solid var(--chalk);
+}
+#score .pole i {
+  position: absolute;
+  left: 0;
+  width: 14px;
+  height: 9px;
+  border: 0;
+}
+#score .pole.blue i {
+  background: #3f86dd;
+}
+#score .pole.red i {
+  background: #e24a34;
+}
+#score .pole.rung {
+  border-color: var(--brass);
+}
 #score time {
   opacity: 0.8;
   font-weight: 500;
@@ -602,6 +633,18 @@ td:first-child {
 }
 #pause {
   right: calc(var(--right) - 6px);
+}
+#live #blow {
+  top: 10px;
+  right: calc(var(--right) + 104px);
+  width: 46px;
+  height: 46px;
+  min-height: 0;
+  background: var(--brass);
+  color: var(--night);
+}
+#live #blow[hidden] {
+  display: none;
 }
 #chart {
   right: calc(var(--right) + 48px);

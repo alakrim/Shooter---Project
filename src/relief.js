@@ -1,7 +1,8 @@
 import './shadows.js'
 import * as T from 'three'
 import { craters, height, linkX, links, random, reserveLine } from './ground.js'
-import { cover, objectives, raidPost } from './navigation.js'
+import { homePost, raidPost, reach, wire } from './bases.js'
+import { cover, objectives } from './navigation.js'
 import { landmark } from './landmarks.js'
 import { Model } from './models.js'
 import { Rig } from './skeleton.js'
@@ -102,24 +103,13 @@ function print(sites = objectives) {
       for (let d = 19.5; d < 50; d += 0.5) sap.push([side * linkX(base, d), side * d])
       line(sap, 0.28, tone)
     }
-    // Barbed wire, a row of crosses in the owner's ink.
-    for (const [x0, z0, len] of [
-      [-50, 11, 7],
-      [-34, 11, 7],
-      [-20, 14, 5],
-      [-10, 9, 6],
-      [4, 21.8, 6],
-      [9, 11, 8],
-      [23, 14, 4],
-      [32, 11, 6],
-      [40, 18, 6],
-      [47, 7, 5],
-    ]) {
+    // Barbed wire, two rows of crosses in the owner's ink. The gaps are lanes.
+    for (const w of wire.filter((v) => (v.side ? -1 : 1) === side)) {
       c.beginPath()
-      for (let j = 0; j <= len; j += 1.15) {
-        const x = side * (x0 + j),
-          z = side * z0,
-          s = 0.38
+      for (let j = 0; w.x0 + j <= w.x1 + 0.1; j += 0.95) {
+        const x = w.x0 + j,
+          z = w.z + (Math.round(j / 0.95) % 2 ? 0.62 : -0.62),
+          s = 0.42
         c.moveTo(X(x - s), Z(z - s))
         c.lineTo(X(x + s), Z(z + s))
         c.moveTo(X(x + s), Z(z - s))
@@ -130,10 +120,10 @@ function print(sites = objectives) {
       c.stroke()
     }
   }
-  // The ring a flag is held from, seven metres out.
+  // The ring a flag is held from.
   for (const o of sites) {
     c.beginPath()
-    c.arc(X(o.x), Z(o.z), 7 * k, 0, Math.PI * 2)
+    c.arc(X(o.x), Z(o.z), (o.name === homePost.name || o.name === raidPost.name ? reach : 7) * k, 0, Math.PI * 2)
     c.fillStyle = 'rgba(255,253,246,.62)'
     c.fill()
     c.strokeStyle = '#2b241c'
@@ -291,7 +281,7 @@ export class Relief {
     this.rings = this.pool(new T.TorusGeometry(0.72, 0.07, 6, 32).rotateX(Math.PI / 2), new T.MeshLambertMaterial({ emissive: 0x3a2c10 }), 80)
     this.arrowGroup = new T.Group()
     scene.add(this.arrowGroup)
-    this.flags = [...objectives, raidPost].map((o) => {
+    this.flags = [...objectives, homePost, raidPost].map((o) => {
       const group = new T.Group()
       const pole = new T.Mesh(new T.CylinderGeometry(0.16, 0.2, 9, 8).translate(0, 4.5, 0), new T.MeshLambertMaterial({ color: 0x2b241c }))
       const cloth = new T.Mesh(new T.BoxGeometry(5.2, 3.2, 0.24).translate(2.7, 7.3, 0), new T.MeshLambertMaterial({ color: 0x39434c }))
@@ -299,7 +289,7 @@ export class Relief {
       group.traverse((m) => (m.castShadow = true))
       group.position.set(o.x, land(o.x, o.z), o.z)
       group.rotation.x = -0.8
-      group.visible = o !== raidPost
+      group.visible = objectives.includes(o)
       scene.add(group)
       return { ...o, group, cloth }
     })
@@ -416,12 +406,14 @@ export class Relief {
     })
     this.dirty = true
   }
-  setRaid(raid) {
-    if (!!this.raid === raid) return
-    this.raid = raid
-    for (const f of this.flags) f.group.visible = (f.name === raidPost.name) === raid
+  // Which flags are on the table. Only these get a ring and a pole.
+  setSites(sites) {
+    const key = sites.map((o) => o.name).join('')
+    if ((this.sites ?? 'ABC') === key) return
+    this.sites = key
+    for (const f of this.flags) f.group.visible = key.includes(f.name)
     this.plaster.map.dispose()
-    this.plaster.map = print(raid ? [raidPost] : objectives)
+    this.plaster.map = print(sites)
     this.dirty = true
   }
   flag(name, { owner = -1, wanted = false } = {}) {

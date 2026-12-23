@@ -9,7 +9,7 @@ import { strongpoint } from './staff.js'
 const round = (v) => Math.round(v * 100) / 100
 const reach = 8.5
 // Seconds after the whistle. -1 waits for a second one, blown by hand.
-export const waits = [0, 20, 40, -1]
+export const waits = [0, 20, -1]
 // What an arrow can be pointed at depends on the battle. Two posts on the
 // field: their flag. One place to take: that place. Otherwise the ridge.
 export const goals = (mode, place) =>

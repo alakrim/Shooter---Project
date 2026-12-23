@@ -38,7 +38,7 @@ export function dialog(...nodes) {
   return modal
 }
 const store = 'ashline.settings.v1'
-export const settings = { look: 1, mark: false, ...read() }
+export const settings = { look: 1, mark: false, glance: true, ...read() }
 function read() {
   try {
     return JSON.parse(localStorage.getItem(store) ?? '{}') ?? {}

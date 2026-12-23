@@ -5,6 +5,8 @@ const shapes = {
   map: '!M3 7l8-3 10 4 8-3v20l-8 3-10-4-8 3zM11 4v20M21 8v20',
   pause: 'M7 5h6v22H7zM19 5h6v22h-6z',
   bullet: 'M12 10l4-9 4 9v4h-8zM11 15h10v12H11zM11 28h10v2H11z',
+  whistle: '!M29 9H15a8.5 8.5 0 1 0 8 11.5V15h6zM14 9V6M8 4l1.5 2.5M2 10l2.5 1.5M14.5 14.7a3.4 3.4 0 1 0 .01 0',
+  blade: '!M27 4L11 21l-3-3zM6 15l11 11M9.5 22.5L4 28',
   duck: '!M20 5a2 2 0 1 0 .01 0M16 11l-7 8h11l3 10M10 19l3 8H4M15 13l5 3 7-4',
 }
 export function icon(name) {

@@ -10,7 +10,7 @@ import { Army, kit, loadArmy, outfit } from './army.js'
 import { drive, lie, newMotion, stand } from './skeleton.js'
 import { weapons } from './arsenal.js'
 import { flareAge, flareX, flareLight } from './conditions.js'
-import { clamp, distance, wall, roles, sight, smokeRadius, cover, dustRadius } from './battle.js'
+import { clamp, distance, wall, roles, sight, smokeRadius, cover, dustRadius, lowering } from './battle.js'
 
 const rnd = Math.random,
   vec = new T.Vector3(),
@@ -1257,8 +1257,8 @@ export class World {
     fabric.needsUpdate = true
     this.flags.geometry.computeVertexNormals()
     for (const f of s.flags) {
-      const drop = s.raid ? 2.75 * s.score[0] / 100 : 0
-      put(this.flags, f.x, height(f.x, f.z) + 4.42 - drop, f.z, 0, 0, 0, 1, 1, 1, flagColor(f.owner))
+      const drop = s.teams ? 2.75 * Math.min(1, f.held[1 - f.side] / lowering(s)) : 0
+      put(this.flags, f.x, height(f.x, f.z) + 4.42 - drop, f.z, 0, 0, 0, 1, 1, 1, flagColor(s.teams ? f.side : f.owner))
     }
     this.marks.draw(s.tick)
     this.showTracks()

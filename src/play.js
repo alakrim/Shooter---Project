@@ -4,6 +4,9 @@ import { Relief } from './relief.js'
 import { Planner } from './planner.js'
 import { loadArmy } from './army.js'
 import { arrowOf, squadNames } from './orders.js'
+import { raidPost } from './bases.js'
+import { waiting } from './staff.js'
+import { icon } from './icons.js'
 import { sections } from './campaign.js'
 import { show, stageRenderer } from './stage.js'
 import { button, dialog, el, settings, sure } from './ui.js'
@@ -28,6 +31,10 @@ import {
   weapons,
   lead,
   leaderless,
+  lowering,
+  heir,
+  mateWait,
+  inReach,
   dispatch,
   runnerTime,
 } from './battle.js'
@@ -55,7 +62,9 @@ let world,
   active = false,
   paused = false,
   swapAt = 0,
-  respawn = 0,
+  respawn = null,
+  riding = 0,
+  blade = false,
   frags = 0,
   hit = 0,
   hurt = 0
@@ -75,6 +84,7 @@ let net,
   debrief = null
 const footsteps = new Int32Array(200),
   confirmed = new Float32Array(200),
+  caught = new Int32Array(200),
   mud = new Mud()
 let left,
   right,
@@ -106,7 +116,7 @@ function clear() {
   left = right = trigger = null
   stickRun = false
   stickX = stickZ = 0
-  input.frag = input.smoke = input.fire = input.reload = false
+  input.frag = input.smoke = input.fire = input.reload = input.whistle = false
   $('#stick i').style.transform = ''
 }
 function take(id) {
@@ -116,10 +126,13 @@ function take(id) {
   input.pitch = -0.152
   input.zoom = false
   input.crouch = !!(p.watch?.low && distance(p, p.watch) < 0.55)
-  hurt = respawn = aimReturn = threat = flash = 0
+  hurt = aimReturn = threat = flash = 0
+  respawn = null
+  riding = 0
   audio.reset()
   mud.reset()
   confirmed.fill(0)
+  caught.fill(0)
   for (const u of s.units) footsteps[u.id] = footfall(u)
   $('#self b').textContent = p.name ? p.name.split(' ').at(-1) : squadNames[p.role].replace(/men$/, 'man').replace(/s$/, '')
   for (const id of ['#aim', '#duck']) {
@@ -260,6 +273,9 @@ press('#duck', () => toggle('crouch', '#duck'))
 press('#smoke', () => {
   if (p.smoke) input.smoke = true
 })
+press('#blow', () => {
+  input.whistle = true
+})
 press('#frag', () => {
   if (p.frag) input.frag = true
 })
@@ -356,6 +372,7 @@ document.addEventListener('keydown', (e) => {
   if (e.code === 'KeyG') $('#smoke').click()
   if (e.code === 'KeyF') $('#frag').click()
   if (e.code === 'KeyR') input.reload = true
+  if (e.code === 'KeyT') input.whistle = true
   if (e.code === 'Space') {
     e.preventDefault()
     input.fire = true
@@ -379,22 +396,34 @@ function tick() {
   if (keys.has('ArrowUp')) look(0, -12)
   if (keys.has('ArrowDown')) look(0, 12)
   if (net) {
-    if (!net.sent || performance.now() - net.sent > 28 || input.reload || input.smoke || input.frag)
+    if (!net.sent || performance.now() - net.sent > 28 || input.reload || input.smoke || input.frag || input.whistle)
       transmit()
-    input.smoke = input.frag = input.reload = false
+    input.smoke = input.frag = input.reload = input.whistle = false
     return
   }
-  advance(s, { [p.id]: input })
-  input.smoke = input.frag = input.reload = false
+  advance(s, riding ? {} : { [p.id]: input })
+  input.smoke = input.frag = input.reload = input.whistle = false
   events(s.events)
   if (!p.hp) {
-    if (!respawn) respawn = s.tick + 45
-    // Command passes to whoever picked up the whistle, if anyone has.
-    if (s.tick >= respawn) {
-      const chief = s.units[s.officers?.[0]]
-      take(chief?.hp && chief.id !== p.id ? lead(s, chief.id) : assign(s))
-    }
-  }
+    // A mate takes over in a moment. With the whole squad gone you ride along
+    // with another one until a runner has found it.
+    respawn ??= { at: s.tick + mateWait, next: riding || heir(s, p.id) }
+    if (s.tick < respawn.at) return
+    const next = heir(s, p.id)
+    if (!next) return
+    const until = riding || (next.own ? 0 : s.tick + next.wait - mateWait)
+    take(until > s.tick ? next.id : lead(s, next.id))
+    if (until > s.tick) riding = until
+  } else if (riding && s.tick >= riding) take(lead(s, p.id))
+}
+// Watching over a man's shoulder until he is yours.
+function follow(dt) {
+  if (!riding || !p.hp) return
+  const turn = Math.atan2(Math.sin(p.yaw - input.yaw), Math.cos(p.yaw - input.yaw))
+  input.yaw += turn * Math.min(1, dt * 5)
+  input.pitch += (-0.1 - input.pitch) * Math.min(1, dt * 3)
+  input.zoom = false
+  input.crouch = !!p.crouch
 }
 function splash(e) {
   const d = distance(e, p)
@@ -409,7 +438,17 @@ function events(list) {
   for (const e of list) {
     if (e.kind === 'alarm') {
       audio.alarm(e, p, input.yaw)
-      tell('Alarm. Their reserve is moving.')
+      tell(e.side ? 'Their bell is ringing. Their reserve is coming.' : 'They are at our flag.')
+      continue
+    }
+    if (e.kind === 'whistle') {
+      audio.whistle(1)
+      tell('There they go.')
+      continue
+    }
+    if (e.kind === 'stab') {
+      audio.blade(distance(e, p))
+      if (e.id === p.id) world.shake = Math.max(world.shake, 0.22)
       continue
     }
     if (e.kind === 'officer') {
@@ -509,23 +548,27 @@ function text(node, value) {
 // Where this man was told to go, in a few words.
 function errand() {
   const leader = p.followId !== undefined && s.units[p.followId]?.hp > 0 ? s.units[p.followId] : null
-  const turn = leader ? null : p.waypoints[0]
-  const holding = p.tactic === 'Hold'
-  const flag = s.flags.find((f) => f.name === p.order) ?? s.flags[0]
+  const team = s.teams?.find((q) => !q.side && q.k === p.squad)
+  const attacks = team?.job === 'attack' && team.phase !== 'broken'
+  const flag = team ? (s.flags.find((f) => (attacks ? f.side : !f.side)) ?? s.flags[0]) : (s.flags.find((f) => f.name === p.order) ?? s.flags[0])
+  const holding = team ? !attacks || team.phase === 'await' : p.tactic === 'Hold'
+  // Places on the way are passed when you are near them, not exactly on them.
+  const turn = leader ? null : (attacks && team.phase !== 'await' ? team.points?.find((v) => (v.z - p.z) * Math.sign(flag.z - v.z || 1) < -4 && distance(v, flag) < distance(p, flag)) : p.waypoints[0])
   const next = leader ?? turn ?? (holding ? { x: p.gx, z: p.gz } : flag)
-  let text = 'Take the ' + flag.site
+  let text = siteOf(flag, 'Take the ')
   if (leader) text = 'Stay with ' + (leader.name || 'your leader')
   else if (p.action === 'retreat') text = 'Fall back'
-  else if (s.raid && turn) text = 'Rally point'
-  else if (s.raid && distance(next, flag) < 7) text = 'Take the command post'
+  else if (team?.phase === 'await') text = distance(p, next) > 2.5 ? 'Wait here for the whistle' : 'Wait for the whistle'
+  else if (team && turn && attacks) text = 'The way in'
   else if (holding) text = distance(p, next) > 2.5 ? 'Your post' : 'Hold here'
   return { next, text, meters: distance(p, next), holding }
 }
+const siteOf = (f, take = '') => (f.name === 'H' ? (take ? 'Back to our flag' : 'Our flag') : f.name === 'D' ? (take ? 'Take their flag' : 'Their flag') : take + f.site)
 // A strip of the horizon along the top. It shows where the flags are and
 // where you were sent. It never shows the enemy.
 function compass(w, h, k) {
   const half = Math.min(w * 0.2, 210),
-    top = 47,
+    top = 52,
     span = 1.05
   const place = (yaw) => {
     const a = Math.atan2(Math.sin(yaw - input.yaw), Math.cos(yaw - input.yaw))
@@ -547,7 +590,7 @@ function compass(w, h, k) {
     const x = place(Math.atan2(f.x - p.x, p.z - f.z))
     if (x === null) continue
     ctx.globalAlpha = 1
-    ctx.fillStyle = [ours, theirs][f.owner] ?? '#f1f4f2'
+    ctx.fillStyle = [ours, theirs][s.teams ? f.side : f.owner] ?? '#f1f4f2'
     ctx.fillRect(x - 0.7, -14, 1.4, 11)
     ctx.fillRect(x, -14, 8, 5.5)
   }
@@ -578,7 +621,7 @@ const squadName = (k) => (s.mission ? sections[k] : squadNames[k]) ?? 'men'
 // you read it. Orders leave by runner and take as long as he does.
 const slow = 0.12
 async function openMap() {
-  if (!active || paused || reading || net || !p.hp || s.tick < (s.zero ?? 0)) return
+  if (!active || paused || reading || net || !p.hp || riding || s.tick < (s.zero ?? 0)) return
   reading = true
   clear()
   input.zoom = false
@@ -588,7 +631,8 @@ async function openMap() {
   const live = plansOf(s)
   chart.open({
     live: true,
-    raid: s.raid,
+    mode: s.mode,
+    place: s.place,
     squads: () =>
       live
         .map((order, k) => {
@@ -622,12 +666,12 @@ async function openMap() {
     },
     sheet(sheet, t) {
       const lost = leaderless(s, 0)
-      sheet.append(el('h2', 'The map'), el('p', lost ? 'Nobody has the whistle. Orders have to wait.' : 'Drag an arrow to send a squad somewhere else. Tap a man to fight as him.'))
+      sheet.append(el('h2', 'The map'), el('p', lost ? 'Nobody is in charge. Orders have to wait.' : 'Drag an arrow to send a squad somewhere else. Tap a man to fight as him.'))
       for (const q of t.squads) {
         const r = s.runners?.find((v) => v.squad === q.k),
           a = arrowOf(q.order)
         const f = el('div', '', 'fact')
-        f.append(el('span', q.men.length + ' ' + q.name.toLowerCase()), el('b', r ? 'runner, ' + Math.max(1, Math.ceil((r.at - s.tick) / 30)) + ' s' : a?.flag ? 'to the ' + objectives.find((o) => o.name === a.flag).site : a ? 'moving up' : 'holding'))
+        f.append(el('span', q.men.length + ' ' + q.name.toLowerCase()), el('b', r ? 'runner, ' + Math.max(1, Math.ceil((r.at - s.tick) / 30)) + ' s' : s.teams?.find((v) => !v.side && v.k === q.k)?.phase === 'await' ? 'waiting for you' : a?.flag ? 'to ' + (a.flag === raidPost.name ? 'their flag' : 'the ' + objectives.find((o) => o.name === a.flag).site) : a ? 'moving up' : 'holding'))
         sheet.append(f)
       }
       sheet.append(el('span', '', 'fill'), button('Back to the fight', closeMap, { kind: 'primary' }))
@@ -656,6 +700,12 @@ function plansOf(s) {
   for (const u of s.units) {
     if (u.side || !u.hp || list[u.squad]) continue
     const via = u.waypoints.slice(0, 2).map((v) => ({ x: v.x, z: v.z }))
+    const team = s.teams?.find((q) => !q.side && q.k === u.squad)
+    if (team?.job === 'attack' && team.phase !== 'broken') {
+      const next = team.phase === 'await' ? team.points[0] : via[0]
+      list[u.squad] = { tactic: 'Advance', flag: s.flags.find((f) => f.side).name, how: team.how, via: next && Math.hypot(next.x - u.x, next.z - u.z) > 6 ? [{ x: next.x, z: next.z }] : undefined }
+      continue
+    }
     list[u.squad] =
       u.tactic === 'Hold'
         ? { tactic: 'Hold', via: Math.hypot(u.gx - u.x, u.gz - u.z) > 4 ? [...via.slice(0, 1), { x: u.gx, z: u.gz }] : undefined }
@@ -779,9 +829,9 @@ function paint(dt) {
   for (const f of s.flags) {
     const loc = world.project(f.x, height(f.x, f.z) + 5.75, f.z)
     if (!loc || scoped || loc.y < h * 0.19 || s.tick < (s.zero ?? 0)) continue
-    ctx.fillStyle = [ours, theirs][f.owner] ?? '#f1f4f2'
-    ctx.fillText(f.site, loc.x, loc.y)
-    if (f.meter) ctx.fillRect(loc.x - k * 16, loc.y + 5 * k, 32 * k * Math.abs(f.meter), 2.5 * k)
+    ctx.fillStyle = [ours, theirs][s.teams ? f.side : f.owner] ?? '#f1f4f2'
+    ctx.fillText(siteOf(f), loc.x, loc.y)
+    if (!s.teams && f.meter) ctx.fillRect(loc.x - k * 16, loc.y + 5 * k, 32 * k * Math.abs(f.meter), 2.5 * k)
   }
   ctx.shadowBlur = 0
   if (s.impact) {
@@ -820,6 +870,7 @@ function paint(dt) {
     }
   ctx.fillRect(-1, -1, 2.4, 2.4)
   ctx.restore()
+  if (settings.glance && p.hp && !riding) eyes(mid, h, k)
   if (p.load) {
     ctx.strokeStyle = '#ffcb73'
     ctx.lineWidth = 2 * k
@@ -831,12 +882,12 @@ function paint(dt) {
   if ($('#smoke').disabled === !!p.smoke) $('#smoke').disabled = !p.smoke
   const remain = Math.max(0, s.limits.time + (s.zero ?? 0) / 30 - Math.floor(s.tick * step))
   $('#self s').style.width = (100 * p.hp) / p.maxHp + '%'
-  const board = (s.raid
-    ? '<b>Post</b><span>' + (s.flags[0].contested ? 'Contested' : Math.floor(s.score[0]) + '%') + '</span>'
+  const clock = '<time>' + Math.floor(remain / 60) + ':' + String(remain % 60).padStart(2, '0') + '</time>'
+  const board = s.teams
+    ? s.flags.map((f) => pole(f, f.side ? '' : '<b>' + s.alive[0] + '</b>')).join(clock) + (s.flags.length > 1 ? '' : clock)
     : '<b>' + Math.min(100, Math.floor(s.score[0])) + '</b><span>' +
-    s.flags.map((f) => '<i class="' + (['ours', 'lost'][f.owner] ?? '') + '"></i>').join('') +
-    '</span><b>' + Math.min(100, Math.floor(s.score[1])) + '</b>') + '<time>' +
-    Math.floor(remain / 60) + ':' + String(remain % 60).padStart(2, '0') + '</time>'
+      s.flags.map((f) => '<i class="' + (['ours', 'lost'][f.owner] ?? '') + '"></i>').join('') +
+      '</span><b>' + Math.min(100, Math.floor(s.score[1])) + '</b>' + clock
   if ($('#score').dataset.board !== board) {
     $('#score').innerHTML = board
     $('#score').dataset.board = board
@@ -857,15 +908,25 @@ function paint(dt) {
   // Two players cannot stop the clock to read a map, so they swap directly.
   if ($('#swap').hidden === !!net) $('#swap').hidden = !net
   if ($('#chart').hidden !== !!net) $('#chart').hidden = !!net
+  const whistles = !net && p.hp && !riding && s.tick >= (s.zero ?? 0) && waiting(s, 0) > 0
+  if ($('#blow').hidden === !!whistles) $('#blow').hidden = !whistles
+  const near = p.hp && !riding && !!s.teams && !!inReach(s, p)
+  if (near !== blade) {
+    blade = near
+    $('#fire').innerHTML = icon(near ? 'blade' : 'bullet')
+  }
   const disabled = s.tick < swapAt || s.alive[0] < 2 || !p.hp
   if ($('#swap').disabled !== disabled) $('#swap').disabled = disabled
-  const capture = s.flags.find((f) => distance(f, p) < 7)
+  const capture = s.flags.find((f) => distance(f, p) < (f.reach ?? 7) && (!s.teams || f.side))
+  const lost = s.teams && s.flags.find((f) => !f.side && f.inside)
   const wait = (s.zero ?? 0) - s.tick
   const status =
     wait > 0
       ? 'Zero in ' + Math.ceil(wait / 30)
       : !p.hp
-        ? 'You are hit'
+        ? riding || respawn?.next?.own === false ? 'Your squad is gone' : 'You are hit'
+        : riding
+          ? (p.name ? p.name.split(' ').at(-1) : 'Another man') + ' takes over in ' + Math.ceil((riding - s.tick) / 30) + ' s'
         : s.impact && distance(s.impact, p) < 9
           ? p.crouch
             ? 'Incoming. Stay down.'
@@ -879,14 +940,44 @@ function paint(dt) {
                 : s.tick < newsUntil
                   ? news
                   : capture && capture.owner !== 0
-                    ? s.raid
-                      ? capture.contested ? 'Clear the post' : 'Hold for ' + Math.ceil((240 - capture.held[0]) / 30) + ' s'
+                    ? s.teams
+                      ? capture.contested ? 'Not while they are in here' : 'The flag is coming down, ' + Math.ceil((lowering(s) - capture.held[0]) / 30) + ' s'
                       : 'Taking the ' + capture.site
-                    : ''
+                    : lost
+                      ? lost.contested ? 'They are at our flag' : 'Our flag is coming down, ' + Math.ceil((lowering(s) - lost.held[1]) / 30) + ' s'
+                      : ''
   $('#status').classList.toggle('count', wait > 0)
   text($('#status'), status)
   $('#reload').classList.toggle('low', (!p.load && p.ammo <= gun.magazine * 0.24) || p.jam > 0 || p.overheat)
   $('#self').classList.toggle('low', p.hp < 36)
+}
+
+// A flag on its pole, as far down as it is.
+const pole = (f, note) => {
+  const down = Math.min(1, f.held[1 - f.side] / lowering(s))
+  return '<span class="pole ' + (f.side ? 'red' : 'blue') + (f.inside ? ' rung' : '') + '"><i style="top:' + Math.round(down * 58) + '%"></i></span>' + note
+}
+// Somebody over there has stopped to look. The arc points at him and closes
+// as he makes up his mind; past the end of it he knows.
+function eyes(mid, h, k) {
+  ctx.save()
+  ctx.translate(mid, h / 2)
+  ctx.lineCap = 'round'
+  for (const u of s.units) {
+    if (!u.side || !u.hp || u.heed !== p.id || u.notice < 0.12) continue
+    const known = u.target === p.id || u.notice >= 1
+    if (!known) caught[u.id] = 0
+    else caught[u.id] ||= s.tick
+    if (known && s.tick - caught[u.id] > 40) continue
+    const a = Math.atan2(u.x - p.x, p.z - u.z) - input.yaw - Math.PI / 2,
+      wide = 0.05 + 0.24 * Math.min(1, u.notice)
+    ctx.strokeStyle = known ? 'rgba(255,86,58,.85)' : 'rgba(241,244,242,' + (0.3 + 0.6 * u.notice) + ')'
+    ctx.lineWidth = (known ? 3.4 : 2.6) * k
+    ctx.beginPath()
+    ctx.arc(0, 0, 62 * k, a - wide, a + wide)
+    ctx.stroke()
+  }
+  ctx.restore()
 }
 
 function frame(now) {
@@ -918,11 +1009,12 @@ function frame(now) {
   if (left !== counted) {
     if (left > 0) audio.watch()
     else if (counted > 0) {
-      if (!s.raid) audio.whistle(1)
-      tell(s.raid ? 'Move quietly.' : 'Over the top.')
+      if (!s.teams) audio.whistle(1)
+      tell(!s.teams ? 'Over the top.' : s.mode === 'hold' ? 'Here they come.' : waiting(s, 0) ? 'They wait for your whistle.' : 'Quietly now.')
     }
     counted = left
   }
+  follow(dt)
   audio.update(s, p, input.yaw)
   for (const u of s.units) {
     if (!u.hp || !u.walking) continue
@@ -965,7 +1057,7 @@ function frame(now) {
       chart.dirty = false
       chart.draw(world.renderer)
     }
-    if (!p.hp) closeMap()
+    if (!p.hp || riding) closeMap()
   } else {
     world.render(s, p, input, dt)
     paint(dt)
@@ -1018,7 +1110,7 @@ export async function start(plan, options = {}) {
   $('#live').classList.remove('reading')
   reading = false
   again = options.again ? () => start(plan, options) : null
-  s = create(plan, connection ? undefined : seed, connection?.msg.state.size ?? size, connection ? {} : { zero: 7, commander: options.commander, raid: options.raid })
+  s = create(plan, connection ? undefined : seed, connection?.msg.state.size ?? size, connection ? { mode: connection.msg.state.mode } : { zero: 7, commander: options.commander, mode: options.mode, place: options.place, odds: options.odds })
   counted = 0
   newsUntil = 0
   active = true
@@ -1036,6 +1128,8 @@ export async function start(plan, options = {}) {
   resume()
 }
 
+// For the scripts that look at the screen during development.
+if (import.meta.env?.DEV) window.ashline = { peek: () => ({ s, p, input, world }), advance }
 export function benchmarkWorld() {
   return world
 }

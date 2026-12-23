@@ -12,7 +12,7 @@ import { currentPlan, deployed, dutyOf, duties, fit, mission, ranks, sections, s
 import { hub } from './hub.js'
 import { icon } from './icons.js'
 import { phoneRoom } from './lan.js'
-import { observed, openingPlan, raidPlan, resize, squadNames } from './orders.js'
+import { observed, planFor, resize, squadNames } from './orders.js'
 import { Planner } from './planner.js'
 import { onLeave, prepareWorld, start } from './play.js'
 import { Relief } from './relief.js'
@@ -55,7 +55,6 @@ async function title() {
   $('#menu').replaceChildren(
     button(c ? 'Continue the campaign' : 'Start the campaign', () => company(), { kind: 'primary' }),
     button('Single battle', () => skirmish()),
-    button('Behind the lines', () => skirmish(true)),
     ...(coop ? [button('Play with a friend', () => coop())] : []),
     button('Settings', options, { kind: 'plain' }),
   )
@@ -72,15 +71,22 @@ async function company() {
 }
 
 // --- single battle ----------------------------------------------------------
-let perSide = 25
-let raidBattle
-const store = 'ashline.battle.v2'
-let battle = load() ?? { orders: openingPlan(perSide), commander: '1:0', perSide }
-perSide = battle.perSide
+// Three ways to fight one night on the ridge. Each keeps its own plan.
+const kinds = {
+  bases: { name: 'Two flags', about: 'Take their flag before first light, and do not lose yours.', go: 'Begin the battle', odds: 1 },
+  raid: { name: 'Raid', about: 'Nobody comes for you tonight. Get in quietly and lower their flag.', go: 'Move out', odds: 0.65 },
+  hold: { name: 'Hold', about: 'There are more of them. Keep your flag up until first light.', go: 'Stand to', odds: 1.5 },
+}
+const store = 'ashline.battle.v3'
+const fresh = (kind, size) => ({ orders: planFor[kind](size), commander: '1:0' })
+let battle = load() ?? { kind: 'bases', perSide: 25, plans: { bases: fresh('bases', 25) } }
 function load() {
   try {
     const v = JSON.parse(localStorage.getItem(store))
-    return sizes.includes(v?.perSide) && v.orders?.length === 5 && v.orders.every((o) => o.slots?.length === v.perSide / 5) ? v : null
+    const good = (p) => p.orders.length === 5 && p.orders.every((o) => o.slots.length === v.perSide / 5) && typeof p.commander === 'string'
+    if (!sizes.includes(v.perSide) || !kinds[v.kind] || !Object.keys(v.plans).every((k) => kinds[k] && good(v.plans[k]))) return null
+    v.plans.bases ??= fresh('bases', v.perSide)
+    return v
   } catch {
     return null
   }
@@ -98,16 +104,25 @@ let seed = newSeed()
 function newSeed() {
   return Math.floor(Math.random() * 2 ** 31)
 }
-async function skirmish(raid = false) {
-  const state = raid ? (raidBattle ??= { orders: raidPlan(perSide), commander: '1:0', perSide }) : battle
-  let size = state.perSide
+async function skirmish() {
   screen('table')
   const t = await table()
-  let seen = sight(create(state.orders, seed, size, { raid }), seed)
+  let plan, kind, seen, theirs
+  const survey = () => {
+    const s = create(plan.orders, seed, battle.perSide, { mode: battle.kind, odds: kind.odds })
+    theirs = s.alive[1]
+    seen = sight(s, seed)
+  }
+  const choose = (name) => {
+    battle.kind = name
+    kind = kinds[name]
+    plan = battle.plans[name] ??= fresh(name, battle.perSide)
+    model.mode = name
+    survey()
+  }
   const model = {
-    raid,
     squads: () =>
-      state.orders.map((order, k) => ({
+      plan.orders.map((order, k) => ({
         k,
         name: squadNames[k],
         order,
@@ -127,34 +142,45 @@ async function skirmish(raid = false) {
           slot,
         })),
       })),
-    commander: () => state.commander,
-    setCommander: (key) => (state.commander = key),
+    commander: () => plan.commander,
+    setCommander: (key) => (plan.commander = key),
     seen: () => seen,
-    changed: raid ? () => {} : keep,
+    changed: keep,
     sheet(sheet, t) {
       const strength = el('div', '', 'pick')
       const step = (d) => {
-        const n = sizes[sizes.indexOf(size) + d]
+        const n = sizes[sizes.indexOf(battle.perSide) + d]
         if (!n) return
-        state.perSide = size = n
-        if (!raid) perSide = n
-        resize(state.orders, n)
-        if (Number(state.commander.split(':')[1]) >= n / 5) state.commander = '1:0'
-        seen = sight(create(state.orders, seed, n, { raid }), seed)
+        battle.perSide = n
+        for (const p of Object.values(battle.plans)) {
+          resize(p.orders, n)
+          if (Number(p.commander.split(':')[1]) >= n / 5) p.commander = '1:0'
+        }
         t.commit()
+        survey()
+        t.refresh()
+        t.write()
       }
-      strength.append(button('−', () => step(-1), { off: size === sizes[0] }), el('b', size + ' against ' + size), button('+', () => step(1), { off: size === sizes.at(-1) }))
+      strength.append(button('−', () => step(-1), { off: battle.perSide === sizes[0] }), el('b', battle.perSide + ' against ' + theirs), button('+', () => step(1), { off: battle.perSide === sizes.at(-1) }))
+      const type = el('div', '', 'pick three')
+      for (const name of Object.keys(kinds))
+        type.append(
+          button(kinds[name].name, () => {
+            choose(name)
+            keep()
+            t.open(model)
+          }, { on: battle.kind === name }),
+        )
       sheet.append(
-        el('h2', raid ? 'Behind the lines' : 'Single battle'),
-        el('p', raid ? 'Slip past the sentries. Keep the rear post clear for 8 seconds. Lowering the flag alerts the reserve.' : 'Drag a squad to move it. Drag the point of its arrow to send it somewhere.'),
+        type,
+        el('p', kind.about),
         strength,
         report(seen),
         el('span', '', 'fill'),
-        button(raid ? 'Move out' : 'Blow the whistle', () => fight(), { kind: 'primary' }),
+        button(kind.go, () => fight(), { kind: 'primary' }),
         row(
           sure('Start over', 'Clear my plan', () => {
-            state.orders = raid ? raidPlan(size) : openingPlan(size)
-            state.commander = '1:0'
+            Object.assign(plan, fresh(battle.kind, battle.perSide))
             t.commit()
           }),
           button('Back', title, { kind: 'plain' }),
@@ -163,24 +189,24 @@ async function skirmish(raid = false) {
     },
   }
   function fight() {
-    if (!raid) keep()
+    keep()
     audio.init()
-    const [k, i] = state.commander.split(':').map(Number)
-    const id = (k * size) / 5 + i
-    start(state.orders, { size, seed, raid, commander: id, lead: id, again: true })
+    const [k, i] = plan.commander.split(':').map(Number)
+    const id = (k * battle.perSide) / 5 + i
+    start(plan.orders, { size: battle.perSide, seed, mode: battle.kind, odds: kind.odds, commander: id, lead: id, again: true })
   }
   onLeave(() => {
     seed = newSeed()
-    skirmish(raid)
+    skirmish()
   })
+  choose(battle.kind)
   t.open(model)
   show(t)
 }
 function report(seen) {
   const box = el('div', '', 'report')
-  box.append(el('h3', 'Our observer saw'))
+  box.append(el('h3', 'Seen so far'))
   for (const g of seen) box.append(el('p', g.text[0].toUpperCase() + g.text.slice(1) + '.'))
-  box.append(el('p', 'The rest are out there somewhere.', 'soft'))
   return box
 }
 function row(...nodes) {
@@ -255,7 +281,7 @@ async function attack(c) {
             t.commit()
           }, { off: c.money < 60 }),
         )
-      else if (seen.length) box.lastChild.textContent = 'The photograph shows all of them.'
+      else if (seen.length) box.firstChild.textContent = 'The photograph shows all of them'
       sheet.append(
         el('h2', m.name),
         el('p', 'Drag men and squads into place. Drag an arrow to send them somewhere.'),
@@ -304,6 +330,7 @@ function options() {
     el('h2', 'Settings'),
     flip('Sound', () => audio.enabled, () => audio.toggle()),
     flip('Mark the enemies your men can see', () => settings.mark, () => remember({ mark: !settings.mark })),
+    flip('Show who is about to notice you', () => settings.glance, () => remember({ glance: !settings.glance })),
     speed,
     row(
       button('Speed test', async () => {
@@ -344,8 +371,8 @@ function installCoop(port) {
     code.setAttribute('aria-label', 'Room code')
     dialog(
       el('h2', 'Play with a friend'),
-      el('p', 'Two of you lead one platoon, ' + perSide + ' against ' + perSide + '. Both phones need to be on the same trusted Wi-Fi. Whoever hosts brings the battle plan.'),
-      Object.assign(button('Host with my plan', () => connect({ host: battle.orders, size: perSide }), { kind: 'primary' }), { id: 'host' }),
+      el('p', 'Two of you lead one platoon, ' + battle.perSide + ' against ' + battle.perSide + '. Both phones need to be on the same trusted Wi-Fi. Whoever hosts brings the battle plan.'),
+      Object.assign(button('Host with my plan', () => connect({ host: battle.plans.bases.orders, size: battle.perSide }), { kind: 'primary' }), { id: 'host' }),
       code,
       Object.assign(button('Join with a code', () => connect({ join: code.value.toUpperCase().trim() })), { id: 'join' }),
       Object.assign(button('Back', () => $('#modal').close(), { kind: 'plain' }), { id: 'cancel' }),

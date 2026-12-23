@@ -1,6 +1,8 @@
-import { clamp, distance, field, objectives, raidPost } from './navigation.js'
-import { arrowOf, arrowOfMan, drills, inRing, manArrow, muster, sentence, setArrow, stand, waits } from './orders.js'
+import { homePost, raidPost } from './bases.js'
+import { distance } from './navigation.js'
+import { arrowOf, arrowOfMan, drills, flagsOf, goals, inRing, manArrow, muster, sentence, setArrow, settle, stand, waits, zone } from './orders.js'
 import { curve } from './relief.js'
+import { strongpoint } from './staff.js'
 import { button, el, esc } from './ui.js'
 
 const blue = 0x1550a8,
@@ -9,11 +11,19 @@ const blue = 0x1550a8,
 const far = { span: 116, size: 3.7, spread: 2.25 },
   near = { span: 33, size: 1.95, spread: 1 }
 const colours = ['Rifle', 'Raider', 'Gunner', 'Marksman', 'Bearer']
+const when = (w) => (w < 0 ? 'My whistle' : w ? w + ' s later' : 'At once')
+const paces = [
+  ['quiet', 'Quietly'],
+  ['steady', 'Steadily'],
+  ['fast', 'Fast'],
+]
+const siteName = (f) => (f.name === homePost.name ? 'Our flag' : f.name === raidPost.name ? 'Their flag' : 'The ' + f.site)
 
 // Hands on the relief map. Drag men to place them, drag an arrow to send
 // them. The model behind it is a skirmish, a campaign or a running battle:
 //   squads()  [{ k, name, order, x, z, men: [{ key, name, note, role, weapon,
 //              helmet, x, z, slot, down }] }]
+//   mode, place      which kind of battle, see orders.js
 //   commander(), seen(), changed(), sheet(el, planner)
 //   live      a battle: men cannot be placed, arrows go through send(k, order)
 export class Planner {
@@ -34,7 +44,10 @@ export class Planner {
   }
   open(model) {
     this.model = model
-    this.relief.setRaid(!!model.raid)
+    this.place = model.place ?? null
+    this.sites = flagsOf(model.mode, model.place)
+    this.goals = goals(model.mode, model.place)
+    this.relief.setSites(this.sites)
     this.squad = -1
     this.man = null
     this.own = null
@@ -73,7 +86,7 @@ export class Planner {
     this.squad = -1
     this.man = null
     this.own = null
-    this.relief.look(0, this.model.raid ? -3 : this.model.live ? 0 : 3, far.span, instant)
+    this.relief.look(0, 2.5, far.span, instant)
     this.refresh()
     this.write()
   }
@@ -145,7 +158,10 @@ export class Planner {
       if (arrow) arrows.push(this.shaft(q, arrow, { tone: q.late ? 0x7f93ad : blue, width: 1.7, faint: !!this.own || (close && this.squad !== q.k) }))
       this.tips.push({ k: q.k, arrow, from: q })
       if (!close && !this.own) {
-        tags.push({ id: 'n' + q.k, x: q.x, z: Math.max(...q.men.filter((m) => !m.down).map((m) => m.sz)) + 4.2, text: q.name, tone: 'ours' })
+        // Round our own flag there is no room under a squad for its name.
+        const up = q.men.filter((m) => !m.down),
+          bottom = Math.max(...up.map((m) => m.sz))
+        tags.push({ id: 'n' + q.k, text: q.name, tone: 'ours', ...(bottom > 44 ? { x: Math.min(...up.map((m) => m.sx)) - 9, z: q.z + 0.5 } : { x: q.x, z: bottom + 4.2 }) })
         if (!arrow) tags.push({ id: 'p' + q.k, x: q.x, z: q.z - 6.5, text: '', tone: 'pull' })
       }
       if (close && this.squad === q.k)
@@ -162,11 +178,12 @@ export class Planner {
     }
     relief.place(list)
     relief.arrows(arrows)
-    for (const f of model.raid ? [raidPost] : objectives) {
-      const wanted = this.drag?.to && distance(this.drag.to, f) < 7
-      relief.flag(f.name, { owner: model.owner?.(f.name) ?? (model.raid ? 1 : -1), wanted })
-      if (!close) tags.push({ id: 's' + f.name, x: f.x + (f.name === 'C' ? -13.5 : 13.5), z: f.z + 1, text: 'The ' + f.site, tone: 'site' })
-      if (wanted) tags.push({ id: 'w', x: f.x, z: f.z + 9, text: 'Take the ' + f.site, tone: 'aim' })
+    for (const f of this.sites) {
+      const wanted = this.drag?.to && this.goals.includes(this.goals.find((g) => g.name === f.name)) && distance(this.drag.to, f) < 8.5
+      relief.flag(f.name, { owner: model.owner?.(f.name) ?? f.side ?? -1, wanted })
+      const home = f.name === homePost.name
+      if (!close) tags.push({ id: 's' + f.name, x: f.x + (f.name === 'C' ? -13.5 : home ? 18.5 : 17), z: f.z + (home ? 3 : 1), text: siteName(f), tone: 'site' })
+      if (wanted) tags.push({ id: 'w', x: f.x, z: f.z + 9, text: f.name === raidPost.name ? 'Take their flag' : 'Take the ' + f.site, tone: 'aim' })
     }
     this.tag(tags)
   }
@@ -196,7 +213,10 @@ export class Planner {
       }
       node.at = t
       node.className = t.tone
-      if (node.textContent !== t.text) node.textContent = t.text
+      if (node.textContent !== t.text) {
+        node.textContent = t.text
+        node.wide = undefined
+      }
     }
     for (const [id, node] of this.labels)
       if (!seen.has(id)) {
@@ -205,10 +225,23 @@ export class Planner {
       }
   }
   pin() {
+    const words = []
     for (const node of this.labels.values()) {
-      const [x, y] = this.relief.project(node.at.x, node.at.z)
-      node.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) translate(-50%,-50%)'
+      ;[node.px, node.py] = this.relief.project(node.at.x, node.at.z)
+      if (node.textContent) {
+        node.wide ??= node.offsetWidth
+        words.push(node)
+      }
     }
+    // Two names never lie on top of each other: the lower one gives way.
+    words.sort((a, b) => a.py - b.py)
+    for (let i = 1; i < words.length; i++)
+      for (let j = 0; j < i; j++) {
+        const a = words[j],
+          b = words[i]
+        if (Math.abs(a.px - b.px) < (a.wide + b.wide) / 2 + 4 && Math.abs(a.py - b.py) < 15) b.py = a.py + 15
+      }
+    for (const node of this.labels.values()) node.style.transform = 'translate(' + node.px.toFixed(1) + 'px,' + node.py.toFixed(1) + 'px) translate(-50%,-50%)'
   }
 
   // --- the sheet of paper beside it
@@ -219,24 +252,43 @@ export class Planner {
     if (this.squad < 0) return model.sheet(sheet, this)
     const q = this.find(this.squad)
     if (this.man !== null) return this.writeMan(q)
-    sheet.append(el('h2', q.name), el('p', sentence(arrowOf(q.order)) + '.'))
+    const arrow = arrowOf(q.order)
+    sheet.append(el('h2', q.name), el('p', sentence(arrow, q.order, this.place) + '.'))
     if (!model.live) {
-      sheet.append(el('h3', 'They go'))
-      const when = el('div', '', 'pick')
-      for (const w of waits)
-        when.append(
-          button(w ? '+' + w + ' s' : 'At the whistle', () => {
-            if (w) q.order.wait = w
-            else delete q.order.wait
-            this.commit()
-          }, { on: (q.order.wait ?? 0) === w }),
-        )
-      sheet.append(when, el('h3', 'Line them up'))
+      // Two questions, and only for men who are going somewhere.
+      const ask = (title, options, now, set) => {
+        const box = el('div', '', 'pick three')
+        for (const [value, text] of options)
+          box.append(
+            button(text, () => {
+              set(value)
+              this.commit()
+            }, { on: now === value }),
+          )
+        sheet.append(el('h3', title), box)
+      }
+      if (arrow) {
+        ask('They go', waits.map((w) => [w, when(w)]), q.order.wait ?? 0, (w) => {
+          if (w) q.order.wait = w
+          else delete q.order.wait
+        })
+        if (arrow.flag)
+          ask('How', paces, q.order.how ?? 'steady', (v) => {
+            if (v === 'steady') delete q.order.how
+            else q.order.how = v
+          })
+      }
+      sheet.append(el('h3', 'Line them up'))
       const shapes = el('div', '', 'pick shapes')
       for (const name of Object.keys(drills)) {
         const b = button('', () => {
-          const slots = muster(q.order, q.men.length, name)
-          q.men.forEach((m, i) => Object.assign(m.slot, slots[i]))
+          const slots = muster(q.order, q.men.length, name, this.place)
+          q.men.forEach((m, i) => {
+            delete m.slot.watch
+            delete m.slot.auto
+            delete m.slot.hand
+            Object.assign(m.slot, slots[i])
+          })
           this.commit()
         })
         b.setAttribute('aria-label', name)
@@ -261,13 +313,13 @@ export class Planner {
           this.commit()
         }),
       )
-    const own = m.slot.order || m.slot.watch
-    sheet.append(button(own ? 'Change his own orders' : 'Send him somewhere else', () => this.solo(q.k, m.key)))
+    const own = m.slot.order || m.slot.hand
+    sheet.append(button(m.slot.order ? 'Change his own orders' : 'Send him somewhere else', () => this.solo(q.k, m.key)))
     if (own)
       sheet.append(
         button('Put him back with the squad', () => {
-          delete m.slot.order
-          delete m.slot.watch
+          for (const key of ['order', 'watch', 'auto', 'hand']) delete m.slot[key]
+          Object.assign(m.slot, muster(q.order, q.men.length, 'Line', this.place)[q.men.indexOf(m)])
           this.commit()
         }),
       )
@@ -301,12 +353,20 @@ export class Planner {
     const arrow = arrowOfMan(m.slot.order, m)
     this.sheet.append(
       el('h2', m.name),
-      el('p', arrow ? sentence(arrow) + ', alone.' : 'Pull his arrow to where you want him. Leave it and he goes with his squad.'),
+      el('p', arrow ? sentence(arrow, null, this.place) + ', alone.' : 'Pull his arrow to where you want him. Leave it and he goes with his squad.'),
       el('span', '', 'fill'),
       button('Done', () => this.visit(k, key), { kind: 'plain' }),
     )
   }
   commit() {
+    // Whoever is left at our flag without a place takes the best one free.
+    if (!this.model.live) {
+      this.squads = this.model.squads()
+      settle(
+        this.squads.map((q) => ({ ...q.order, slots: q.men.map((m) => m.slot) })),
+        this.place,
+      )
+    }
     this.model.changed()
     this.refresh()
     this.write()
@@ -385,7 +445,9 @@ export class Planner {
       } else {
         const m = q.men.find((v) => v.key === hit.man)
         if (first) this.drag = { kind: 'man', man: hit.man, dx: m.x - s.ground.x, dz: m.z - s.ground.z }
-        Object.assign(m.slot, stand(q.order, p.x + this.drag.dx - q.order.x, p.z + this.drag.dz - q.order.z))
+        Object.assign(m.slot, stand(q.order, p.x + this.drag.dx - q.order.x, p.z + this.drag.dz - q.order.z, this.place), { hand: true })
+        delete m.slot.auto
+        delete m.slot.watch
       }
     }
     this.refresh()
@@ -405,30 +467,44 @@ export class Planner {
     return off < 2.2 ? null : p
   }
   put(hit, to, bend) {
-    const raid = !!this.model.raid
-    if (raid && to && distance(to, raidPost) < 7) to = raidPost
+    const aim = to && inRing(to, this.goals)
+    if (aim) to = { x: aim.x, z: aim.z }
     if (hit.man !== undefined && hit.man !== null) {
       const m = this.manOf(hit.k, hit.man)
-      if (to) m.slot.order = manArrow(to, bend, raid)
+      if (to) m.slot.order = manArrow(to, bend, this.goals)
       else delete m.slot.order
-      delete m.slot.watch
     } else {
       const q = this.find(hit.k)
-      setArrow(q.order, to, bend, raid)
+      setArrow(q.order, to, bend, this.goals)
     }
-    hit.arrow = to ? { to, bend, flag: raid ? null : inRing(to)?.name ?? null } : null
+    hit.arrow = to ? { to, bend, flag: aim?.name ?? null } : null
   }
   shift(q, x, z) {
     const { order } = q
-    const nx = clamp(x, -field.deployX + 2, field.deployX - 2),
-      nz = clamp(z, field.front + 1.5, field.rear - 1.5)
-    order.x = Math.round(nx * 100) / 100
-    order.z = Math.round(nz * 100) / 100
+    const to = zone({ x, z }, this.place)
+    order.x = Math.round(to.x * 100) / 100
+    order.z = Math.round(to.z * 100) / 100
     // Everyone keeps his place in the squad where the ground lets him.
     for (const m of q.men) {
       m.slot.wish ??= { dx: m.slot.dx, dz: m.slot.dz }
-      Object.assign(m.slot, stand(order, m.slot.wish.dx, m.slot.wish.dz))
+      delete m.slot.watch
+      delete m.slot.hand
+      Object.assign(m.slot, stand(order, m.slot.wish.dx, m.slot.wish.dz, this.place))
     }
+  }
+  // Let go of a man beside a loophole and he takes it.
+  snug(key) {
+    const home = this.sites.find((f) => f.side === 0)
+    if (!home) return
+    for (const q of this.squads)
+      for (const m of q.men) {
+        if (m.key !== key) continue
+        const at = { x: q.order.x + m.slot.dx, z: q.order.z + m.slot.dz }
+        const post = strongpoint(home.name, 0).posts.find((p) => distance(p, at) < 1.4)
+        if (!post) return
+        const r = (v) => Math.round(v * 100) / 100
+        Object.assign(m.slot, { dx: r(post.x - q.order.x), dz: r(post.z - q.order.z), watch: { x: r(post.x), z: r(post.z), yaw: r(post.yaw), low: false } })
+      }
   }
   up(e) {
     const s = this.start
@@ -439,6 +515,7 @@ export class Planner {
     this.drag = null
     if (dragged) {
       for (const q of this.squads) for (const m of q.men) if (m.slot) delete m.slot.wish
+      if (dragged.kind === 'man') this.snug(dragged.man)
       if (this.model.live && (dragged.kind === 'tip' || dragged.kind === 'bend')) this.model.send(dragged.k)
       this.commit()
       return
