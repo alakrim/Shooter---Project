@@ -1,14 +1,14 @@
 # Ashline: Black Ridge
 
-**Version 0.11.0** is an Android-first tactical shooter set on the Western Front in November 1917, with a horror mode under it. You run a small company on a quiet stretch of the line where a secret Russian programme has left something behind. Your flag hangs in your command post, theirs hangs in theirs. Plan who guards and who goes, give one man the whistle, and cross the wire as one of them. Then, when you are ready, open the mill cellar.
+**Version 0.12.0** is an Android-first tactical shooter set on the Western Front in November 1917, with a horror mode under it. You run a small company on a quiet stretch of the line where a secret Russian programme has left something behind. Your flag hangs in your command post, theirs hangs in theirs. Plan who guards and who goes, give one man the whistle, and cross the wire as one of them. Then, when you are ready, open the mill cellar. The whole game speaks English, Spanish and Portuguese.
 
 [Campaign story](LORE.md) · [Working notes for the cellar](docs/cellar/README.md) · [Compare devices offline](docs/benchmark.html)
 
 ![The front page, with the two games](docs/v120/title.webp)
 
-## Zombies: the mill cellar
+## Zombies: the mill and the quarry
 
-You go down alone, in first person, with a revolver, six rounds in it and a lamp that eats its battery. Under the mill is a closed hospital: a ward, a wash room, a theatre, a morgue, a chapel, stores, a boiler room, cells. What was done there was done to the patients, and they have not stopped.
+You go down alone, in first person, with a revolver, six rounds in it and a lamp that eats its battery. Under the mill is a closed hospital: a ward, a wash room, a theatre, a morgue, a chapel, stores, a boiler room, cells. What was done there was done to the patients, and they have not stopped. A drain leads on to the old sugar works next door, with halls the moon shines into. And there is a second place, a chalk quarry that two armies shared.
 
 ![The hall under the mill](docs/v110/hall.webp)
 
@@ -20,8 +20,11 @@ You go down alone, in first person, with a revolver, six rounds in it and a lamp
 - **Rounds get harder.** They come through breaches in the walls. Nail boards over the holes, shut doors and bar them. Boards only buy time.
 - **They are not all alike.** Patients are slow and there are many. Runners are not slow. Some have learnt what a raised gun means and step out of the line of fire. The crawlers use walls, ceilings and the floor under the beds. There is a stoker who never went off shift, and there is Sister Agathe. Keep looking at her.
 - **Aim at something.** Heads stop them. A leg brings them to the floor, where they go on crawling. An arm takes some of the reach away. A blow with the gun makes room when it is empty.
-- **Six weapons.** The French 1892 revolver, the trench gun, the Berthier carbine, the MP 18, the Chauchat and the Lewis gun. Each was built from drawings for this view, and each is loaded by hand the way the real one was: shell by shell, by clip, by drum, by pan. With a long gun the lamp hangs on your chest.
-- **There are two ways out.** One needs fuses and somebody who can start an engine. The other one is quieter. That one is not explained to you.
+- **They pay by the head.** Every hit and every kill earns francs, a shot in the head earns more, a round outlived earns a hundred. Money opens the way to the sugar works or to the German side, buys a gun out of a locker or cartridges for the one you have, and four bottles that do you good.
+- **Ring the hatch.** Pay 950 francs and something is sent up from a floor that is on no plan. It may be any gun, two of which exist nowhere else. It may be nothing. Take it before the shutter falls. After a few times the rope breaks, and a bell rings somewhere else.
+- **Answer the telephone.** Between rounds the Bureau has small jobs: fetch a file and do not open it, stand in the dark, do not turn round. They pay well.
+- **Nine weapons.** The French 1892 revolver, the Mauser pistol, the trench gun, the Berthier carbine, the MP 18, the Chauchat, the Lewis gun, and two from the hatch: a flame thrower and a horn. Each was built from drawings for this view, and each is loaded by hand the way the real one was: shell by shell, by clip, by drum, by pan. With a long gun the lamp hangs on your chest.
+- **There are two ways out** of each place. In the mill one needs fuses and somebody who can start an engine. In the quarry it needs three charges and a hand on the plunger. The other one is quieter. That one is not explained to you.
 - **Bed nine is empty.** He will not hurt you.
 
 Wear headphones. The left thumb walks, pushed right up it runs. The right thumb looks. Hold the word in the middle of the screen to work on a door, a board or a drawer. With a keyboard: WASD, Shift to run, the mouse to look and shoot, E to work, F for the lamp, R to reload, Q to change weapon, H for a dressing.

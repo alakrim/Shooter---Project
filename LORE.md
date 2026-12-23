@@ -82,9 +82,28 @@ The zombies mode (`src/cellar/`) is the other side of the cellar door. What it s
 - **Number nine.** His bed was empty and not cold. He touches nobody. He walks to where something is missing and does not like to be stared at.
 - **The machine in the chapel.** It gives the tone the relay hears at night. While it plays, they walk. If it stops they do not lie down. They look for it.
 
-Eleven papers lie about in the drawers (`src/cellar/notes.js`). They are the only voice down there and nobody explains anything. Keep it so.
+- **The sugar works.** Next door, joined to the cellar by a drain and an ice cellar: presses, boiling pans, a railway siding, a pay office, a laboratory, a kiln for bone charcoal. The Commission took it over because of the kiln. The books say they brought down eighty-one and carried ninety-three back up.
+- **The slots.** Lockers, doors, bottles, a workbench: down there everything has a slot for coins. The Bureau pays for every tag. Nobody has seen who empties the slots, and the coins do not land.
+- **The hatch.** A dumb waiter with a clock instead of a floor number. You ring, and something is sent up from a floor that is on no plan: a gun, a gun nobody has written down, nothing, sometimes a hand. When the rope breaks a lantern lights over another shaft.
+- **The telephone.** The Bureau rings and wants small things: a file unopened, a while in the dark, standing still with your back to a room. It pays. It is not always the Bureau that is on the line.
 
-**Still open:** what the machine is for and who built it, what number nine is, who came up with the last lift, why the Bureau wants the place, and whether the crates and the machine belong together.
+Papers lie about in the drawers (`src/cellar/notes.js`). They are the only voice down there and nobody explains anything. Keep it so.
+
+**Still open:** what the machine is for and who built it, what number nine is, who came up with the last lift, why the Bureau wants the place, who works the hatch, and whether the crates and the machine belong together.
+
+## In the quarry
+
+The second place of the zombies mode (`src/cellar/maps/quarry.js`) lies under objective A. For two winters both armies lived in the same chalk quarry, the French in the south galleries and the Germans in the north, each behind a wall of its own with four metres between them.
+
+- **The walls** were built against each other. Later both sides put wire on them, on the inside.
+- **The chapel.** A sculptor of the French company carved his platoon into the chalk, forty-one faces. They were counted again. There are more.
+- **The covered carts** came in at night by the cart road. Each side was told they were for the other.
+- **The counting room.** Behind the German gallery somebody counts coins, politely, and never gets a name wrong. He can be asked to give some back. He starts again from the beginning.
+- **The deep gallery.** A listening post with a copper horn as high as a man and a second machine. It hears digging that comes from neither side, and stops when somebody writes it down.
+- **They** wear both uniforms and do not fight each other.
+- **The way out** was closed by both sides together, with three charges they could not agree about.
+
+**Still open:** who sent the carts, what the count is for, and what was between the walls before there were walls.
 
 ## Open threads
 
