@@ -14,7 +14,7 @@ import { icon } from './icons.js'
 import { manNames, muster, observed, planFor, resize, squadNames } from './orders.js'
 import { Planner } from './planner.js'
 import { onLeave, prepareWorld, quit, start } from './play.js'
-import { ask, by, drive, watch } from './pad.js'
+import { ask, by, drive, stepBack, watch } from './pad.js'
 import { Relief } from './relief.js'
 import { enable, friend, knock, sit } from './room.js'
 import { Bench } from './bench.js'
@@ -530,6 +530,7 @@ function guest() {
   )
 }
 void fit
+window.ashlineBack = stepBack
 title()
 if (seated) {
   // Half a page: both.js holds the other half and hands out the controllers.

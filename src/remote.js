@@ -158,6 +158,7 @@ export function remote({ send, leave }) {
   const release = plays({
     live: () => true,
     press: (n, on) => (on ? (held.add(n), fresh.add(n)) : held.delete(n)),
+    back: () => fresh.add(mode === 'menu' ? 'b' : 'start'),
     turn(yaw, pitch) {
       turned[0] += yaw
       turned[1] += pitch

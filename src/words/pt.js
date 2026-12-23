@@ -867,6 +867,7 @@ export const pt = {
   'Right': 'Direita',
   'Choose': 'Escolher',
   'Do it': 'Fazer',
+  'Touch the screen once, or there will be no sound.': 'Toque na tela uma vez, ou não haverá som.',
   'You have knocked': 'Você bateu na porta',
   'Your friend has to let you in.': 'Seu amigo precisa deixar você entrar.',
   'Two different games': 'Dois jogos diferentes',

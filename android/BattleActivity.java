@@ -143,6 +143,6 @@ public final class BattleActivity extends Activity {
         game.onResume();
     }
     @Override public void onBackPressed() {
-        game.evaluateJavascript("if(document.querySelector('dialog').open)(document.querySelector('dialog #cancel')||document.querySelector('dialog button:not([hidden])')).click();else if(!document.querySelector('#live').hidden)document.querySelector('#pause').click();", null);
+        game.evaluateJavascript("window.ashlineBack&&ashlineBack()", null);
     }
 }

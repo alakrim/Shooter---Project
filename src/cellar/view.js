@@ -177,7 +177,11 @@ export async function createView(renderer, progress, two = false) {
         const dx = u.x - s.p.x,
           dz = u.z - s.p.z,
           d = Math.hypot(dx, dz)
-        if (d < 7 && (dx * dir.x + dz * dir.z) / Math.max(d, 0.1) > 0.93) want = Math.min(want, (u.guns ? 0.36 : u.state === 'sleep' ? 0.16 : 0.09) + d * 0.105)
+        const ahead = (dx * dir.x + dz * dir.z) / Math.max(d, 0.1)
+        if (d >= 7 || ahead <= 0.93) continue
+        // The comrade is no reason to go blind: only as far as he stands in the middle of it.
+        if (u.guns) want += (Math.min(want, (u.down ? 0.06 : 0.4) + d * 0.105) - want) * clamp((ahead - 0.95) / 0.045, 0, 1)
+        else want = Math.min(want, (u.state === 'sleep' ? 0.16 : 0.09) + d * 0.105)
       }
       view.wide += (want - view.wide) * (1 - Math.exp(-dt * 3.4))
       lamp.intensity = 62 * on * view.wide

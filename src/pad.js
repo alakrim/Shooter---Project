@@ -245,6 +245,14 @@ function back() {
   const ways = choices(root).filter((n) => n.classList.contains('plain') && !n.dataset.armed)
   ways.at(-1)?.click()
 }
+// The back button of a phone: out of a menu, or out of the fight for a moment.
+export function stepBack() {
+  const game = !$('#modal').open && playing()
+  if (!game) return back()
+  if (game.back) return game.back()
+  game.press('start', true)
+  game.press('start', false)
+}
 function menu(n) {
   const way = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[n]
   if (way) {

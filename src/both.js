@@ -26,7 +26,7 @@ export function both({ what, send, over }) {
     over()
   }
   // The page around them has nothing to do with the buttons meanwhile.
-  const release = plays({ live: () => true, press() {}, turn() {} })
+  const release = plays({ live: () => true, press() {}, turn() {}, back: () => root.firstChild.contentWindow.ashlineBack?.() })
   window.ashlineSeats = {
     pads: () => navigator.getGamepads?.() ?? [],
     far,

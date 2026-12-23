@@ -136,7 +136,8 @@ function lobby() {
   if (seat) return seat.over()
   if (!inRoom()) return
   if (!lead)
-    return ask([el('h2', t('You are in')), el('p', t('Your friend chooses where the two of you go.')), back('Leave', leave)], leave)
+    // A browser keeps quiet until it has been touched, and a controller is no touch.
+    return ask([el('h2', t('You are in')), el('p', t('Your friend chooses where the two of you go.')), ...(navigator.userActivation?.hasBeenActive === false ? [el('p', t('Touch the screen once, or there will be no sound.'), 'soft')] : []), back('Leave', leave)], leave)
   const places = el('div', '', 'places')
   places.append(...maps.map((m) => button(t(m.name), () => go({ to: 'cellar', map: m.id }))), button(t('The ridge, {n} against {n}', { n: games.size() }), () => go({ to: 'battle' })))
   ask(
