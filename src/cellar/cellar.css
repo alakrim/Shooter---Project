@@ -140,9 +140,9 @@
 #cellar .say {
   position: absolute;
   left: 50%;
-  bottom: 15%;
+  top: 17%;
   transform: translateX(-50%);
-  max-width: 44vw;
+  max-width: 40vw;
   text-align: center;
   font: 700 18px/1.25 Besley, serif;
   opacity: 0;
