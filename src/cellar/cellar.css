@@ -555,28 +555,6 @@ body.touch #cellar .act {
   }
 }
 
-/* half a screen is not high */
-@media (max-height: 340px) {
-  #below {
-    gap: 5px;
-    padding-block: 8px;
-  }
-  #below h1 {
-    font-size: 34px;
-  }
-  #below p {
-    max-width: 84ch;
-    font-size: 13.5px;
-    line-height: 1.3;
-  }
-  #below .row {
-    margin-top: 2px;
-  }
-  #below button.primary {
-    min-height: 44px;
-  }
-}
-
 /* something somebody wrote */
 #paper {
   position: fixed;

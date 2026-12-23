@@ -1,6 +1,6 @@
 # Ashline: Black Ridge
 
-**Version 0.13.0** is an Android-first tactical shooter set on the Western Front in November 1917, with a horror mode under it. You run a small company on a quiet stretch of the line where a secret Russian programme has left something behind. Your flag hangs in your command post, theirs hangs in theirs. Plan who guards and who goes, give one man the whistle, and cross the wire as one of them. Then, when you are ready, open the mill cellar. Everything but the campaign can be played by two, each on their own device or both on one big screen. The whole game speaks English, Spanish and Portuguese.
+**Version 0.13.0** is an Android-first tactical shooter set on the Western Front in November 1917, with a horror mode under it. You run a small company on a quiet stretch of the line where a secret Russian programme has left something behind. Your flag hangs in your command post, theirs hangs in theirs. Plan who guards and who goes, give one man the whistle, and cross the wire as one of them. Then, when you are ready, open the mill cellar. Everything but the campaign can be played by two, each on their own device. The whole game speaks English, Spanish and Portuguese.
 
 [Campaign story](LORE.md) · [Working notes for the cellar](docs/cellar/README.md) · [Compare devices offline](docs/benchmark.html)
 
@@ -94,7 +94,9 @@ Each gun has its own damage, range, accuracy, rate, recoil and handling. Some lo
 
 ## With a friend
 
-![Both of them on one screen](docs/v130/one-screen.webp)
+| | |
+| --- | --- |
+| ![Your comrade in the quarry, his lamp towards you](docs/v130/comrade.webp) | ![He is down and somebody kneels next to him](docs/v130/help.webp) |
 
 One of you needs the app. The other one needs a browser on the same Wi-Fi: a handheld PC, a laptop, a second phone. No Wi-Fi? Turn on the hotspot of the phone and let the other device join that.
 
@@ -103,8 +105,6 @@ One of you needs the app. The other one needs a browser on the same Wi-Fi: a han
 3. **Let them in** on the phone. Then choose where the two of you go: the mill cellar, the chalk quarry or the ridge.
 
 Two phones with the app do the same: the second one chooses **Join somebody** and types the address. Both need the same version.
-
-**Each on your own screen** is the usual way. **One screen for both** is for a projector or a television: the device that is connected to it shows both views, one above the other, and the other device becomes a controller, with its own buttons if it has any and with big touch controls if not. The device at the projector draws everything twice, so let the stronger one do it.
 
 **Under the mill with two:**
 

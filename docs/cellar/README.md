@@ -17,7 +17,7 @@ For whoever goes on with the zombies mode. The player's side of it is in the REA
 - `mate.js` is the comrade: a body of his own (`mate.bin`), walking, aiming, loading, lying, and his lamp with real shadows, drawn every second picture. He costs about 80 to 100 draw calls and 90,000 triangles while his light is in sight.
 - His files come from the same scripts: `ASHLINE_ALIVE=1` for `motion.py` (he walks like somebody who is alive), `dead.py comrade`, then `packdead.py <work> <motion.pkl> public/cellar mate comrade`.
 - `src/link.js` is the line between two devices, `src/room.js` everything on the screen between knocking and leaving. In the app the other end of the line is `android/Room.java`, a small web server with one room, on a computer it is `server.js`. `test/room.test.js` asks both the same questions.
-- `src/both.js` shows the whole game twice on one page, in two frames, and `src/remote.js` turns the other device into a controller. The halves talk like two devices do. `src/pad.js` reads controllers for all of it.
+- `src/pad.js` reads controllers, for the menus, the battles and the cellar.
 - A page from `http://192.168…` is no secure place for a browser. Controllers, the mouse lock, full screen, sound and WebGL work there all the same (Chromium 158). The wake lock and audio worklets do not.
 
 ## How the files in `public/cellar` are made
@@ -75,8 +75,8 @@ Measured with scripted men: in the mill one who knows the house by heart and goe
 
 A picture is 60 to 230 draw calls and up to 300,000 triangles (half of them for the shadow of the lamp), half a millisecond of script. Only what stands in the visible part of a room is drawn (`within` in `room.js`). In 0.11.0 the pictures took 420 MB on the card, a quarter of that on a phone with 4 GB or less; not measured again since. If a phone is slow the picture gets coarser by itself (`pacing` in `game.js`).
 
-Not checked: a real phone, a real handheld, a real projector, a real Wi-Fi and a controller plugged into the phone (all of it was tried with browsers, a pretended controller and the app's own server on one computer), and the sound by ear. Loudness was only measured. Not balanced with scripted men: nights for two.
+Not checked: a real phone, a real handheld, a real Wi-Fi and a controller plugged into the phone (all of it was tried with browsers, a pretended controller and the app's own server on one computer), and the sound by ear. Loudness was only measured. Not balanced with scripted men: nights for two.
 
-Ideas for later: lending the comrade money, coming back into a night after the line broke. If the line breaks now, the night is over for both.
+Ideas for later: lending the comrade money, coming back into a night after the line broke. If the line breaks now, the night is over for both. A shared screen for a projector was built and taken out again, because the owner did not want it: it is in the git history at `2af5993` (`src/both.js`, `src/remote.js`).
 
 [Free resources](free-resources.md) lists what was found on the web, with licences and what to stay away from.

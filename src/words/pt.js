@@ -843,7 +843,7 @@ export const pt = {
   'E opens, searches, buys and nails shut. F is the lamp.': 'E abre, revista, compra e prega. F é o lampião.',
   'Find three fuses, start the engine, call the lift. The Bureau pays for every one you put down, and everything worth having down there has a slot in it.': 'Ache três fusíveis, ligue o motor, chame o elevador. O Birô paga por cada um que você abater, e tudo o que vale a pena lá embaixo tem uma fenda.',
 
-  // two of you, on two devices or one screen
+  // two of you, on two devices
   'Your friend is behind this door': 'Seu amigo está atrás desta porta',
   'Knock, and wait until you are let in. A controller works, and so do a mouse and keys, or your thumbs.': 'Bata e espere até abrirem. Um controle funciona, e também mouse e teclado, ou os polegares.',
   'Knock': 'Bater',
@@ -865,8 +865,6 @@ export const pt = {
   'Down': 'Baixo',
   'Left': 'Esquerda',
   'Right': 'Direita',
-  'Choose': 'Escolher',
-  'Do it': 'Fazer',
   'Touch the screen once, or there will be no sound.': 'Toque na tela uma vez, ou não haverá som.',
   'You have knocked': 'Você bateu na porta',
   'Your friend has to let you in.': 'Seu amigo precisa deixar você entrar.',
@@ -875,14 +873,9 @@ export const pt = {
   'You are in': 'Você entrou',
   'Your friend chooses where the two of you go.': 'Seu amigo escolhe aonde vocês dois vão.',
   'The two of you': 'Vocês dois',
-  'Each on your own screen': 'Cada um na sua tela',
-  'One screen for both': 'Uma tela para os dois',
-  'For a projector or a television. Which one is connected to it? The other one becomes a controller.': 'Para um projetor ou uma televisão. Qual está conectado? O outro aparelho vira o controle.',
-  'This one': 'Este',
   'The other one': 'O outro',
   'Where to?': 'Para onde?',
   'The ridge, {n} against {n}': 'A crista, {n} contra {n}',
-  'Look at the other screen. The lower half is yours.': 'Olhe para a outra tela. A metade de baixo é sua.',
   'Left stick walks, press it to run. {rt} fires, {lt} aims, {x} reloads, {b} crouches, {y} changes the soldier. {rb} throws a grenade, {lb} smoke.': 'O analógico esquerdo anda; aperte para correr. {rt} atira, {lt} mira, {x} recarrega, {b} agacha, {y} troca de soldado. {rb} lança uma granada, {lb} fumaça.',
   '{back} opens the map.': '{back} abre o mapa.',
   'Left stick walks, press it to run. {a} works, {x} reloads, {y} changes the weapon, {lb} dresses a wound, {rb} is the lamp.': 'O analógico esquerdo anda; aperte para correr. {a} é para agir, {x} recarrega, {y} troca de arma, {lb} faz um curativo, {rb} é o lampião.',

@@ -102,8 +102,7 @@ public final class BattleActivity extends Activity {
                 }
             }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest req) {
-                // Half pages (both.js) are ours as well. Nothing else is opened.
-                return req.isForMainFrame() || !req.getUrl().toString().startsWith(ORIGIN);
+                return true;
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest req) {
                 String url = req.getUrl().toString();

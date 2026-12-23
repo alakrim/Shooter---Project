@@ -1,5 +1,5 @@
 import { by, pad, plays } from '../pad.js'
-import { seated, settings } from '../ui.js'
+import { settings } from '../ui.js'
 
 // Thumbs, a mouse and keys, or a controller. `read()` gives the rules one step
 // of input; a tap counts once however long the frame was.
@@ -148,7 +148,7 @@ export function createControls(root, { pause }) {
     if (e.code === 'Space') c.fire = false
   })
   on(document, 'visibilitychange', () => document.hidden && pause())
-  if (!seated) on(window, 'blur', pause)
+  on(window, 'blur', pause)
   // Leaving the mouse free on purpose is a pause as well.
   on(document, 'pointerlockchange', () => {
     if (!document.pointerLockElement && c.live && !by.touch && !by.pad) pause()
@@ -156,9 +156,7 @@ export function createControls(root, { pause }) {
 
   // The controller. Left walks, right looks, the triggers aim and fire.
   const unplug = plays({
-    name: 'cellar',
     live: () => c.live,
-    facts: () => c.facts?.(),
     turn(yaw, pitch) {
       const k = (c.aim ? 0.45 : 1) * c.drag
       c.yaw += yaw * k
@@ -184,7 +182,7 @@ export function createControls(root, { pause }) {
     const input = {
       x: sx + Number(keys.has('KeyD')) - Number(keys.has('KeyA')) + pad.lx,
       z: sz + Number(keys.has('KeyW')) - Number(keys.has('KeyS')) + pad.ly,
-      run: run || dash || pad.run || keys.has('ShiftLeft') || keys.has('ShiftRight'),
+      run: run || dash || keys.has('ShiftLeft') || keys.has('ShiftRight'),
       yaw: c.yaw, pitch: c.pitch, aim: c.aim, fire: c.fire, act: c.act,
       magnet: by.touch || by.pad ? 0.1 : 0,
       ...taps,

@@ -8,7 +8,7 @@ import { t } from '../words.js'
 import { bottles } from './trade.js'
 import { createView } from './view.js'
 import { createControls } from './controls.js'
-import { by, kind, pad, plays } from '../pad.js'
+import { by, pad, plays } from '../pad.js'
 import { createHud, phrase, tally } from './hud.js'
 import { createSound } from './sound.js'
 import { audio } from '../sound.js'
@@ -58,7 +58,7 @@ export async function cellar({ leave, map = 'mill', pair = null }) {
     held = { mine: false, theirs: false, quiet: false },
     since = 0
   const look = { yaw: 0, pitch: 0, x: 0, z: 0, bob: 0 }
-  const sound = createSound(pair?.one ? { lead: pair.lead } : null),
+  const sound = createSound(),
     canvas = $('#view')
   const page = el('section')
   page.id = 'below'
@@ -156,10 +156,6 @@ export async function cellar({ leave, map = 'mill', pair = null }) {
   hud = createHud()
   hud.root.hidden = true
   controls = createControls(hud.root, { pause })
-  controls.facts = () => {
-    const it = s.p.down ? null : s.offer
-    return { act: it && it.kind !== 'none' ? phrase(it) : '', other: s.p.guns.length > 1, dress: s.p.hp < s.p.full - 5 && s.p.dressings > 0, lamp: s.p.lamp }
-  }
 
   // --- the loop
   let ghost = null,
@@ -519,7 +515,7 @@ export async function cellar({ leave, map = 'mill', pair = null }) {
       ...(Object.keys(s.p.tonics).length ? [el('p', Object.keys(s.p.tonics).map((k) => t(bottles[k].name) + ': ' + t(bottles[k].does)).join('. ') + '.', 'soft')] : []),
       label,
       noise,
-      el('p', kind() === 'pad' ? t('Left stick walks, press it to run. {a} works, {x} reloads, {y} changes the weapon, {lb} dresses a wound, {rb} is the lamp.', letters()) : t(kind() === 'glass' ? 'Push the stick all the way to run. Hold the word in the middle to work on something.' : 'WASD to walk, Shift to run, E to work, F lamp, R reload, Q change weapon, H dressing.'), 'soft'),
+      el('p', by.pad ? t('Left stick walks, press it to run. {a} works, {x} reloads, {y} changes the weapon, {lb} dresses a wound, {rb} is the lamp.', letters()) : t(by.touch ? 'Push the stick all the way to run. Hold the word in the middle to work on something.' : 'WASD to walk, Shift to run, E to work, F lamp, R reload, Q change weapon, H dressing.'), 'soft'),
       button(t('Go on'), () => $('#modal').close(), { kind: 'primary' }),
       sure(t('Give up'), t('Tap again to leave the cellar'), () => {
         phase = 'above'
@@ -576,7 +572,6 @@ export async function cellar({ leave, map = 'mill', pair = null }) {
   }
   // The other one is not there any more.
   function farewell(why) {
-    if (pair.one) return out()
     reading?.()
     if (phase === 'live') hold()
     $('#modal').oncancel = null
@@ -616,9 +611,9 @@ export async function cellar({ leave, map = 'mill', pair = null }) {
       if (!kept.told) {
         hud.tell(
           ['', 2.5],
-          ...(kind() === 'pad'
+          ...(by.pad
             ? [['Left stick walks, press it to run. Right stick looks.', 4.5], ['{a} opens, searches, buys and nails shut. {rb} is the lamp.', 5]]
-            : kind() === 'glass'
+            : by.touch
             ? [['Left thumb walks. Push it all the way to run.', 4.5], ['Right thumb looks around.', 4], ['The lamp eats its cell. Turn it off when you can stand it.', 5]]
             : [['WASD walks, Shift runs, the mouse looks.', 4.5], ['E opens, searches, buys and nails shut. F is the lamp.', 5]]
           ).map(([v, n]) => [t(v, letters()), n]),
