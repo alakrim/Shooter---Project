@@ -85,20 +85,20 @@ class Grips:
             bends=[(14, 42, 22), (30, 40, 20), (30, 40, 20), (30, 40, 20)], most=[(14, 42, 22), (82, 104, 55), (84, 100, 55), (84, 96, 55)],
             held=self.held('revolver'), spread=(0, 0, 2, 6), touch=dict(index=(0.002, 0.0235, -0.0485)), rest=(-0.0198, 0.0445, -0.0120))
 
-    def wrist(self, gun, trigger, web, at=(0.0262, 0.0070, 0.0150), **kw):
+    def wrist(self, gun, trigger, web, **kw):
         """Round the neck of a stock, the thumb over the top."""
-        return {**dict(ahead=(-0.10, -0.50, -0.86), palm=(-0.90, -0.42, 0.06), at=at, elbow=(0.36, -0.20, 0.91), thumb=((0.50, 0.74, 0.45), (-0.55, 0.20, 0.81), 12, 18),
+        return {**dict(thumb=((0.50, 0.74, 0.45), (-0.55, 0.20, 0.81), 12, 18),
             bends=[(10, 30, 14), (4, 10, 4), (2, 8, 4), (0, 8, 4)], most=[(10, 30, 14), (84, 104, 55), (84, 100, 55), (84, 96, 55)],
             held=self.held(gun, 'frame', 'stock'), spread=(6, 0, 0, 2), touch=dict(index=trigger), rest=web), **kw}
 
     def right_trenchgun(self):
-        return self.wrist('trenchgun', (0.0020, 0.0070, -0.0660), (-0.0150, 0.0230, -0.0060))
+        return self.wrist('trenchgun', (0.0020, 0.0070, -0.0660), (-0.0150, 0.0230, 0.0040), ahead=(-0.159, -0.422, -0.893), palm=(-0.973, 0.218, 0.070), at=(0.0366, -0.0111, 0.0158), elbow=(0.537, -0.016, 0.844))
 
     def right_berthier(self):
-        return self.wrist('berthier', (0.0020, -0.0110, -0.0640), (-0.0150, 0.0200, -0.0010), at=(0.0268, 0.0060, 0.0170))
+        return self.wrist('berthier', (0.0020, -0.0110, -0.0640), (-0.0150, 0.0200, 0.0090), ahead=(-0.003, -0.362, -0.932), palm=(-1.000, 0.016, -0.003), at=(0.0402, -0.0201, 0.0298), elbow=(0.427, 0.012, 0.904))
 
     def right_mp18(self):
-        return self.wrist('mp18', (0.0020, -0.0070, -0.0700), (-0.0155, 0.0205, 0.0040), at=(0.0272, 0.0070, 0.0180))
+        return self.wrist('mp18', (0.0020, -0.0070, -0.0700), (-0.0155, 0.0205, 0.0140), ahead=(0.005, -0.534, -0.845), palm=(-1.000, -0.015, 0.003), at=(0.0371, -0.0071, 0.0264), elbow=(0.320, 0.206, 0.925))
 
     def handle(self, gun, trigger, web, **kw):
         """Round a pistol grip under the gun."""
