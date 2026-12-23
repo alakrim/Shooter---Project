@@ -176,7 +176,10 @@ export async function createView(renderer, progress) {
       bounce.color.setHex(0xffd9b0)
       if (hands.flash > 0) {
         bounce.position.copy(hands.muzzle).applyMatrix4(camera.matrixWorld)
-        bounce.intensity = 26 * hands.flash
+        // A jet burns out in the room, not at the end of the pipe.
+        const jet = s.p.guns[s.p.slot].id === 'flame'
+        if (jet) bounce.position.addScaledVector(dir, Math.min(1.7, far * 0.5))
+        bounce.intensity = (jet ? 20 : 26) * hands.flash
         bounce.color.setHex(0xffb060)
       }
       dust = s.lift === 'dead' ? 0 : dust * Math.exp(-dt / 24)
