@@ -232,6 +232,13 @@ export async function cellar({ leave }) {
         navigator.vibrate?.(Math.min(90, 25 + e.amount * 2))
         break
       }
+      case 'door':
+        // You duck before you know why.
+        if (e.how === 'slam' && distance(e, p) < 9) view.jolt.vy -= 0.35
+        break
+      case 'nine':
+        if (e.how === 'face') view.jolt.vy += 0.7
+        break
       case 'power':
         hud.say('It runs. The gates are open, and everything in the house has heard it.', 4)
         break

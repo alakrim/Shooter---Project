@@ -4,6 +4,7 @@ import { fetched, parse, picture } from './house.js'
 import { shared, treat } from './look.js'
 import { kinds, lying, part, rising } from './sim.js'
 import { holes, props, roomAt, ways } from './plan.js'
+import { bearing, distance, wrap } from './senses.js'
 
 // The dead as you see them. The rules say where somebody is and what they are
 // about; everything they do with their arms, their neck and their mouth is here.
@@ -13,7 +14,6 @@ const smooth = (a, b, v) => {
   const t = clamp((v - a) / (b - a), 0, 1)
   return t * t * (3 - 2 * t)
 }
-const wrap = (a) => atan2(sin(a), cos(a))
 const up = V(0, 1, 0)
 const a3 = V(), b3 = V(), c3 = V(), d3 = V(), e3 = V(), f3 = V(), g3 = V(), qa = new T.Quaternion(), qb = new T.Quaternion(), eu = new T.Euler(), m4 = new T.Matrix4()
 // Something between -1 and 1 that wanders.
@@ -25,6 +25,13 @@ const hash = (n) => {
 
 export const looks = ['patient', 'volunteer', 'orderly', 'runner', 'dodger', 'crawler', 'stoker', 'matron']
 const lookOf = (u) => (u.kind === 'walker' ? ['patient', 'patient', 'volunteer', 'orderly'][u.look] : u.kind)
+// Eighty-one of them walked in. Nobody but nine himself is nine.
+const numberOf = (look, seed) => {
+  if (look === 'nine') return 9
+  if (look !== 'patient') return 0
+  const n = 1 + floor(hash(seed + 3) * 81)
+  return n === 9 ? 19 : n
+}
 // How they walk. `arms`: borrowed from another recording.
 const gaits = {
   walker: [{ walk: 'lurch' }, { walk: 'drag' }, { walk: 'shuffle', arms: 'drag' }, { walk: 'hurt', arms: 'lurch' }, { walk: 'mummy', arms: 'lurch' }, { walk: 'drag', arms: 'lurch' }],
@@ -33,6 +40,7 @@ const gaits = {
   stoker: [{ walk: 'heavy' }],
   matron: [{ walk: 'glide', arms: 'drag' }],
   crawler: [{ walk: 'sneak' }],
+  nine: [{ walk: 'glide' }],
 }
 const WOUNDS = 8,
   SIDE = 12
@@ -40,7 +48,19 @@ const WOUNDS = 8,
 const wounds = /* glsl */ `
 varying vec3 vRest; varying float vEye;
 uniform highp sampler2D boneTexture;
+uniform sampler2D uDigits;
 float gore, deep;
+// Stencilled on every gown: small over the heart, large on the back.
+float stamped() {
+  float n = texelFetch(boneTexture, ivec2(8, 8), 0).x;
+  bool rear = vRest.z > 0.0;
+  float tall = rear ? 0.2 : 0.06, two = step(9.5, n);
+  vec2 p = (rear ? vec2(vRest.x, vRest.y - 1.29) : vec2(-vRest.x - 0.085, vRest.y - 1.3)) / tall, e = fwidth(vRest.xy);
+  float x = p.x / 0.68 + 0.5 * (1.0 + two), k = floor(x), size = log2(max(1.0, max(e.x, e.y) / tall * 96.0));
+  if (n < 0.5 || x < 0.0 || x >= 1.0 + two || abs(p.y) > 0.5) return 0.0;
+  float digit = two > 0.5 && k < 0.5 ? floor(n * 0.1) : mod(n, 10.0);
+  return textureLod(uDigits, vec2((digit + fract(x)) * 0.1, 0.5 + p.y), size).r * smoothstep(0.2, 0.5, texture2D(uNoise, vRest.xy * 6.0 + vRest.z).g);
+}
 void bleed() {
   gore = 0.0; deep = 0.0;
   float ragged = texture2D(uNoise, vRest.xy * 2.3 + vRest.zx * 1.7).r - 0.5 + 0.5 * (texture2D(uNoise, vRest.yz * 7.0 + vRest.x).g - 0.5);
@@ -57,7 +77,28 @@ void bleed() {
 }
 `
 
+// The figures of the numbers, cut from tin.
+async function digits() {
+  await document.fonts?.load?.('800 80px Besley').catch(() => {})
+  const c = document.createElement('canvas')
+  c.width = 640
+  c.height = 96
+  const x = c.getContext('2d')
+  x.fillRect(0, 0, 640, 96)
+  x.fillStyle = '#fff'
+  x.font = '800 104px Besley, serif'
+  x.textAlign = 'center'
+  x.textBaseline = 'alphabetic'
+  for (let i = 0; i < 10; i++) x.fillText(i, i * 64 + 32, 85, 60)
+  x.fillStyle = '#000'
+  for (const i of [0, 4, 6, 8, 9]) x.fillRect(i * 64 + 30, 0, 4, 96)
+  const t = new T.CanvasTexture(c)
+  t.anisotropy = 4
+  return t
+}
+
 export async function loadDead(progress = () => {}) {
+  shared.uDigits = { value: await digits() }
   const { head, at, data } = parse(await fetched('dead.bin'))
   progress(0.3)
   const v = head.vertices,
@@ -82,10 +123,11 @@ export async function loadDead(progress = () => {}) {
     looks.map(async (look) => {
       const [map, normalMap] = await Promise.all([picture(`dead-${look}.webp`, { colour: true, repeat: false }), picture(`dead-${look}-n.jpg`, { repeat: false })])
       const k = head.kinds[look]
-      const material = new T.MeshStandardMaterial({ map, normalMap, roughness: 1, alphaTest: 0.45, side: T.DoubleSide })
-      material.normalScale.set(1.1, -1.1)
-      material.shadowSide = T.DoubleSide
-      treat(material, {
+      const cloth = (more) => {
+        const material = new T.MeshStandardMaterial({ map, normalMap, roughness: 1, alphaTest: 0.45, side: T.DoubleSide, ...more })
+        material.normalScale.set(1.1, -1.1)
+        material.shadowSide = T.DoubleSide
+        return treat(material, {
         key: 'dead',
         extra: {
           vertexHead: 'attribute float eye;\nvarying vec3 vRest; varying float vEye;\n',
@@ -93,12 +135,13 @@ export async function loadDead(progress = () => {}) {
           head: wounds,
           fragment: (f) =>
             f
-              .replace('#include <map_fragment>', '#include <map_fragment>\nbleed();\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.085, 0.006, 0.005) * (1.0 - 0.8 * deep), gore * 0.94);\n// Linen that has been worn for a month, not washed for the lamp.\ndiffuseColor.rgb /= 1.0 + max(0.0, dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)) - 0.16) * 2.6;')
+              .replace('#include <map_fragment>', '#include <map_fragment>\nbleed();\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.085, 0.006, 0.005) * (1.0 - 0.8 * deep), gore * 0.94);\n// Linen that has been worn for a month, not washed for the lamp.\ndiffuseColor.rgb /= 1.0 + max(0.0, dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)) - 0.16) * 2.6;\ndiffuseColor.rgb *= 1.0 - 0.86 * stamped() * (1.0 - gore);')
               .replace('float roughnessFactor = roughness * pack.z;', 'float roughnessFactor = mix(roughness * pack.z, 0.16, gore);'),
           // What a lamp finds at the back of an eye.
           finish: 'outgoingLight += vEye * vec3(0.85, 1.0, 0.8) * dot(reflectedLight.directDiffuse, vec3(0.5)) * 5.0 * pow(max(0.0, dot(normal, normalize(vViewPosition))), 2.0);',
         },
-      })
+        })
+      }
       const geometry = (first, n) => {
         const g = new T.BufferGeometry()
         for (const n in attributes) g.setAttribute(n, attributes[n])
@@ -106,7 +149,9 @@ export async function loadDead(progress = () => {}) {
         g.setDrawRange(first, n)
         return g
       }
-      stock[look] = { rig: makeRig(k, head, tracks), material, body: geometry(k.first, k.count), low: k.low, full: [k.first, k.count], pieces: Object.fromEntries(Object.entries(k.pieces).map(([n, [a, c]]) => [n, geometry(a, c)])) }
+      stock[look] = { rig: makeRig(k, head, tracks), material: cloth(), body: geometry(k.first, k.count), low: k.low, full: [k.first, k.count], pieces: Object.fromEntries(Object.entries(k.pieces).map(([n, [a, c]]) => [n, geometry(a, c)])) }
+      // He keeps himself clean. Nobody knows where.
+      if (look === 'patient') stock.nine = { ...stock.patient, material: cloth({ color: new T.Color(1.45, 1.6, 1.75) }) }
       progress(0.3 + (0.7 * ++done) / looks.length)
     }),
   )
@@ -146,11 +191,12 @@ class Figure {
     this.reset(0)
   }
   reset(id, seed = hash(id)) {
-    Object.assign(this, { id, seed, phase: seed * 9, state: '', t: 0, mix: 0, mixed: 1, tilt: 0, tilting: 0, next: 0, gape: 0, fall: null, fresh: false, wounds: 0, done: false, reach: [0, 0], tap: 0, lost: 0, high: 0, still: false, seenAt: -9 })
+    Object.assign(this, { id, seed, phase: seed * 9, state: '', t: 0, mix: 0, mixed: 1, tilt: 0, tilting: 0, next: 0, gape: 0, fall: null, fresh: false, wounds: 0, done: false, reach: [0, 0], tap: 0, lost: 0, knows: false })
     this.jolt.set(0, 0, 0)
     this.jerk.set(0, 0, 0)
     this.plant = null
     this.data.fill(0, 96 * 4)
+    this.data[104 * 4] = numberOf(this.look, seed)
   }
   hurt(point, bone, r) {
     const o = (96 + (this.wounds++ % WOUNDS)) * 4
@@ -388,6 +434,31 @@ function act(f, u, s, dt, eye) {
       look = 0
       break
     default: {
+      if (u.kind === 'nine') {
+        // He walks like somebody who knows the way in the dark.
+        go('glide', u.pace)
+        P.lean('spine', 0.1 * seed + 0.06)
+        look = u.state === 'lead' && u.pace > 0.3 && far > 3.5 ? 0.12 : 1
+        mouth = u.state === 'point' ? 0.5 : 0.1
+        if (u.state === 'peer') P.lean('spine', -0.2, 0, 0.1)
+        P.fk()
+        // The arms only hang.
+        for (const [i, sd] of [[-1, 'L'], [1, 'R']]) {
+          const A = P.m[B['arm' + sd]],
+            away = 0.05 * sin(f.phase * 4.2 + i) * min(1, u.pace)
+          P.bend('arm' + sd, a3.set(A.x + i * 0.07, A.y - 0.54, A.z - 0.03 + away), 1, d3.set(i * 0.3, -0.2, 1))
+          P.palm(sd, e3.set(i * 0.05, -1, -0.12), f3.set(i, 0, 0.2), 0.8)
+        }
+        if (u.state === 'point') {
+          toBody(P, a3.set(u.aim.x, 1.4, u.aim.z))
+          const sd = a3.x < 0 ? 'L' : 'R',
+            A = P.m[B['arm' + sd]]
+          a3.sub(A).setLength((rig.len[B.armL] + rig.len[B.foreL]) * 0.97).add(A)
+          P.bend('arm' + sd, a3, 1, d3.set(sd === 'L' ? -0.6 : 0.6, -0.8, 0.3))
+          P.palm(sd, e3.copy(a3).sub(A).normalize(), f3.set(0, 1, 0.1), 0.9)
+        }
+        break
+      }
       // Hunting.
       if (u.kind === 'matron') {
         if (u.held || u.pace < 0.02) {
@@ -607,7 +678,7 @@ function scuttle(f, u, s, dt, you, far) {
 // --- lying ---------------------------------------------------------------------
 // On the back or on the face, limbs where they fell. The middle of the body is
 // at the root.
-function lie(f, seed, prone, bed) {
+function lie(f, seed, prone, bed, you = null) {
   const { pose: P } = f
   const r = (k) => hash(seed * 13.7 + k) - 0.5
   for (const q of P.l) q.identity()
@@ -647,8 +718,34 @@ function lie(f, seed, prone, bed) {
     if (prone) P.foot(sd, e3.set(w * 0.4, -0.25, 1), f3.set(0, -1, 0.3), 0.9)
     else P.foot(sd, e3.set(w * 0.55, 1, -0.25), f3.set(0, 0.2, 1), 0.9)
   }
+  if (you) {
+    // Nobody saw him turn his head.
+    gaze(f, you, 1, 1.35)
+  }
   P.l[B.jaw].multiply(qa.setFromAxisAngle(d3.set(1, 0, 0), -0.12 * (r(5) + 0.5)))
   P.fk()
+}
+// Up from the pillow as far as the hips let him, and the face to you.
+function sitUp(f, u, dt, eye) {
+  const P = f.pose,
+    b = props[u.prop],
+    l = lying(b),
+    q = smooth(0, 1, u.sits.q)
+  P.root.set(b.x, l.y, b.z)
+  facing(l.yaw, P.turn)
+  const you = toBody(P, c3.copy(eye)).clone()
+  lie(f, u.seed, false, true, you)
+  P.keep()
+  P.play('up', 0.45 + q * 1.15)
+  P.hips.x = P.hips.z = 0
+  P.ease((1 - smooth(0, 0.4, q)) ** 1.5)
+  P.fk()
+  gaze(f, you, smooth(0.25, 0.8, q), 1.5)
+  P.l[B.jaw].multiply(qa.setFromAxisAngle(d3.set(1, 0, 0), 0.2 - 0.34 * smooth(0.5, 1, q)))
+  P.fk()
+  P.settle()
+  f.end()
+  void dt
 }
 
 // ---------------------------------------------------------------------------------
@@ -656,7 +753,7 @@ export async function createDead(renderer, progress) {
   const lib = await loadDead(progress)
   for (const l of looks) for (const t of [lib.stock[l].material.map, lib.stock[l].material.normalMap]) renderer.initTexture(t)
   const group = new T.Group()
-  const spare = Object.fromEntries(looks.map((l) => [l, []])),
+  const spare = Object.fromEntries([...looks, 'nine'].map((l) => [l, []])),
     active = new Map(),
     still = new Map(),
     flying = []
@@ -673,10 +770,10 @@ export async function createDead(renderer, progress) {
   }
   // Those who only lie there.
   const resting = props.filter((b) => b.dead || b.kind === 'body')
-  const layOut = (f, x, y, z, yaw, seed, prone, bed) => {
-    lie(f, seed, prone, bed)
+  const layOut = (f, x, y, z, yaw, seed, prone, bed, eye = null) => {
     f.pose.root.set(x, y, z)
     facing(yaw, f.pose.turn)
+    lie(f, seed, prone, bed, eye && toBody(f.pose, c3.copy(eye)).clone())
     f.pose.settle()
     f.end()
   }
@@ -701,7 +798,7 @@ export async function createDead(renderer, progress) {
     },
     update(s, dt, eye, seen) {
       const now = new Set()
-      for (const u of s.dead) {
+      for (const u of s.nine ? [...s.dead, s.nine] : s.dead) {
         now.add(u.id)
         let f = active.get(u.id)
         if (!f) {
@@ -724,12 +821,24 @@ export async function createDead(renderer, progress) {
           continue
         }
         if (u.state === 'sleep') {
-          if (f.done) continue
+          f.fresh = true
+          if (u.sits) {
+            sitUp(f, u, dt, eye)
+            f.done = false
+            continue
+          }
+          // Those who will get up have their face to you whenever you look.
+          // They never move while you do.
+          f.next -= dt
+          const off = abs(wrap(bearing(s.p, u) - s.p.yaw)),
+            turned = f.next <= 0 && off > 1.15 && distance(u, s.p) < 9 && s.time > 60
+          if (f.done && !turned) continue
           const b = props[u.prop],
             l = lying(b)
-          layOut(f, b.x, l.y, b.z, l.yaw, u.seed, l.prone, !!b.dead)
+          layOut(f, b.x, l.y, b.z, l.yaw, u.seed, l.prone, !!b.dead, turned || f.knows ? eye : null)
+          f.knows ||= turned
+          f.next = 0.5
           f.done = true
-          f.fresh = true
           continue
         }
         f.done = false

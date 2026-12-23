@@ -32,7 +32,8 @@ function sprites() {
   return t
 }
 
-// Marks, four by four: six splashes, two pools, four holes, four smears.
+// Marks, four by four: six splashes, two pools, four holes, two smears, and
+// the left and the right foot of somebody without shoes.
 export function marks(size = 1024) {
   const n = size / 4,
     c = document.createElement('canvas')
@@ -111,6 +112,14 @@ export function marks(size = 1024) {
       x.fillStyle = '#000'
       dot(0, 0, m * 0.15, m * 0.13, r() * 3)
       for (let k = 0; k < 6; k++) dot((r() - 0.5) * m * 0.2, (r() - 0.5) * m * 0.2, m * 0.06)
+    } else if (i > 13) {
+      // Heel, the outer edge, the ball, five toes. Toes point up.
+      const k = i === 14 ? -1 : 1
+      dot(k * m * 0.03, m * 0.6, m * 0.16, m * 0.2)
+      for (let j = 0; j < 9; j++) dot(k * m * (0.09 + 0.05 * sin(j * 0.4)), m * (0.42 - j * 0.09), m * (0.1 + j * 0.006), m * 0.1)
+      dot(k * m * 0.02, -m * 0.33, m * 0.235, m * 0.16, k * 0.32)
+      dot(-k * m * 0.17, -m * 0.6, m * 0.085, m * 0.105)
+      for (let j = 0; j < 4; j++) dot(k * m * (-0.02 + j * 0.095), -m * (0.63 - j * j * 0.022), m * (0.058 - j * 0.005), m * (0.066 - j * 0.006))
     } else {
       // Dragged.
       for (let k = 0; k < 24; k++) {
@@ -252,8 +261,9 @@ export function createFx() {
         head: 'varying vec4 vWhich;\n',
         fragment: (f) =>
           f.replace('#include <map_fragment>', `vec4 texel = texture2D(map, vMapUv);
-            bool shotHole = vWhich.y > 0.5;
-            vec3 wet3 = mix(vec3(0.045, 0.0022, 0.002), vec3(0.018, 0.0024, 0.002), texel.a);
+            bool shotHole = vWhich.y > 0.5 && vWhich.y < 1.5;
+            // Blood, or the water somebody walked in.
+            vec3 wet3 = vWhich.y > 1.5 ? vec3(0.011, 0.0098, 0.008) : mix(vec3(0.045, 0.0022, 0.002), vec3(0.018, 0.0024, 0.002), texel.a);
             diffuseColor = vec4(shotHole ? texel.rgb * texel.rgb * 0.34 : wet3, texel.a * vWhich.z);
             if (diffuseColor.a < 0.02) discard;`)
             .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = shotHole ? 0.95 : mix(0.75, 0.16, vWhich.w);'),
@@ -273,8 +283,15 @@ export function createFx() {
     q4 = new T.Quaternion(),
     z3 = new T.Vector3(0, 0, 1)
   let at = 0
-  const pools = []
-  function lay(x, y, z, nx, ny, nz, size, tile, { hole = false, alpha = 1, wet = 1, turn = random() * TAU, long = 1 } = {}) {
+  const pools = [],
+    wet = []
+  // One bare foot on the floor. Water dries, the other thing does not.
+  function foot(e, water, size = 0.15) {
+    const alpha = water ? 0.75 : 0.9
+    const i = lay(e.x, 0, e.z, 0, 1, 0, size, e.left ? 14 : 15, { water, alpha, turn: -e.yaw })
+    if (water) wet.push({ i, n: at, t: 0, alpha })
+  }
+  function lay(x, y, z, nx, ny, nz, size, tile, { hole = false, water = false, alpha = 1, wet = 1, turn = random() * TAU, long = 1 } = {}) {
     n3.set(nx, ny, nz)
     q4.setFromUnitVectors(z3, n3)
     // On a wall the drops run down whatever way it faces.
@@ -288,7 +305,7 @@ export function createFx() {
     m4.compose(s3.set(x + nx * 0.004, y + ny * (0.004 + 0.003 * random()), z + nz * 0.004), q4, u3.set(size * long, size, 1))
     const i = at++ % STAY
     wall.setMatrixAt(i, m4)
-    which.setXYZW(i, tile, hole ? 1 : 0, alpha, wet)
+    which.setXYZW(i, tile, hole ? 1 : water ? 2 : 0, alpha, wet)
     wall.count = min(STAY, at)
     wall.instanceMatrix.needsUpdate = which.needsUpdate = true
     return i
@@ -387,7 +404,8 @@ export function createFx() {
             break
           }
           case 'door':
-            if (e.how === 'break' || e.how === 'pry') {
+            if (e.how === 'slam') puff(e.x, 1.8, e.z, 5, grey, { speed: 0.5, size: 0.16, life: 2, alpha: 0.16, grow: 0.4 })
+            if (e.how === 'break' || e.how === 'pry' || e.how === 'cell') {
               puff(e.x, 1, e.z, 9, grey, { speed: 1.2, size: 0.2, life: 2.2, alpha: 0.28, grow: 0.5 })
               chips(e.x, 1.1, e.z, 22, wood, [0, 0.5, 0], 3.2)
             }
@@ -397,6 +415,20 @@ export function createFx() {
               h = rooms.find((r) => r.id === g?.room)?.h ?? 3
             for (let i = 0; i < 12; i++) spit(0, e.x + some(-0.3, 0.3), h - 0.1, e.z + some(-0.3, 0.3), 0, some(-1.2, 0), 0, some(0.8, 1.8), some(0.05, 0.12), grey, { alpha: 0.24, grow: 0.12, drag: 0.6, fall: 1.4 })
             chips(e.x, h - 0.1, e.z, 9, grey, [0, 0, 0], 1.2)
+            break
+          }
+          case 'print':
+            foot(e, false)
+            break
+          case 'tread':
+            if (e.d < 16) foot(e, true)
+            break
+          case 'above': {
+            // It shakes loose what the plaster still holds.
+            const h = roomAt(e.x, e.z)?.h
+            if (!h || e.n % 3) break
+            puff(e.x, h - 0.08, e.z, 3, grey, { size: 0.05, life: 1.8, alpha: 0.24, grow: 0.12, up: -0.5 })
+            chips(e.x, h - 0.08, e.z, 2, grey, [0, 0, 0], 0.5)
             break
           }
           case 'land':
@@ -458,6 +490,15 @@ export function createFx() {
       air.instanceCount = n
       mist.visible = n > 0
       if (n) place.needsUpdate = tone.needsUpdate = shape.needsUpdate = true
+      for (let i = wet.length - 1; i >= 0; i--) {
+        const q = wet[i]
+        q.t += dt
+        if (at - q.n > STAY - 2 || q.t > 34) {
+          if (q.t > 34) which.setZ(q.i, 0)
+          wet.splice(i, 1)
+        } else which.setZ(q.i, q.alpha * min(1, (34 - q.t) / 22))
+        which.needsUpdate = true
+      }
       // What runs out of the fallen.
       for (let i = pools.length - 1; i >= 0; i--) {
         const q = pools[i]
@@ -489,7 +530,7 @@ export function createFx() {
       }
     },
     clear() {
-      list.length = pools.length = 0
+      list.length = pools.length = wet.length = 0
       at = 0
       wall.count = 0
     },

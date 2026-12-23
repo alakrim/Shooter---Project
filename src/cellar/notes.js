@@ -6,6 +6,7 @@ export const notes = [
   'Day 12. Bandaged the eyes of six men. They still turn their heads toward the chapel when it plays.',
   'Sister Agathe will not leave the ward. She says they are quieter when somebody looks at them.',
   'Day 15. Number nine is not in his bed, and his bed is not cold.',
+  'Night porter: saw nine again, by the store room. He touches nobody. He goes where something is missing, and he does not like to be stared at.',
   'To the stoker: keep the engine going whatever you hear. When the note stops they do not lie down. They look for it.',
   'Day 17. One of the orderlies has learned to step aside. I fired four times across this table.',
   'Day 19. We are nailing up the drains. What comes through them used to be the men from the river company.',

@@ -1,5 +1,6 @@
 import * as T from 'three'
-import { holes, lamps, props, ways } from './plan.js'
+import { holes, lamps, props, roomAt, ways } from './plan.js'
+import { chairs } from './wheels.js'
 import { loadThings } from './things.js'
 import { shared } from './look.js'
 
@@ -24,9 +25,9 @@ const wicks = [[0, 0.585, 0, 0.13], [0.079, 0.53, -0.046, 0.12], [-0.062, 0.546,
 export async function furnish(surfaces, progress) {
   const things = await loadThings(surfaces, progress)
   const { group, stock, place } = things
-  const fixed = Object.entries(place).map(([kind, spots]) => ({ stock: stock(kind, spots.length, { shadow: !kind.startsWith('papers') }), spots: spots.map((s) => ({ ...s, matrix: at(s.x, s.y, s.z, (s.turn * Math.PI) / 180, s.scale).clone() })) }))
+  const fixed = Object.entries(place).filter(([kind]) => kind !== 'wheelchair').map(([kind, spots]) => ({ stock: stock(kind, spots.length, { shadow: !kind.startsWith('papers') }), spots: spots.map((s) => ({ ...s, matrix: at(s.x, s.y, s.z, (s.turn * Math.PI) / 180, s.scale).clone() })) }))
   const moving = {}
-  for (const [kind, max] of [['door', 14], ['swing', 10], ['iron1', 6], ['iron15', 4], ['iron09', 4], ['gateL', 2], ['gateR', 2], ['heap', 1], ['plank', 60], ['cage', 1], ['lattice', 2], ['bulb', lamps.length], ['operating', 1]]) moving[kind] = stock(kind, max, kind === 'plank' ? { tint: (i) => [0.52, 0.47, 0.42].map((v) => v * (0.62 + 0.5 * Math.abs(Math.sin(i * 7.3)))) } : {})
+  for (const [kind, max] of [['door', 14], ['swing', 10], ['iron1', 6], ['iron15', 4], ['iron09', 4], ['gateL', 2], ['gateR', 2], ['heap', 1], ['plank', 60], ['cage', 1], ['lattice', 2], ['bulb', lamps.length], ['operating', 1], ['wheelchair', chairs.length]]) moving[kind] = stock(kind, max, kind === 'plank' ? { tint: (i) => [0.52, 0.47, 0.42].map((v) => v * (0.62 + 0.5 * Math.abs(Math.sin(i * 7.3)))) } : {})
 
   // Flames, and the glow round a burning lamp.
   const glow = new T.InstancedBufferGeometry()
@@ -138,6 +139,9 @@ export async function furnish(surfaces, progress) {
         if (seen.has(w.a) || seen.has(w.b)) doorway(id, s)
       })
       for (const k of ['door', 'swing', 'iron1', 'iron15', 'iron09', 'gateL', 'gateR', 'heap']) moving[k].end()
+      moving.wheelchair.begin()
+      for (const c of s.chairs) if (seen.has(roomAt(c.x, c.z)?.id)) moving.wheelchair.add(at(c.x, 0, c.z, c.turn))
+      moving.wheelchair.end()
       moving.plank.begin()
       holes.forEach((h, i) => {
         if (!seen.has(h.room)) return

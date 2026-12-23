@@ -78,6 +78,7 @@ const treads = {
   crawler: { stride: 0.3, sound: 'step', rate: 1.75, gain: 0.55, reach: 12 },
   stoker: { stride: 0.78, sound: 'boot', rate: 1, gain: 2.1, reach: 30 },
   matron: null,
+  nine: null,
 }
 
 export function createSound() {
@@ -339,6 +340,14 @@ export function createSound() {
         if (e.how === 'creep') play('door', { at, wet: 0.7, gain: 0.7, rate: 0.72, head: true })
         if (e.how === 'shut') play(heavy(e.id) ? 'iron' : 'shut', { at, wet: 0.8 })
         if (e.how === 'pry') play('break', { at, wet: 0.8, gain: 0.8 })
+        if (e.how === 'slam') {
+          play('shut', { at, wet: 1.2, gain: 2.2, vital: true, rate: 0.9 })
+          play('bang', { at, wet: 1.2, gain: 1.2, vital: true })
+        }
+        if (e.how === 'cell') {
+          play('iron', { at, wet: 1.1, gain: 1.5, vital: true })
+          play('bang', { at, wet: 1.1, gain: 1.2, vital: true, rate: 0.8 })
+        }
         if (e.how === 'break') {
           play('break', { at, wet: 1, vital: true })
           play('bang', { at, wet: 1, vital: true })
@@ -403,6 +412,48 @@ export function createSound() {
         if (e.what === 'flicker') play('lamp', { own: true })
         break
       }
+      // --- what the house does
+      case 'nine': {
+        const at = spot(e)
+        if (e.how === 'here') {
+          play('breath', { at, gain: 2, rate: 0.82, wet: 0.7, head: true })
+          play('wet', { at: spot(e, -1.5), gain: 1.4, rate: 0.8, wet: 0.6, delay: 0.9, head: true })
+        }
+        if (e.how === 'seen') play('seen', { gain: clamp(0.75 - e.d * 0.03, 0.3, 0.6), rate: 0.72, wet: 1, vital: true, vary: 0.03 })
+        if (e.how === 'gone') {
+          play('lamp', { own: true, gain: 1.2 })
+          play('breath', { at, gain: 1.6, rate: 1.25, wet: 0.9, head: true })
+        }
+        if (e.how === 'dark') {
+          play('lamp', { own: true, take: 1, gain: 1.3 })
+          play('breath', { at: { x: s.p.x - sin(s.p.yaw) * 0.5, y: 0, z: s.p.z + cos(s.p.yaw) * 0.5 }, gain: 1.7, rate: 0.75, wet: 0.2, delay: 0.75, head: true })
+        }
+        if (e.how === 'face') {
+          play('lamp', { own: true, take: 0 })
+          play('seen', { gain: 1.25, wet: 0.8, vital: true, vary: 0.03 })
+        }
+        break
+      }
+      case 'tread':
+        play('step', { at: spot(e, -1.5), gain: 0.75, rate: 0.86, wet: 0.8, head: true })
+        play('wet', { at: spot(e, -1.5), gain: 0.5, rate: 0.9, wet: 0.6 })
+        break
+      case 'print':
+        play('wet', { at: spot(e, -1.5), gain: 1.15, rate: 0.86, wet: 0.5, head: true })
+        play('step', { at: spot(e, -1.5), gain: 0.35, rate: 1.05, wet: 0.4 })
+        break
+      case 'above':
+        play('step', { at: spot(e, 1.7), gain: 1.1, rate: between(1.5, 1.9), wet: 0.9, head: true })
+        if (e.n % 4 === 3) play('stone', { at: spot(e, -1.2), gain: 0.35, wet: 0.5, delay: 0.3 })
+        if (e.n === 11) play('chitter', { at: spot(e, 1.7), gain: 0.9, rate: 0.7, wet: 0.9, delay: 0.7, head: true })
+        break
+      case 'sit':
+        for (const t of [0, 0.55]) play('pry', { at: spot(e, -0.7), gain: 0.55, rate: 1.75 - t * 0.4, wet: 0.7, delay: t, head: true })
+        play('drag', { at: spot(e, -0.7), gain: 0.7, rate: 1.3, wet: 0.5, delay: 0.2 })
+        break
+      case 'roll':
+        play('squeak', { at: spot(e, -1.2), gain: clamp(0.35 + e.v * 0.5, 0.35, 1), rate: 0.9 + e.v * 0.12, wet: 0.7, head: true })
+        break
       // --- them
       case 'rise':
         play('drag', { at: spot(e, -0.8), gain: 1.3, wet: 0.5, head: true })

@@ -274,6 +274,22 @@ for k in range(3):
     put('plank', -16, mix((slow(wood[k], 0.7), 1), (slow(wood[4], 0.75), 0.7, 0.04), (slow(load(RPG % f'creak{k + 1}'), 0.9), 0.55, 0.02)), b=0.2)
     put('nail', -17, mix((slow(load(SFX % f'metal_hit_0{1 + k % 2}'), 1.0 + 0.1 * k)[: int(0.3 * R)], 0.6), (slow(load(SFX % f'wood_hit_0{k + 1}'), 1.0), 1)), b=0.08)
 put('pry', -19, mix((slow(cut(creak, 0.1, 1.5), 0.6), 1), (slow(load(RPG % 'creak2'), 0.6), 0.6, 0.2)), mix((slow(cut(creak, 4.0, 5.4), 0.62), 1), (slow(wood[2], 0.6), 0.6, 0.5)), b=0.2)
+
+
+# A wheel nobody has oiled: it sticks and slips, once up and once down a turn.
+def wheel(hz, s, seed):
+    t = np.arange(int(s * R)) / R
+    slip = 1 + 0.035 * np.sin(2 * np.pi * 31 * t + seed) + 0.02 * np.sin(2 * np.pi * 73 * t)
+    y = np.zeros(len(t))
+    for at, long, a, b in ((0.0, 0.42, 0.93, 1.09), (0.5, 0.36, 1.13, 0.97)):
+        q = np.clip((t - at * s) / (long * s), 0, 1)
+        ph = 2 * np.pi * np.cumsum(hz * (a + (b - a) * q) * slip) / R
+        y += (np.sin(ph) + 0.45 * np.sin(2.003 * ph + 1) + 0.3 * np.sin(3.01 * ph) + 0.12 * np.sin(4.98 * ph)) * np.sin(np.pi * q) ** 0.6 * (0.55 + 0.45 * np.sin(2 * np.pi * 31 * t + seed) ** 2)
+    roll = eq(rng.normal(size=len(t)), 90, 700) * 0.6
+    return y + roll * 0.4
+
+
+put('squeak', -26, wheel(1180, 0.62, 0), wheel(1310, 0.55, 2), wheel(1090, 0.7, 4), a=0.02, b=0.08)
 put('stone', -21, *[slow(load(SFX % f'stones_0{i}'), 0.8) for i in (1, 2, 3)])
 put('spark', -20, *[slow(load(SFX % f'stones_0{i}'), 1.35)[: int(0.35 * R)] for i in (1, 2, 3)])
 put('breaker', -14, load('sfx-circuit-breaker/switch on.wav', 0.3, 0.94))

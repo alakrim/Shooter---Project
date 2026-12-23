@@ -148,11 +148,11 @@ export async function createView(renderer, progress) {
       view.on = on
       // The eye settles on what is lit.
       let want = clamp(0.3 + view.far * 0.185, 0.42, 1.9)
-      for (const u of s.dead) {
+      for (const u of s.nine ? [...s.dead, s.nine] : s.dead) {
         const dx = u.x - s.p.x,
           dz = u.z - s.p.z,
           d = Math.hypot(dx, dz)
-        if (d < 7 && (dx * dir.x + dz * dir.z) / Math.max(d, 0.1) > 0.93) want = Math.min(want, 0.09 + d * 0.105)
+        if (d < 7 && (dx * dir.x + dz * dir.z) / Math.max(d, 0.1) > 0.93) want = Math.min(want, (u.state === 'sleep' ? 0.16 : 0.09) + d * 0.105)
       }
       view.wide += (want - view.wide) * (1 - Math.exp(-dt * 3.4))
       lamp.intensity = 62 * on * view.wide
@@ -171,7 +171,8 @@ export async function createView(renderer, progress) {
       }
       shared.uHaze.value.copy(lamp.color).multiplyScalar(0.0062 * on)
       shared.uTime.value = now
-      shared.uGlow.value.set(0.014, s.power ? 1.5 : 0, 0.5 + 0.07 * Math.sin(now * 9) + 0.05 * Math.sin(now * 23.7), s.power ? (Math.sin(now * 17) + Math.sin(now * 5.3) > -0.6 ? 1.35 : 0.14) : 0)
+      const mains = s.power && !(s.out > 0)
+      shared.uGlow.value.set(0.014, mains ? 1.5 : 0, 0.5 + 0.07 * Math.sin(now * 9) + 0.05 * Math.sin(now * 23.7), mains ? (Math.sin(now * 17) + Math.sin(now * 5.3) > -0.6 ? 1.35 : 0.14) : 0)
     },
     cull(s, look) {
       const half = Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect) + 0.12

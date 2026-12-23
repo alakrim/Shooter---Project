@@ -2,15 +2,14 @@ import { cage, engine, gaps, holes, machine, props, racks, rooms, spots, start, 
 import { ahead, body, cellOf, cols, doorOf, flow, limit, move, ray, reached, roomAt, rows, sees, shut, walkable } from './ground.js'
 import { arms, club, longGuns } from './arms.js'
 import { notes } from './notes.js'
+import { clamp, distance, eye, lampAt, lit, seen, step, tell, wrap } from './senses.js'
+import { calm, haunt, sitting } from './dread.js'
+import { standing, wheels } from './wheels.js'
 
 // Everything that happens in the cellar, sixty times a second and without a
 // screen. The view reads this state; it never changes it.
-export const step = 1 / 60
 const { PI, abs, atan2, cos, exp, floor, hypot, max, min, round, sin, sqrt } = Math
-const wrap = (a) => atan2(sin(a), cos(a))
-const clamp = (v, a, b) => max(a, min(b, v))
-export const distance = (a, b) => hypot(a.x - b.x, a.z - b.z)
-export const eye = 1.62
+export { distance, eye, lampAt, lit, step }
 const far = { x: -200, z: -200 }
 
 function random(seed) {
@@ -89,7 +88,7 @@ export function create(seed = floor(Math.random() * 2 ** 32)) {
   const rng = random(seed)
   serial = 0
   const s = {
-    seed, rng, tick: 0, time: 0, round: 0, phase: 'quiet', until: 26, queue: [], next: 0, killed: 0, shots: 0, hits: 0, over: null,
+    seed, rng, tick: 0, time: 0, round: 0, phase: 'quiet', until: 46, queue: [], next: 0, killed: 0, shots: 0, hits: 0, over: null,
     p: {
       ...start, pitch: 0, vx: 0, vz: 0, hp: 100, breath: 1, spent: false, lamp: true, cell: 1, cells: 0, dressings: 1, slot: 0, cd: 0, load: 0, swing: 0, swap: 0,
       guns: [{ id: 'revolver', ammo: 6, spare: 24 }], moving: 0, running: false, bob: 0, hurt: -9, by: null, dark: 0, act: null,
@@ -98,7 +97,7 @@ export function create(seed = floor(Math.random() * 2 ** 32)) {
     holes: holes.map((h, i) => ({ boards: i < 3 ? 3 : 1 + floor(rng() * 4), busy: 0 })),
     spots: spots.map(() => ({ open: false, item: null, at: 0 })),
     racks: racks.map(() => ({ gun: null })),
-    dead: [], events: [], fuses: 0, power: false, tone: true, lift: 'dead', liftAt: 0, notes: 0, field: new Uint16Array(cols * rows), sister: { next: 0 }, omen: { next: 40, last: '' }, noise: 0,
+    dead: [], events: [], fuses: 0, power: false, tone: true, lift: 'dead', liftAt: 0, notes: 0, field: new Uint16Array(cols * rows), sister: { next: 0 }, noise: 0, chairs: standing(), fear: calm(), nine: null, out: 0, cells: [],
   }
   // The trench gun is always in the stores. The rest lie where they lie.
   const guns = longGuns.slice(1)
@@ -125,19 +124,6 @@ export function create(seed = floor(Math.random() * 2 ** 32)) {
   flow(s.field, s.p.x, s.p.z, s.doors)
   return s
 }
-const tell = (s, kind, more) => s.events.push({ kind, ...more })
-
-export const lampAt = (s) => (s.p.lamp && s.p.dark <= 0 ? (s.p.cell > 0.2 ? 1 : 0.35 + s.p.cell * 3.25) : 0)
-// Is the beam on this spot?
-export function lit(s, u, wide = 0.4) {
-  const p = s.p
-  if (!lampAt(s)) return false
-  const d = distance(u, p)
-  if (d > 15) return false
-  if (d > 0.5 && abs(wrap(atan2(u.x - p.x, p.z - u.z) - p.yaw)) > wide) return false
-  return sees(p.x, p.z, u.x, u.z, s.doors)
-}
-const seen = (s, u) => abs(wrap(atan2(u.x - s.p.x, s.p.z - u.z) - s.p.yaw)) < 0.72 && distance(u, s.p) < 26 && sees(s.p.x, s.p.z, u.x, u.z, s.doors)
 
 function loud(s, x, z, r) {
   s.noise = max(s.noise, r)
@@ -300,6 +286,9 @@ function perform(s, it) {
     s.liftAt = s.time + (s.tone ? 75 : 45)
     s.queue.push(...wave(s.round + 1, s.rng).slice(0, 8 + s.round))
     if (s.phase === 'quiet') s.phase = 'wave'
+    const who = ['runner', 'dodger', 'crawler', 'runner']
+    s.cells = ways.flatMap((w, id) => (w.cell && s.doors[id].locked ? [{ id, kind: who.splice(floor(s.rng() * who.length), 1)[0] }] : []))
+    s.cells.forEach((c, i) => (c.at = s.time + 9 + i * 8))
     tell(s, 'lift', { x: cage.x, z: cage.z, how: 'called' })
   }
   if (it.kind === 'leave') {
@@ -470,6 +459,7 @@ export function advance(s, input = {}) {
   if (s.over) return
   if (s.tick % 12 === 0) flow(s.field, s.p.x, s.p.z, s.doors)
   director(s)
+  haunt(s)
   for (const u of s.dead) {
     u.t += step
     u.cd = max(0, u.cd - step)
@@ -477,9 +467,13 @@ export function advance(s, input = {}) {
     if (u.hp > 0) think(s, u)
   }
   crowd(s)
-  for (let k = 0; k < s.doors.length; k++) {
-    const d = s.doors[k]
-    d.swing += clamp((d.open || d.broken ? 1 : 0) - d.swing, -step * 3.4, step * 2.4)
+  const rolled = wheels(s)
+  if (rolled) loud(s, rolled.x, rolled.z, 8)
+  for (const d of s.doors) {
+    const to = d.open || d.broken ? 1 : 0,
+      k = d.slow ?? 1
+    d.swing += clamp(to - d.swing, -step * 3.4 * k, step * 2.4 * k)
+    if (d.slow && d.swing === to) delete d.slow
   }
   // Bodies stay a while, then only while somebody is looking.
   if (s.tick % 60 === 0) {
@@ -677,7 +671,15 @@ function director(s) {
     tell(s, 'quiet', { n: s.round })
   }
   if (s.round >= 4 || !s.tone) sister(s)
-  omens(s)
+  // The lift takes the locks off the cells as well.
+  while (s.cells.length && s.time >= s.cells[0].at) {
+    const { id, kind } = s.cells.shift(),
+      w = ways[id]
+    Object.assign(s.doors[id], { locked: false, open: true, slow: 3 })
+    tell(s, 'door', { id, x: w.x, z: w.z, how: 'cell' })
+    const u = rise(s, kind, w.x - 2.1, w.z, kind === 'runner' ? 'howl' : 'hunt', { yaw: PI / 2 })
+    tell(s, 'scream', { id: u.id, x: u.x, z: u.z, who: kind })
+  }
 }
 function arrive(s, kind) {
   const p = s.p
@@ -737,17 +739,6 @@ function vanish(s, u, away) {
   s.sister.next = s.time + away
   s.dead = s.dead.filter((v) => v !== u)
 }
-// Small things that are not there when you look again.
-function omens(s) {
-  if (s.time < s.omen.next || s.phase !== 'quiet' || !s.tone) return
-  s.omen.next = s.time + 26 + s.rng() * 30
-  const list = ['knock', 'steps', 'breath', 'drag', 'flicker', 'door', 'hum'].filter((k) => k !== s.omen.last)
-  const what = (s.omen.last = list[floor(s.rng() * list.length)])
-  const a = s.p.yaw + PI + (s.rng() - 0.5) * 2
-  if (what === 'flicker') s.p.dark = 0.12
-  tell(s, 'omen', { what, x: s.p.x + sin(a) * 7, z: s.p.z - cos(a) * 7 })
-}
-
 // --- how they move ------------------------------------------------------------
 function turn(u, yaw, rate) {
   u.yaw = wrap(u.yaw + clamp(wrap(yaw - u.yaw), -rate * step, rate * step))
@@ -795,6 +786,7 @@ function think(s, u) {
   const open = d < 12 && u.state !== 'dig' && sees(u.x, u.z, p.x, p.z, s.doors, u.low || u.kind === 'crawler' ? 0.5 : 1.5)
   switch (u.state) {
     case 'sleep': {
+      sitting(s, u)
       const close = d < 1.9 && u.t > 0
       u.wait = close ? u.wait + step : 0
       // Not always the first time you pass.

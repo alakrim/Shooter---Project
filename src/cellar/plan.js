@@ -195,7 +195,8 @@ export const props = [
 props.forEach((p, id) => {
   p.id = id
   const size = sizes[p.kind]
-  if (!size || p.y) return
+  // A wheelchair stands in nobody's way for long: see wheels.js.
+  if (!size || p.y || p.kind === 'wheelchair') return
   // The box a prop takes up, turned with it. Slightly smaller than it looks,
   // so nobody catches on a corner in the dark.
   const a = (p.turn * Math.PI) / 180,
