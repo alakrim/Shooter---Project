@@ -40,9 +40,9 @@ const ways = [
   { id: 'strip-bunks', a: 'strip', b: 'bunks', at: 14.2, w: 1.1, h: 2.1, kind: 'iron', barred: 5 },
   { id: 'strip-nave', a: 'strip', b: 'nave', at: 21.4, w: 1.1, h: 2.1, kind: 'iron', barred: 5 },
   // Theirs.
-  { id: 'strip-gal1', a: 'gal1', b: 'strip', at: -6, w: 2.2, h: 2.3, kind: 'gate', price: 1000, lot: 'north' },
-  { id: 'strip-gal1b', a: 'gal1', b: 'strip', at: 4.6, w: 1.5, h: 2.2, kind: 'iron', price: 1000, lot: 'north' },
-  { id: 'strip-mag', a: 'mag', b: 'strip', at: 20, w: 2.2, h: 2.2, kind: 'gate', price: 1000, lot: 'north' },
+  { id: 'strip-gal1', a: 'gal1', b: 'strip', at: -6, w: 2.2, h: 2.3, kind: 'gate', price: 750, lot: 'north' },
+  { id: 'strip-gal1b', a: 'gal1', b: 'strip', at: 4.6, w: 1.5, h: 2.2, kind: 'iron', price: 750, lot: 'north' },
+  { id: 'strip-mag', a: 'mag', b: 'strip', at: 20, w: 2.2, h: 2.2, kind: 'gate', price: 750, lot: 'north' },
   { id: 'gal1-post', a: 'post', b: 'gal1', at: -8, w: 1.1, h: 2.1, kind: 'door' },
   { id: 'gal1-dorm', a: 'dorm', b: 'gal1', at: -14, w: 1.6, h: 2.2, kind: 'arch' },
   { id: 'post-dorm', a: 'dorm', b: 'post', at: -17, w: 1.1, h: 2.1, kind: 'door' },

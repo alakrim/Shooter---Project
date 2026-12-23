@@ -1,7 +1,8 @@
 const R='../../../src/cellar/'
 const m=await import(R+'sim.js'),pl=await import(R+'plan.js'),g=await import(R+'ground.js')
+if (process.env.MAP) pl.use(process.env.MAP)
 const kinds=(process.argv[2]??'walker,runner,dodger,crawler,stoker').split(','), n=+(process.argv[3]??60), shutDoors=process.argv[4]==='shut', from=+(process.argv[5]??0)
-// Do the dead get stuck? node sweep.mjs <kinds> <n> [open|shut] [offset]
+// Do the dead get stuck? node sweep.mjs <kinds> <n> [open|shut] [offset], MAP=quarry for the other place
 let seed=1234+from*77; const rnd=()=>{seed=(seed*1103515245+12345)&0x7fffffff;return seed/0x7fffffff}; for(let i=0;i<9;i++) rnd()
 const free=[]; for(let i=0;i<g.cols*g.rows;i++) if(!g.kindOf[i]) free.push(g.centre(i))
 for (const kind of kinds) { let bad=0,times=[]

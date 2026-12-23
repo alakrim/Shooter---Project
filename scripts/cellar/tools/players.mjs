@@ -7,12 +7,12 @@ const [,,from=0,n=4]=process.argv,V=process.env.V,C=!!process.env.CLUMSY // CLUM
 // What he would spend his money on, in order.
 const front=(v)=>({x:v.x+Math.sin(v.turn*Math.PI/180)*.5,z:v.z+Math.cos(v.turn*Math.PI/180)*.5})
 function shop(s,list){const p=s.p,h=s.shop.hatch,q=s.shop.phone
-  const gate=pl.ways.findIndex((w,i)=>s.doors[i].price&&!w.lot),dry=p.guns.every(g=>g.spare<stats(g).magazine)
+  const gate=pl.ways.findIndex((w,i)=>s.doors[i].price&&(!w.lot||w.lot==='north')),dry=p.guns.every(g=>g.spare<stats(g).magazine)
   for(const v of pl.lockers){const own=p.guns.find(g=>g.id===v.gun);if(own?own.spare<stats(own).magazine&&p.money>=v.price*.4+50:p.guns.length<2&&p.money>=v.price)list.push({...front(v),w:.2})}
   if(p.guns.length>1||p.money>1600){if(gate>=0&&p.money>=s.doors[gate].price&&(s.fuses<3||p.money>3000)){const w=pl.ways[gate];list.push({x:w.x,z:w.z,w:0})}
     if(gate<0||p.money>2300){if(h.state==='still'&&p.money>=ring+(gate<0?300:0)&&(dry||s.round>4))list.push({...front(pl.hatches[h.at]),w:1})
       for(const v of pl.tonics)if(!p.tonics[v.kind]&&p.money>=v.price+400)list.push({...front(v),w:.6})
-      if(p.money>4300){const i=pl.ways.findIndex((w,i)=>s.doors[i].price&&w.lot);if(i>=0)list.push({x:pl.ways[i].x,z:pl.ways[i].z,w:1});else if(pl.tuner&&!p.guns[p.slot].tuned&&s.power)list.push({...front(pl.tuner),w:0})}}}
+      if(p.money>4300){const i=pl.ways.findIndex((w,i)=>s.doors[i].price&&w.lot&&w.lot!=='north');if(i>=0)list.push({x:pl.ways[i].x,z:pl.ways[i].z,w:1});else if(pl.tuner&&!p.guns[p.slot].tuned&&s.power)list.push({...front(pl.tuner),w:0})}}}
   if(h.state==='comes'||h.state==='open')list.push({...front(pl.hatches[h.at]),w:-9})
   if(q.at>=0)list.push({...front(pl.phones[q.at]),w:-1})
   const j=s.shop.job;if(j?.kind==='file')list.push({...pl.spots[j.spot],w:-1})}
@@ -42,7 +42,7 @@ for(let k=+from;k<+from+ +n;k++){
       if(s.tick>=refresh){refresh=s.tick+30
         const list=[]
         if(!s.power&&s.fuses>=3)list.push({...pl.engine,w:0})
-        else if(s.power){if(process.env.TONE&&s.tone)list.push({...pl.machine,w:0});list.push({...pl.cage,w:s.lift==='coming'?2:0,wait:s.lift==='coming'})}
+        else if(s.power){if(process.env.TONE&&s.tone)list.push({...pl.machine,w:0});list.push({...(s.lift==='dead'?pl.call:pl.cage),w:s.lift==='coming'?2:0,wait:s.lift==='coming'})}
         pl.spots.forEach((v,i)=>{if(!s.spots[i].open)list.push({...v,w:1})})
         shop(s,list)
         g.flow(field,p.x,p.z,s.doors.map(d=>({...d,barred:0})))
