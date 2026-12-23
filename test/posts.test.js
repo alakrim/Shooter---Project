@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { advance, armsLength, create, distance, inReach, lowering } from '../src/battle.js'
+import { advance, armsLength, create, distance, heir, inReach, lowering, mateWait } from '../src/battle.js'
 import { door, doors, garrisonPosts, homePost, lanes, postOf, raidPost, tangled, way, wayCount, wire, works } from '../src/bases.js'
 import { cover, pathTo, walkable } from '../src/navigation.js'
 import { basePlan, goals, settle } from '../src/orders.js'
@@ -172,4 +172,18 @@ test('the enemy commander has several plans, and every one of them keeps somebod
     assert.ok(s.units.filter((u) => u.side && distance(u, raidPost) < 15).length >= 4, s.command.scheme.name)
   }
   assert.equal(seen.size, schemes.length)
+})
+
+test('a mate from the same squad goes on at once, another squad has to be found', () => {
+  const s = create(basePlan(), 41, 25, { mode: 'bases' })
+  s.units[3].hp = 0
+  const first = heir(s, 3)
+  assert.ok(first.own && first.wait === mateWait)
+  assert.equal(s.units[first.id].squad, s.units[3].squad)
+  for (const u of s.units) if (!u.side && u.squad === s.units[3].squad) u.hp = 0
+  const second = heir(s, 3)
+  assert.ok(!second.own && second.wait > mateWait * 5)
+  assert.ok(s.units[second.id].hp && !s.units[second.id].side)
+  for (const u of s.units) if (!u.side) u.hp = 0
+  assert.equal(heir(s, 3), null)
 })

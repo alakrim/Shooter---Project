@@ -42,14 +42,14 @@ test('the patrol walks its beat, and the bell brings the reserve to the flag', (
   const from = patrol.x
   for (let i = 0; i < 600; i++) advance(s)
   assert.ok(Math.abs(patrol.x - from) > 12)
-  assert.ok(reserve.every((u) => u.watch))
+  assert.ok(reserve.every((u) => distance(u, raidPost) > 12 && distance(u, raidPost) < 40))
   Object.assign(s.units[0], { x: raidPost.x, z: raidPost.z, hp: 1e6 })
-  for (let i = 0; i < 45; i++) advance(s, { 0: { ...quiet } })
+  for (let i = 0; i < 120; i++) advance(s, { 0: { ...quiet } })
   assert.ok(s.flags[0].alarm)
   assert.ok(reserve.some((u) => u.storm && distance({ x: u.gx, z: u.gz }, raidPost) < 7))
 })
 
-test('a flag comes down in a few seconds alone beside it, a defender stops it and leaving loses ground', () => {
+test('a flag comes down in a few seconds alone beside it, a defender stops one man, not two, and leaving loses ground', () => {
   const s = raid()
   const f = s.flags[0],
     inputs = everyone(s),
@@ -64,10 +64,17 @@ test('a flag comes down in a few seconds alone beside it, a defender stops it an
   wait(need / 2)
   // Two men do not pull a rope faster than one.
   assert.equal(s.score[0], 50)
+  stand(1, -22)
   stand(5, 0)
   wait(20)
   assert.ok(f.contested)
   assert.equal(s.score[0], 50)
+  // One man in a corner does not save it from two.
+  stand(1, 2)
+  wait(10)
+  assert.ok(!f.contested)
+  assert.equal(f.held[0], need / 2 + 10)
+  f.held[0] = need / 2
   stand(5, 20)
   stand(0, -20)
   stand(1, -22)

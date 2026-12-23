@@ -543,7 +543,10 @@ const stages = {
     const ringing = f.inside || (f.alarm && s.tick - f.alarm < 90)
     // Out in front they hold their ground unless nobody else can come.
     const near = men.filter((u) => distance(u, f) < (q.job === 'watch' ? 0 : 46))
-    if (ringing && (near.length || !s.teams.some((o) => o.side === q.side && ['guard', 'reserve', 'hold'].includes(o.job) && alive(s, o).length))) {
+    // It takes a moment to know what the bell means, and to get up.
+    if (!ringing) q.called = 0
+    else q.called ||= s.tick + (q.apart ? 75 : 15)
+    if (ringing && s.tick >= q.called && (near.length || !s.teams.some((o) => o.side === q.side && ['guard', 'reserve', 'hold'].includes(o.job) && alive(s, o).length))) {
       enter(s, q, 'counter')
       counter(s, q, men, f)
       return
@@ -703,7 +706,7 @@ function clear(s, q, men, f) {
   if (s.tick > (f.bombed ?? 0)) {
     const arm = men.find((u) => u.frag && !u.throwAt && distance(u, f) > 7.5 && distance(u, f) < 19)
     if (arm) {
-      f.bombed = s.tick + 130
+      f.bombed = s.tick + 200
       // He knows where the pole is, not where the man beside it lies.
       const t = foes[0]
       arm.throwAt = { x: (f.x + t.x) / 2, z: (f.z + t.z) / 2, until: s.tick + 60 }

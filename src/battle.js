@@ -434,6 +434,22 @@ export function lead(s, id) {
   if (onPost(p)) p.yaw = p.watch.yaw
   return p.id
 }
+// Who goes on when the man you are falls. A mate from his own squad, in a
+// moment. With the whole squad gone somebody has to find you another one, and
+// that takes a good deal longer: men are not lives to be spent.
+export const mateWait = 75,
+  squadWait = 540
+export function heir(s, id, excluded = []) {
+  const gone = s.units[id]
+  const free = s.units.filter((u) => !u.side && u.hp > 0 && !excluded.includes(u.id))
+  if (!free.length) return null
+  const own = free.filter((u) => u.squad === gone?.squad)
+  const near = (list) => list.reduce((a, b) => (distance(b, gone) < distance(a, gone) ? b : a))
+  if (own.length) return { id: near(own).id, wait: mateWait, own: true }
+  // Another squad, best one that still has a job in front of it.
+  const busy = free.filter((u) => u.tactic === 'Advance' && u.lead === undefined)
+  return { id: near(busy.length ? busy : free).id, wait: squadWait, own: false }
+}
 // A man in charge steadies everyone who can see him. When he falls his side
 // stops where it is until somebody else picks up the whistle.
 const earshot = 18,
@@ -1652,7 +1668,8 @@ function controlPosts(s) {
       else inside++
     }
     f.inside = inside
-    f.contested = inside > 0 && keepers > 0
+    // One man left alive in a corner does not save a flag from four.
+    f.contested = inside > 0 && keepers > 0 && inside < keepers * 2
     if (inside) {
       if (!f.alarm || s.tick - f.last > 450) {
         f.alarm = s.tick
