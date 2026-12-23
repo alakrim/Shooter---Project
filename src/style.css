@@ -153,6 +153,23 @@ button.plain {
   display: flex;
   gap: 6px;
 }
+.tongues button {
+  text-align: center;
+}
+#extras .tongues {
+  display: flex;
+  gap: 1px;
+  margin-right: 6px;
+}
+#extras .tongues button {
+  width: auto;
+  padding: 0 10px;
+  font-size: 13.5px;
+}
+#extras .tongues button[aria-pressed='true'] {
+  background: var(--chalk);
+  color: var(--night);
+}
 #extras button {
   display: grid;
   place-items: center;

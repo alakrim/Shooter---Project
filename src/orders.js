@@ -5,6 +5,7 @@
 //   no arrow is "stay where you are".
 import { clamp, distance, field, homePost, move, objectives, raidPost, route } from './navigation.js'
 import { strongpoint } from './staff.js'
+import { later, t } from './words.js'
 
 const round = (v) => Math.round(v * 100) / 100
 const reach = 8.5
@@ -80,23 +81,26 @@ export function manArrow(to, bend = null, targets = objectives) {
 
 // Plain words for the same thing.
 const places = [
-  { name: 'our flag', near: (p) => atPost(p) },
-  { name: 'our second line', near: (p) => p.z > 27 },
-  { name: 'our front trench', near: (p) => p.z > 15 },
-  { name: 'no man’s land', near: (p) => p.z > -15 },
-  { name: 'their front trench', near: (p) => p.z > -27 },
-  { name: 'their second line', near: () => true },
+  { name: 'our flag', move: later('Moving up to hold our flag'), near: (p) => atPost(p) },
+  { name: 'our second line', move: later('Moving up to hold our second line'), near: (p) => p.z > 27 },
+  { name: 'our front trench', move: later('Moving up to hold our front trench'), near: (p) => p.z > 15 },
+  { name: 'no man’s land', move: later('Moving up to hold no man’s land'), near: (p) => p.z > -15 },
+  { name: 'their front trench', move: later('Moving up to hold their front trench'), near: (p) => p.z > -27 },
+  { name: 'their second line', move: later('Moving up to hold their second line'), near: () => true },
 ]
-export const placeOf = (p) => places.find((v) => v.near(p)).name
+const spot = (p) => places.find((v) => v.near(p))
+export const placeOf = (p) => spot(p).name
+const taking = { A: later('Taking the Quarry'), B: later('Taking the Relay'), C: later('Taking the Mill') }
 export function sentence(arrow, from = null, place = null) {
-  if (!arrow) return from && atPost(from, place) ? 'Guarding the flag, one man to each door and the rest on the wall' : 'Holding where they stand'
-  if (arrow.flag === raidPost.name) return 'Going for their flag'
-  if (arrow.flag) return 'Taking the ' + objectives.find((o) => o.name === arrow.flag).site
-  return 'Moving up to hold ' + placeOf(arrow.to)
+  if (!arrow) return from && atPost(from, place) ? t('Guarding the flag, one man to each door and the rest on the wall') : t('Holding where they stand')
+  if (arrow.flag === raidPost.name) return t('Going for their flag')
+  if (arrow.flag) return t(taking[arrow.flag])
+  return t(spot(arrow.to).move)
 }
 
 // Drill formations for a squad of any size, offsets from its centre.
 const middle = (i, n) => i - (n - 1) / 2
+export const drillNames = [later('Line'), later('Wedge'), later('File'), later('Pairs')]
 export const drills = {
   Line: (i, n) => [middle(i, n) * 2.2, (i % 2) * 0.7],
   Wedge: (i) => [(i % 2 ? -1 : 1) * Math.ceil(i / 2) * 1.9, Math.ceil(i / 2) * 1.5],
@@ -130,7 +134,9 @@ export function muster(order, count, name = 'Line', place = null) {
 
 // The skirmish plan you find on the table: three squads go for a flag each,
 // the guns and marksmen cover them from the fire trench.
-export const squadNames = ['Rifles', 'Raiders', 'Gunners', 'Marksmen', 'Bearers']
+export const squadNames = [later('Rifles'), later('Raiders'), later('Gunners'), later('Marksmen'), later('Bearers')]
+// One man of each.
+export const manNames = [later('Rifle'), later('Raider'), later('Gunner'), later('Marksman'), later('Bearer')]
 export function openingPlan(perSide = 25) {
   const n = perSide / 5
   const squad = (x, z, drill, to, bend, wait) => {
@@ -280,24 +286,24 @@ export function resize(orders, perSide) {
 // Before a battle the observer in the front sap has seen part of the enemy.
 // Two groups out of five: enough to plan around, never enough to be sure.
 const arms = [
-  ['rifleman', 'riflemen'],
-  ['raider', 'raiders'],
-  ['man with a machine gun', 'men with a machine gun'],
-  ['marksman', 'marksmen'],
-  ['man in reserve', 'men in reserve'],
+  [later('One rifleman'), later('{n} riflemen')],
+  [later('One raider'), later('{n} raiders')],
+  [later('One man with a machine gun'), later('{n} men with a machine gun')],
+  [later('One marksman'), later('{n} marksmen')],
+  [later('One man in reserve'), later('{n} men in reserve')],
 ]
 // Where on the other side of the wire, the way a man with field glasses would
 // put it.
 function whereabouts(p) {
   const flag = distance(p, raidPost)
-  const side = p.x < -20 ? 'on the left' : p.x > 20 ? 'on the right' : 'in the middle'
-  if (flag < 14) return 'at their flag'
-  if (p.z < -27) return 'behind their lines, ' + side
-  if (p.z < -15) return 'in their front trench, ' + side
+  const side = p.x < -20 ? 0 : p.x > 20 ? 1 : 2
+  if (flag < 14) return t('at their flag')
+  if (p.z < -27) return [t('behind their lines, on the left'), t('behind their lines, on the right'), t('behind their lines, in the middle')][side]
+  if (p.z < -15) return [t('in their front trench, on the left'), t('in their front trench, on the right'), t('in their front trench, in the middle')][side]
   const site = objectives.reduce((a, b) => (distance(a, p) < distance(b, p) ? a : b))
-  return 'near the ' + site.site.toLowerCase()
+  return t({ A: later('near the quarry'), B: later('near the relay'), C: later('near the mill') }[site.name])
 }
-const words = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten']
+const words = ['No', 'One', later('Two'), later('Three'), later('Four'), later('Five'), later('Six'), later('Seven'), later('Eight'), later('Nine'), later('Ten')]
 export function observed(s, seed, all = false) {
   const squads = []
   for (const u of s.units) if (u.side) (squads[u.squad] ??= []).push(u)
@@ -307,6 +313,7 @@ export function observed(s, seed, all = false) {
   return (all ? order : order.slice(0, Math.min(2, Math.max(1, known.length - 1)))).map(({ men }) => {
     const x = men.reduce((t, u) => t + u.x, 0) / men.length,
       z = men.reduce((t, u) => t + u.z, 0) / men.length
-    return { men, x, z, text: (words[men.length] ?? men.length) + ' ' + arms[men[0].role][men.length === 1 ? 0 : 1] + ' ' + whereabouts({ x, z }) }
+    const what = t(arms[men[0].role][men.length === 1 ? 0 : 1], { n: words[men.length] ? t(words[men.length]) : men.length })
+    return { men, x, z, text: t('{what} {where}', { what, where: whereabouts({ x, z }) }) }
   })
 }

@@ -3,7 +3,8 @@ import { report } from './report.js'
 import { Relief } from './relief.js'
 import { Planner } from './planner.js'
 import { loadArmy } from './army.js'
-import { arrowOf, squadNames } from './orders.js'
+import { arrowOf, manNames, squadNames } from './orders.js'
+import { later, t } from './words.js'
 import { raidPost } from './bases.js'
 import { waiting } from './staff.js'
 import { icon } from './icons.js'
@@ -134,7 +135,7 @@ function take(id) {
   confirmed.fill(0)
   caught.fill(0)
   for (const u of s.units) footsteps[u.id] = footfall(u)
-  $('#self b').textContent = p.name ? p.name.split(' ').at(-1) : squadNames[p.role].replace(/men$/, 'man').replace(/s$/, '')
+  $('#self b').textContent = p.name ? p.name.split(' ').at(-1) : t(manNames[p.role])
   for (const id of ['#aim', '#duck']) {
     const on = id === '#duck' && input.crouch
     $(id).classList.toggle('on', on)
@@ -181,29 +182,29 @@ function pause() {
     audio.toggle()
     label()
   })
-  const label = () => (mix.textContent = audio.enabled ? 'Sound is on' : 'Sound is off')
+  const label = () => (mix.textContent = audio.enabled ? t('Sound is on') : t('Sound is off'))
   label()
   // Leaving a campaign mission is a retreat: the survivors come home, the
   // fallen stay where they fell and the mission counts as lost.
   const leave = debrief
-    ? sure('Order the retreat', 'Retreat: this battle counts as lost', () => {
+    ? sure(t('Order the retreat'), t('Retreat: this battle counts as lost'), () => {
         modal.close()
         s.winner = 1
         s.retreat = true
         end()
       })
-    : button('Leave the battle', exit, { kind: 'plain' })
+    : button(t('Leave the battle'), exit, { kind: 'plain' })
   dialog(
-    el('h2', net ? 'The battle goes on' : 'Paused'),
+    el('h2', net ? t('The battle goes on') : t('Paused')),
     el(
       'p',
       touch
-        ? 'Left thumb walks, push it all the way up to run. Right thumb looks. Hold the red button to fire and slide on it to follow a target.'
-        : 'W A S D to walk, Shift to run, mouse to look and fire, right click to aim. C crouches, R reloads, F throws a grenade, G smoke, M opens the map.',
+        ? t('Left thumb walks, push it all the way up to run. Right thumb looks. Hold the red button to fire and slide on it to follow a target.')
+        : t('W A S D to walk, Shift to run, mouse to look and fire, right click to aim. C crouches, R reloads, F throws a grenade, G smoke, M opens the map.'),
     ),
-    el('p', weapons[p.weapon].name + '. ' + weapons[p.weapon].detail, 'soft'),
+    el('p', t(weapons[p.weapon].name) + '. ' + t(weapons[p.weapon].detail), 'soft'),
     mix,
-    button('Back to the fight', resume, { kind: 'primary' }),
+    button(t('Back to the fight'), resume, { kind: 'primary' }),
     leave,
   )
 }
@@ -235,9 +236,9 @@ function end() {
   }
   modal.className = ''
   modal.innerHTML = report(s, frags)
-  const redo = again && !online && button('Same plan, once more', () => (modal.close(), again()))
+  const redo = again && !online && button(t('Same plan, once more'), () => (modal.close(), again()))
   const choice = el('div', '', 'row')
-  choice.append(...(redo ? [redo] : []), button('Back to the map', exit, { kind: 'primary' }))
+  choice.append(...(redo ? [redo] : []), button(t('Back to the map'), exit, { kind: 'primary' }))
   modal.append(choice)
   if (!modal.open) modal.showModal()
 }
@@ -438,12 +439,12 @@ function events(list) {
   for (const e of list) {
     if (e.kind === 'alarm') {
       audio.alarm(e, p, input.yaw)
-      tell(e.side ? 'Their bell is ringing. Their reserve is coming.' : 'They are at our flag.')
+      tell(e.side ? t('Their bell is ringing. Their reserve is coming.') : t('They are at our flag.'))
       continue
     }
     if (e.kind === 'whistle') {
       audio.whistle(1)
-      tell('There they go.')
+      tell(t('There they go.'))
       continue
     }
     if (e.kind === 'stab') {
@@ -452,18 +453,18 @@ function events(list) {
       continue
     }
     if (e.kind === 'officer') {
-      tell(e.side ? 'Their officer is down. They have stopped.' : 'Your officer is down. The men go to ground.')
+      tell(e.side ? t('Their officer is down. They have stopped.') : t('Your officer is down. The men go to ground.'))
       continue
     }
     if (e.kind === 'command') {
       if (!e.side) {
         audio.whistle(0.5)
-        tell((s.units[e.id].name || 'A corporal') + ' takes the whistle.')
+        tell(t('{name} takes the whistle.', { name: s.units[e.id].name || t('A corporal') }))
       }
       continue
     }
     if (e.kind === 'orders') {
-      tell('The ' + squadName(e.squad).toLowerCase() + ' have their orders.')
+      tell(t('The {squad} have their orders.', { squad: squadName(e.squad).toLowerCase() }))
       continue
     }
     world.event(e, p, s.obstacles)
@@ -529,7 +530,7 @@ function online(connection) {
   transmit()
   socket.onclose = () => {
     exit()
-    dialog(el('h2', 'Your friend has gone'), el('p', 'They left, or the connection dropped.'), button('Back', () => modal.close(), { kind: 'primary' }))
+    dialog(el('h2', t('Your friend has gone')), el('p', t('They left, or the connection dropped.')), button(t('Back'), () => modal.close(), { kind: 'primary' }))
   }
 }
 
@@ -556,15 +557,22 @@ function errand() {
   // Places on the way are passed when you are near them, not exactly on them.
   const turn = leader ? null : (attacks && team.phase !== 'await' ? team.points?.find((v) => (v.z - p.z) * Math.sign(flag.z - v.z || 1) < -4 && distance(v, flag) < distance(p, flag)) : p.waypoints[0])
   const next = leader ?? turn ?? (holding ? { x: p.gx, z: p.gz } : flag)
-  let text = siteOf(flag, 'Take the ')
-  if (leader) text = 'Stay with ' + (leader.name || 'your leader')
-  else if (p.action === 'retreat') text = 'Fall back'
-  else if (team?.phase === 'await') text = distance(p, next) > 2.5 ? 'Wait here for the whistle' : 'Wait for the whistle'
-  else if (team && turn && attacks) text = 'The way in'
-  else if (holding) text = distance(p, next) > 2.5 ? 'Your post' : 'Hold here'
+  let text = siteOf(flag, true)
+  if (leader) text = leader.name ? t('Stay with {name}', { name: leader.name }) : t('Stay with your leader')
+  else if (p.action === 'retreat') text = t('Fall back')
+  else if (team?.phase === 'await') text = distance(p, next) > 2.5 ? t('Wait here for the whistle') : t('Wait for the whistle')
+  else if (team && turn && attacks) text = t('The way in')
+  else if (holding) text = distance(p, next) > 2.5 ? t('Your post') : t('Hold here')
   return { next, text, meters: distance(p, next), holding }
 }
-const siteOf = (f, take = '') => (f.name === 'H' ? (take ? 'Back to our flag' : 'Our flag') : f.name === 'D' ? (take ? 'Take their flag' : 'Their flag') : take + f.site)
+// A flag by name, or what to do about it.
+const sites = {
+  A: [later('Quarry'), later('Take the Quarry'), later('Taking the Quarry')],
+  B: [later('Relay'), later('Take the Relay'), later('Taking the Relay')],
+  C: [later('Mill'), later('Take the Mill'), later('Taking the Mill')],
+}
+const siteOf = (f, take = false) =>
+  f.name === 'H' ? (take ? t('Back to our flag') : t('Our flag')) : f.name === 'D' ? (take ? t('Take their flag') : t('Their flag')) : t(sites[f.name][take ? 1 : 0])
 // A strip of the horizon along the top. It shows where the flags are and
 // where you were sent. It never shows the enemy.
 function compass(w, h, k) {
@@ -585,7 +593,7 @@ function compass(w, h, k) {
     ctx.globalAlpha = 0.75 * (1 - Math.abs(x) / half) + 0.1
     ctx.fillStyle = '#f1f4f2'
     if (i % 6) ctx.fillRect(x - 0.6, -4, 1.2, i % 3 ? 3 : 6)
-    else ctx.fillText('NESW'[i / 6], x, 2)
+    else ctx.fillText(t('NESW')[i / 6], x, 2)
   }
   for (const f of s.flags) {
     const x = place(Math.atan2(f.x - p.x, p.z - f.z))
@@ -616,7 +624,7 @@ function tell(words) {
   news = words
   newsUntil = s.tick + 110
 }
-const squadName = (k) => (s.mission ? sections[k] : squadNames[k]) ?? 'men'
+const squadName = (k) => t((s.mission ? sections[k] : squadNames[k]) ?? 'men')
 
 // The staff map in the middle of a fight. Alone, time slows to a crawl while
 // you read it. Orders leave by runner and take as long as he does.
@@ -642,7 +650,7 @@ async function openMap() {
           const x = men.reduce((t, u) => t + u.x, 0) / men.length,
             z = men.reduce((t, u) => t + u.z, 0) / men.length
           return {
-            k, order, x, z, name: squadName(k), late: s.runners?.some((r) => r.squad === k),
+            k, order, x, z, name: (s.mission ? sections[k] : squadNames[k]) ?? 'men', late: s.runners?.some((r) => r.squad === k),
             men: men.map((u) => ({ key: u.id, id: u.id, name: u.name, role: u.role, weapon: u.weapon, x: u.x, z: u.z, yaw: u.yaw, helmet: true })),
           }
         })
@@ -657,7 +665,7 @@ async function openMap() {
     changed() {},
     send(k) {
       const delay = dispatch(s, k, structuredClone(live[k]))
-      tell(delay < 0 ? 'Nobody left to carry the order.' : delay ? 'A runner is on his way.' : 'They heard you.')
+      tell(delay < 0 ? t('Nobody left to carry the order.') : delay ? t('A runner is on his way.') : t('They heard you.'))
     },
     pick(id) {
       const u = s.units[id]
@@ -667,15 +675,17 @@ async function openMap() {
     },
     sheet(sheet, t) {
       const lost = leaderless(s, 0)
-      sheet.append(el('h2', 'The map'), el('p', lost ? 'Nobody is in charge. Orders have to wait.' : 'Drag an arrow to send a squad somewhere else. Tap a man to fight as him.'))
+      sheet.append(el('h2', t('The map')), el('p', lost ? t('Nobody is in charge. Orders have to wait.') : t('Drag an arrow to send a squad somewhere else. Tap a man to fight as him.')))
       for (const q of t.squads) {
         const r = s.runners?.find((v) => v.squad === q.k),
           a = arrowOf(q.order)
         const f = el('div', '', 'fact')
-        f.append(el('span', q.men.length + ' ' + q.name.toLowerCase()), el('b', r ? 'runner, ' + Math.max(1, Math.ceil((r.at - s.tick) / 30)) + ' s' : s.teams?.find((v) => !v.side && v.k === q.k)?.phase === 'await' ? 'waiting for you' : a?.flag ? 'to ' + (a.flag === raidPost.name ? 'their flag' : 'the ' + objectives.find((o) => o.name === a.flag).site) : a ? 'moving up' : 'holding'))
+        const bound = a?.flag === raidPost.name ? t('to their flag') : a?.flag ? t({ A: later('to the Quarry'), B: later('to the Relay'), C: later('to the Mill') }[a.flag]) : a ? t('moving up') : t('holding')
+        const word = r ? t('runner, {n} s', { n: Math.max(1, Math.ceil((r.at - s.tick) / 30)) }) : s.teams?.find((v) => !v.side && v.k === q.k)?.phase === 'await' ? t('waiting for you') : bound
+        f.append(el('span', q.men.length + ' ' + t(q.name).toLowerCase()), el('b', word))
         sheet.append(f)
       }
-      sheet.append(el('span', '', 'fill'), button('Back to the fight', closeMap, { kind: 'primary' }))
+      sheet.append(el('span', '', 'fill'), button(t('Back to the fight'), closeMap, { kind: 'primary' }))
     },
   })
   $('#live').classList.add('reading')
@@ -899,11 +909,11 @@ function paint(dt) {
   text(
     $('#reload b'),
     p.jam > 0
-      ? 'Jammed'
+      ? t('Jammed')
       : p.overheat
-        ? 'Too hot'
+        ? t('Too hot')
         : p.load && gun.reload !== 'single'
-          ? 'Loading'
+          ? t('Loading')
           : p.ammo + ' / ' + gun.magazine,
   )
   // Two players cannot stop the clock to read a map, so they swap directly.
@@ -923,29 +933,29 @@ function paint(dt) {
   const wait = (s.zero ?? 0) - s.tick
   const status =
     wait > 0
-      ? 'Zero in ' + Math.ceil(wait / 30)
+      ? t('Zero in {n}', { n: Math.ceil(wait / 30) })
       : !p.hp
-        ? riding || respawn?.next?.own === false ? 'Your squad is gone' : 'You are hit'
+        ? riding || respawn?.next?.own === false ? t('Your squad is gone') : t('You are hit')
         : riding
-          ? (p.name ? p.name.split(' ').at(-1) : 'Another man') + ' takes over in ' + Math.ceil((riding - s.tick) / 30) + ' s'
+          ? t('{name} takes over in {n} s', { name: p.name ? p.name.split(' ').at(-1) : t('Another man'), n: Math.ceil((riding - s.tick) / 30) })
         : s.impact && distance(s.impact, p) < 9
           ? p.crouch
-            ? 'Incoming. Stay down.'
-            : 'Incoming. Get down.'
+            ? t('Incoming. Stay down.')
+            : t('Incoming. Get down.')
           : s.grenades.some((g) => distance(g, p) < 6)
-            ? 'Grenade'
+            ? t('Grenade')
             : p.jam > 0
-              ? 'Clearing a jam'
+              ? t('Clearing a jam')
               : obstructed && (input.zoom || input.fire)
-                ? 'The muzzle is blocked'
+                ? t('The muzzle is blocked')
                 : s.tick < newsUntil
                   ? news
                   : capture && capture.owner !== 0
                     ? s.teams
-                      ? capture.contested ? 'Not while they are in here' : 'The flag is coming down, ' + Math.ceil((lowering(s) - capture.held[0]) / 30) + ' s'
-                      : 'Taking the ' + capture.site
+                      ? capture.contested ? t('Not while they are in here') : t('The flag is coming down, {n} s', { n: Math.ceil((lowering(s) - capture.held[0]) / 30) })
+                      : t(sites[capture.name][2])
                     : lost
-                      ? lost.contested ? 'They are at our flag' : 'Our flag is coming down, ' + Math.ceil((lowering(s) - lost.held[1]) / 30) + ' s'
+                      ? lost.contested ? t('They are at our flag') : t('Our flag is coming down, {n} s', { n: Math.ceil((lowering(s) - lost.held[1]) / 30) })
                       : ''
   $('#status').classList.toggle('count', wait > 0)
   text($('#status'), status)
@@ -1011,7 +1021,7 @@ function frame(now) {
     if (left > 0) audio.watch()
     else if (counted > 0) {
       if (!s.teams) audio.whistle(1)
-      tell(!s.teams ? 'Over the top.' : s.mode === 'hold' ? 'Here they come.' : waiting(s, 0) ? 'They wait for your whistle.' : 'Quietly now.')
+      tell(!s.teams ? t('Over the top.') : s.mode === 'hold' ? t('Here they come.') : waiting(s, 0) ? t('They wait for your whistle.') : t('Quietly now.'))
     }
     counted = left
   }
@@ -1085,7 +1095,7 @@ export async function prepareWorld(warm = false) {
     world = null
     audio.mix(false)
     console.error(err)
-    dialog(el('h2', 'This phone cannot draw the field'), el('p', 'Ashline needs WebGL 2. Update Android System WebView or your browser and try again.'), button('Back', () => modal.close(), { kind: 'primary' }))
+    dialog(el('h2', t('This phone cannot draw the field')), el('p', t('Ashline needs WebGL 2. Update Android System WebView or your browser and try again.')), button(t('Back'), () => modal.close(), { kind: 'primary' }))
     return null
   }
 }

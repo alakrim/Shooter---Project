@@ -8,11 +8,11 @@ import '@fontsource/libre-franklin/latin-ext-700.css'
 import './style.css'
 import { sizes, weapons } from './battle.js'
 import { create } from './battle.js'
-import { currentPlan, deployed, dutyOf, duties, fit, mission, ranks, sections, setup, task } from './campaign.js'
+import { currentPlan, deployed, dutyOf, duties, fit, mission, missionName, ranks, sections, setup, task } from './campaign.js'
 import { hub } from './hub.js'
 import { icon } from './icons.js'
 import { phoneRoom } from './lan.js'
-import { muster, observed, planFor, resize, squadNames } from './orders.js'
+import { manNames, muster, observed, planFor, resize, squadNames } from './orders.js'
 import { Planner } from './planner.js'
 import { onLeave, prepareWorld, start } from './play.js'
 import { Relief } from './relief.js'
@@ -24,8 +24,32 @@ import { weapon, weaponIndex, issue } from './arsenal.js'
 import { audio } from './sound.js'
 import { show, stageRenderer } from './stage.js'
 import { $, button, dialog, el, remember, settings, sure } from './ui.js'
+import { language, languages, later, onLanguage, speak, t } from './words.js'
 
 for (const node of document.querySelectorAll('[data-icon]')) node.innerHTML = icon(node.dataset.icon)
+// The words written into the page itself.
+function written() {
+  for (const node of document.querySelectorAll('[data-t]')) node.textContent = t(node.dataset.t)
+  for (const node of document.querySelectorAll('[data-t-label]')) node.setAttribute('aria-label', t(node.dataset.tLabel))
+}
+written()
+// Each language by its own name, so it is found by somebody who reads only that one.
+function tongues(kind) {
+  const box = el('div', '', kind)
+  box.setAttribute('role', 'group')
+  box.setAttribute('aria-label', t('Language'))
+  for (const [id, name] of Object.entries(languages)) {
+    const b = button(name, () => speak(id), { on: language === id })
+    b.lang = id
+    box.append(b)
+  }
+  return box
+}
+onLanguage(() => {
+  written()
+  if (!$('#title').hidden) title()
+  if ($('#modal').open && $('#modal').classList.contains('settings')) options()
+})
 document.body.classList.toggle('touch', matchMedia('(pointer:coarse)').matches)
 
 // --- what a menu can stand in front of: a painting, a gun, or the map -------
@@ -67,35 +91,35 @@ let chosen = 'war'
 function title() {
   screen('title')
   const c = hub.campaign
-  $('#where').textContent = 'Black Ridge, Picardy. November 1917.'
+  $('#where').textContent = t('Black Ridge, Picardy. November 1917.')
   const loud = button('', () => {
     audio.toggle()
     noise()
   })
   const noise = () => {
     loud.innerHTML = icon(audio.enabled ? 'sound' : 'mute')
-    loud.setAttribute('aria-label', audio.enabled ? 'Sound is on' : 'Sound is off')
+    loud.setAttribute('aria-label', audio.enabled ? t('Sound is on') : t('Sound is off'))
   }
   noise()
   const gear = button('', options)
   gear.innerHTML = icon('gear')
-  gear.setAttribute('aria-label', 'Settings')
-  $('#extras').replaceChildren(loud, gear)
+  gear.setAttribute('aria-label', t('Settings'))
+  $('#extras').replaceChildren(tongues('tongues'), loud, gear)
   const best = records()
   const ways = {
     war: {
-      name: 'Classical',
-      about: 'Two trenches, two flags. Lead your own company through the campaign, or fight one night on the ridge.',
+      name: t('Classical'),
+      about: t('Two trenches, two flags. Lead your own company through the campaign, or fight one night on the ridge.'),
       go: [
-        button(c ? 'Continue the campaign' : 'Start the campaign', () => company(), { kind: 'primary' }),
-        button('Single battle', () => skirmish()),
-        ...(coop ? [button('Play with a friend', () => coop())] : []),
+        button(c ? t('Continue the campaign') : t('Start the campaign'), () => company(), { kind: 'primary' }),
+        button(t('Single battle'), () => skirmish()),
+        ...(coop ? [button(t('Play with a friend'), () => coop())] : []),
       ],
     },
     dead: {
-      name: 'Zombies',
-      about: 'You alone, a lamp, and whatever they sealed in. ' + (best.round ? 'Your best so far is round ' + best.round + '.' : 'Better with headphones.'),
-      go: maps.map((m, i) => button(m.name, () => below(m.id), i ? {} : { kind: 'primary' })),
+      name: t('Zombies'),
+      about: t('You alone, a lamp, and whatever they sealed in.') + ' ' + (best.round ? t('Your best so far is round {n}.', { n: best.round }) : t('Better with headphones.')),
+      go: maps.map((m, i) => button(t(m.name), () => below(m.id), i ? {} : { kind: 'primary' })),
     },
   }
   const pick = (id) => {
@@ -152,9 +176,9 @@ function company() {
 // --- single battle ----------------------------------------------------------
 // Three ways to fight one night on the ridge. Each keeps its own plan.
 const kinds = {
-  bases: { name: 'Two flags', about: 'Take their flag before first light, and do not lose yours.', go: 'Begin the battle', odds: 1 },
-  raid: { name: 'Raid', about: 'Nobody comes for you tonight. Get in quietly and lower their flag.', go: 'Move out', odds: 0.65 },
-  hold: { name: 'Hold', about: 'There are more of them. Keep your flag up until first light.', go: 'Stand to', odds: 1.8 },
+  bases: { name: later('Two flags'), about: later('Take their flag before first light, and do not lose yours.'), go: later('Begin the battle'), odds: 1 },
+  raid: { name: later('Raid'), about: later('Nobody comes for you tonight. Get in quietly and lower their flag.'), go: later('Move out'), odds: 0.65 },
+  hold: { name: later('Hold'), about: later('There are more of them. Keep your flag up until first light.'), go: later('Stand to'), odds: 1.8 },
 }
 const store = 'ashline.battle.v3'
 const fresh = (kind, size) => ({ orders: planFor[kind](size), commander: '1:0' })
@@ -177,8 +201,8 @@ function keep() {
     // Without storage the plan lasts as long as the page.
   }
 }
-const labels = ['Riflemen', 'Raiders', 'Machine gun', 'Marksmen', 'Reserve']
-const sight = (s, seed, all) => observed(s, seed, all).map((g) => ({ ...g, label: labels[g.men[0].role] }))
+const labels = [later('Riflemen'), later('Raiders'), later('Machine gun'), later('Marksmen'), later('Reserve')]
+const sight = (s, seed, all) => observed(s, seed, all).map((g) => ({ ...g, label: t(labels[g.men[0].role]) }))
 let seed = newSeed()
 function newSeed() {
   return Math.floor(Math.random() * 2 ** 31)
@@ -211,9 +235,9 @@ async function skirmish() {
         men: order.slots.map((slot, i) => ({
           key: k + ':' + i,
           id: i,
-          name: squadNames[k].replace(/men$/, 'man').replace(/s$/, '') + ' ' + (i + 1),
+          name: t(manNames[k]) + ' ' + (i + 1),
           short: String(i + 1),
-          note: weapons[weaponIndex(issue[0][k])].name,
+          note: t(weapons[weaponIndex(issue[0][k])].name),
           role: k,
           weapon: weaponIndex(issue[0][k]),
           x: order.x + slot.dx,
@@ -240,11 +264,11 @@ async function skirmish() {
         t.refresh()
         t.write()
       }
-      strength.append(button('−', () => step(-1), { off: battle.perSide === sizes[0] }), el('b', battle.perSide + ' against ' + theirs), button('+', () => step(1), { off: battle.perSide === sizes.at(-1) }))
+      strength.append(button('−', () => step(-1), { off: battle.perSide === sizes[0] }), el('b', t('{n} against {m}', { n: battle.perSide, m: theirs })), button('+', () => step(1), { off: battle.perSide === sizes.at(-1) }))
       const type = el('div', '', 'pick three')
       for (const name of Object.keys(kinds))
         type.append(
-          button(kinds[name].name, () => {
+          button(t(kinds[name].name), () => {
             choose(name)
             keep()
             t.open(model)
@@ -252,17 +276,17 @@ async function skirmish() {
         )
       sheet.append(
         type,
-        el('p', kind.about),
+        el('p', t(kind.about)),
         strength,
         report(seen),
         el('span', '', 'fill'),
-        button(kind.go, () => fight(), { kind: 'primary' }),
+        button(t(kind.go), () => fight(), { kind: 'primary' }),
         row(
-          sure('Start over', 'Clear my plan', () => {
+          sure(t('Start over'), t('Clear my plan'), () => {
             Object.assign(plan, fresh(battle.kind, battle.perSide))
             t.commit()
           }),
-          button('Back', title, { kind: 'plain' }),
+          button(t('Back'), title, { kind: 'plain' }),
         ),
       )
     },
@@ -284,7 +308,7 @@ async function skirmish() {
 }
 function report(seen) {
   const box = el('div', '', 'report')
-  box.append(el('h3', 'Seen so far'))
+  box.append(el('h3', t('Seen so far')))
   for (const g of seen) box.append(el('p', g.text[0].toUpperCase() + g.text.slice(1) + '.'))
   return box
 }
@@ -335,9 +359,9 @@ async function attack(c) {
             .map((s) => ({
               key: s.id,
               id: s.id,
-              name: ranks[s.rank].name + ' ' + s.name,
+              name: t(ranks[s.rank].name) + ' ' + s.name,
               short: s.name.split(' ').at(-1),
-              note: duties[dutyOf(s)] + ', ' + weapon(s.weapon).name + '.',
+              note: t('{rank}, {duty}', { rank: t(duties[dutyOf(s)]), duty: t(weapon(s.weapon).name) }) + '.',
               role: dutyOf(s),
               weapon: weaponIndex(s.weapon),
               x: order.x + plan.posts[s.id].dx,
@@ -355,21 +379,21 @@ async function attack(c) {
       const box = report(seen)
       if (c.photo !== c.battles && seen.length)
         box.append(
-          button('Buy an air photograph, 60 fr', () => {
+          button(t('Buy an air photograph, 60 fr'), () => {
             c.money -= 60
             c.photo = c.battles
             survey()
             t.commit()
           }, { off: c.money < 60 }),
         )
-      else if (seen.length) box.firstChild.textContent = 'The photograph shows all of them'
+      else if (seen.length) box.firstChild.textContent = t('The photograph shows all of them')
       sheet.append(
-        el('h2', m.name),
-        el('p', task(m) + '.'),
+        el('h2', missionName(m.name)),
+        el('p', t(task(m)) + '.'),
         box,
         el('span', '', 'fill'),
-        button(m.mode === 'hold' ? 'Stand to' : 'Move out', go, { kind: 'primary', off: !deployed(c).length }),
-        button('Back to the company', company, { kind: 'plain' }),
+        button(m.mode === 'hold' ? t('Stand to') : t('Move out'), go, { kind: 'primary', off: !deployed(c).length }),
+        button(t('Back to the company'), company, { kind: 'plain' }),
       )
     },
   }
@@ -395,44 +419,45 @@ function options() {
   const flip = (name, get, set) => {
     const b = button('', () => {
       set()
-      state.textContent = get() ? 'On' : 'Off'
+      state.textContent = get() ? t('On') : t('Off')
     }, { kind: 'switch' })
-    const state = el('b', get() ? 'On' : 'Off')
+    const state = el('b', get() ? t('On') : t('Off'))
     b.append(el('span', name), state)
     return b
   }
-  const speed = el('label', 'Look speed')
+  const speed = el('label', t('Look speed'))
   const slider = Object.assign(el('input'), { type: 'range', min: 0.5, max: 2, step: 0.1, value: settings.look })
   slider.oninput = () => remember({ look: Number(slider.value) })
   speed.append(slider)
   dialog(
-    el('h2', 'Settings'),
-    flip('Sound', () => audio.enabled, () => audio.toggle()),
-    flip('Mark the enemies your men can see', () => settings.mark, () => remember({ mark: !settings.mark })),
-    flip('Show who is about to notice you', () => settings.glance, () => remember({ glance: !settings.glance })),
+    el('h2', t('Settings')),
+    tongues('pick three tongues'),
+    flip(t('Sound'), () => audio.enabled, () => audio.toggle()),
+    flip(t('Mark the enemies your men can see'), () => settings.mark, () => remember({ mark: !settings.mark })),
+    flip(t('Show who is about to notice you'), () => settings.glance, () => remember({ glance: !settings.glance })),
     speed,
     row(
-      button('Speed test', async () => {
+      button(t('Speed test'), async () => {
         if (!(await bench())) return
         $('#modal').close()
         show(null)
         const { benchmark } = await import('./benchmark.js')
         benchmark(title)
       }),
-      button('Credits', credits),
+      button(t('Credits'), credits),
     ),
-    button('Done', () => $('#modal').close(), { kind: 'primary' }),
-  )
+    button(t('Done'), () => $('#modal').close(), { kind: 'primary' }),
+  ).classList.add('settings')
 }
 function credits() {
   const text = [
-    'Oculus Audio Pack 01 by Oculus VR, LLC: voice, gear, footsteps and rain. Edited, filtered, mixed and converted to mono. CC BY 4.0. developers.meta.com/vr/downloads/package/oculus-audio-pack-1, creativecommons.org/licenses/by/4.0',
-    'The Free Firearm Sound Library by Ben Jaszczak, Brian Nelson, Kevin Heras and Matthew Nanney. Water and blast effects by rubberduck. CC0 1.0.',
-    'The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.',
-    'Soldiers built on the MakeHuman base body. Ground, timber and sacking from Poly Haven. CC0 1.0.',
-    'Besley by Owen Earl and Libre Franklin by Impallari Type. SIL Open Font License 1.1.',
+    t('Oculus Audio Pack 01 by Oculus VR, LLC: voice, gear, footsteps and rain. Edited, filtered, mixed and converted to mono. CC BY 4.0. developers.meta.com/vr/downloads/package/oculus-audio-pack-1, creativecommons.org/licenses/by/4.0'),
+    t('The Free Firearm Sound Library by Ben Jaszczak, Brian Nelson, Kevin Heras and Matthew Nanney. Water and blast effects by rubberduck. CC0 1.0.'),
+    t('The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.'),
+    t('Soldiers built on the MakeHuman base body. Ground, timber and sacking from Poly Haven. CC0 1.0.'),
+    t('Besley by Owen Earl and Libre Franklin by Impallari Type. SIL Open Font License 1.1.'),
   ]
-  dialog(el('h2', 'Credits'), ...text.map((t) => el('p', t)), button('Back', options, { kind: 'primary' }))
+  dialog(el('h2', t('Credits')), ...text.map((line) => el('p', line)), button(t('Back'), options, { kind: 'primary' }))
 }
 
 // --- two players on one network ---------------------------------------------
@@ -446,21 +471,21 @@ if (location.origin === 'https://appassets.androidplatform.net') {
 function installCoop(port) {
   const size = port ? 10 : 6
   coop = () => {
-    const code = Object.assign(el('input'), { id: 'code', placeholder: size + '-letter code', maxLength: size, autocomplete: 'off' })
-    code.setAttribute('aria-label', 'Room code')
+    const code = Object.assign(el('input'), { id: 'code', placeholder: t('{n}-letter code', { n: size }), maxLength: size, autocomplete: 'off' })
+    code.setAttribute('aria-label', t('Room code'))
     dialog(
-      el('h2', 'Play with a friend'),
-      el('p', 'Two of you lead one platoon, ' + battle.perSide + ' against ' + battle.perSide + '. Both phones need to be on the same trusted Wi-Fi. Whoever hosts brings the battle plan.'),
-      Object.assign(button('Host with my plan', () => connect({ host: battle.plans.bases.orders, size: battle.perSide }), { kind: 'primary' }), { id: 'host' }),
+      el('h2', t('Play with a friend')),
+      el('p', t('Two of you lead one platoon, {n} against {n}. Both phones need to be on the same trusted Wi-Fi. Whoever hosts brings the battle plan.', { n: battle.perSide })),
+      Object.assign(button(t('Host with my plan'), () => connect({ host: battle.plans.bases.orders, size: battle.perSide }), { kind: 'primary' }), { id: 'host' }),
       code,
-      Object.assign(button('Join with a code', () => connect({ join: code.value.toUpperCase().trim() })), { id: 'join' }),
-      Object.assign(button('Back', () => $('#modal').close(), { kind: 'plain' }), { id: 'cancel' }),
+      Object.assign(button(t('Join with a code'), () => connect({ join: code.value.toUpperCase().trim() })), { id: 'join' }),
+      Object.assign(button(t('Back'), () => $('#modal').close(), { kind: 'plain' }), { id: 'cancel' }),
     )
   }
   if (!$('#title').hidden) title()
   async function connect(request) {
     audio.init()
-    const loading = el('h2', 'Getting the field ready…')
+    const loading = el('h2', t('Getting the field ready…'))
     const modal = dialog(loading)
     const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
     const cancelledLoad = () => !modal.open || !loading.isConnected
@@ -473,9 +498,9 @@ function installCoop(port) {
       ? phoneRoom(port)
       : new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/battle')
     let cancelled = false
-    const head = el('h2', 'Connecting…'),
-      text = el('p', 'Waiting for the host.')
-    dialog(head, text, button('Cancel', cancel))
+    const head = el('h2', t('Connecting…')),
+      text = el('p', t('Waiting for the host.'))
+    dialog(head, text, button(t('Cancel'), cancel))
     function cancel() {
       cancelled = true
       audio.mix(false)
@@ -492,8 +517,8 @@ function installCoop(port) {
         head.textContent = msg.code
         head.className = 'code'
         text.textContent = port
-          ? 'On the other phone, choose Play with a friend and enter this code. It works for two minutes.'
-          : 'Your friend opens this address on the same network and joins with this code. It works for two minutes.'
+          ? t('On the other phone, choose Play with a friend and enter this code. It works for two minutes.')
+          : t('Your friend opens this address on the same network and joins with this code. It works for two minutes.')
       } else if (msg.start) {
         modal.removeEventListener('cancel', cancel)
         modal.close()
@@ -505,9 +530,9 @@ function installCoop(port) {
       if (cancelled) return
       cancel()
       dialog(
-        el('h2', 'No room there'),
-        el('p', event.reason === 'wifi' ? 'Connect both phones to the same private Wi-Fi and try again.' : 'Check the code and the network, or host a new room.'),
-        button('Back', () => modal.close(), { kind: 'primary' }),
+        el('h2', t('No room there')),
+        el('p', event.reason === 'wifi' ? t('Connect both phones to the same private Wi-Fi and try again.') : t('Check the code and the network, or host a new room.')),
+        button(t('Back'), () => modal.close(), { kind: 'primary' }),
       )
     }
   }
