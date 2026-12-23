@@ -1,6 +1,7 @@
 """Pack the cellar for the game: python pack.py <plan.json> <surfaces.json> <work> <out dir>
 
-house.bin: [u32 header length][JSON][blocks]. Positions are whole millimetres.
+house.bin: [u32 header length][JSON][blocks]. Positions are whole millimetres
+from the `from` of their mesh.
 A vertex of a wall is i16 xyz + pad, i8 normal + pad, i16 uv (1/1024 of a
 tile), u16 light map uv.
 """
@@ -10,6 +11,7 @@ from PIL import Image
 
 plan, surfaces, work, out = sys.argv[1:5]
 SURF = json.load(open(surfaces))
+SURF['pane'] = dict(size=1)
 shell = pickle.load(open(work + '/shell.pkl', 'rb'))
 light = pickle.load(open(work + '/light.pkl', 'rb'))
 blocks, meshes = [], []
@@ -41,10 +43,11 @@ nv = ni = 0
 for (room, surf), cs in sorted(groups.items()):
     first = ni
     lo, hi = np.full(3, 9e9), np.full(3, -9e9)
+    start = np.round(np.mean([c['v'].mean(0) for c, _ in cs], 0) * [1, 0, 1])
     for c, lm in cs:
         uv = np.stack([c['uv'][:, 0], c['uv'][:, 1]], 1) / SURF[surf]['size']
         uv = uv - np.floor(uv.min(0) + uv.max(0)) // 2
-        v_all.append(np.concatenate([i16(c['v'], 1000), np.zeros((len(c['v']), 1), np.int16)], 1))
+        v_all.append(np.concatenate([i16(c['v'] - start, 1000), np.zeros((len(c['v']), 1), np.int16)], 1))
         n_all.append(np.concatenate([np.round(c['n'] * 127).astype(np.int8), np.zeros((len(c['v']), 1), np.int8)], 1))
         t_all.append(i16(uv, 1024))
         l_all.append(np.clip(np.round(lm * 65535), 0, 65535).astype(np.uint16))
@@ -52,7 +55,7 @@ for (room, surf), cs in sorted(groups.items()):
         nv += len(c['v'])
         ni += c['f'].size
         lo, hi = np.minimum(lo, c['v'].min(0)), np.maximum(hi, c['v'].max(0))
-    meshes.append(dict(room=room, surf=surf, first=first, count=ni - first, lo=[round(float(x), 2) for x in lo], hi=[round(float(x), 2) for x in hi]))
+    meshes.append(dict(room=room, surf=surf, from_=[int(x) for x in start], first=first, count=ni - first, lo=[round(float(x), 2) for x in lo], hi=[round(float(x), 2) for x in hi]))
 # What was written and spilled, cut to the shape of the wall it lies on.
 ON = {'plaster', 'blue', 'glaze', 'white', 'brick', 'concrete', 'concrete2', 'paper', 'panel', 'tiles', 'boards', 'square', 'flags', 'stone'}
 
@@ -110,9 +113,10 @@ if os.path.exists(work + '/marks.pkl'):
     for (room, surf), cs in sorted(lie.items()):
         first = ni
         lo, hi = np.full(3, 9e9), np.full(3, -9e9)
+        start = np.round(np.mean([np.mean(q[0], 0) for q in cs], 0) * [1, 0, 1])
         for v, n, t, l, f in cs:
             v = np.array(v)
-            v_all.append(np.concatenate([i16(v, 1000), np.zeros((len(v), 1), np.int16)], 1))
+            v_all.append(np.concatenate([i16(v - start, 1000), np.zeros((len(v), 1), np.int16)], 1))
             n_all.append(np.concatenate([np.round(np.array(n) * 127).astype(np.int8), np.zeros((len(v), 1), np.int8)], 1))
             t_all.append(i16(np.array(t), 32000))
             l_all.append(np.clip(np.round(np.array(l) * 65535), 0, 65535).astype(np.uint16))
@@ -120,7 +124,7 @@ if os.path.exists(work + '/marks.pkl'):
             nv += len(v)
             ni += len(f) * 3
             lo, hi = np.minimum(lo, v.min(0)), np.maximum(hi, v.max(0))
-        meshes.append(dict(room=room, surf=surf, first=first, count=ni - first, lo=[round(float(x), 2) for x in lo], hi=[round(float(x), 2) for x in hi]))
+        meshes.append(dict(room=room, surf=surf, from_=[int(x) for x in start], first=first, count=ni - first, lo=[round(float(x), 2) for x in lo], hi=[round(float(x), 2) for x in hi]))
     print('marks', (ni - before) // 3, 'triangles')
 index = np.concatenate(i_all)
 index = index.astype(np.uint16) if nv < 65536 else index
@@ -131,6 +135,8 @@ if light['probes'] is not None:
     from_ = np.concatenate([p[..., 4:7], np.zeros_like(p[..., :1]), p[..., 7:10], np.zeros_like(p[..., :1])], -1)
     ways = (np.clip(from_ * 0.5 + 0.5, 0, 1) * 255 + 0.5).astype(np.uint8)
     head['probes'] = dict(at=block((np.clip(p[..., :4], 0, 1) * 255 + 0.5).astype(np.uint8)), lamps=block(np.ascontiguousarray(ways[..., :4])), flames=block(np.ascontiguousarray(ways[..., 4:])), size=[p.shape[2], p.shape[1], p.shape[0]], origin=light['origin'], step=light['step'])
+for q in meshes:
+    q['from'] = q.pop('from_')
 j = json.dumps(head, separators=(',', ':')).encode()
 j += b' ' * (-len(j) % 4)
 os.makedirs(out, exist_ok=True)

@@ -127,6 +127,8 @@ export async function createHands() {
     due = 0
   const hands = {
     group, gun, other, works, left, right,
+    // The same guns once more, for whoever has to pay for them.
+    lying: () => createWorks(createThings(armoury, metal, true)),
     flash: 0,
     long: false,
     // In front of the camera, in metres: where the muzzle and the lens are.

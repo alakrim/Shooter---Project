@@ -30,6 +30,12 @@ SKIN = {
     'cell': dict(floor='concrete', low=None, rail=None, high='concrete2', ceil='concrete2', skirt=None, frame='iron'),
     'morgue': dict(floor='square', low=('glaze', 2.1), rail='stone', high='concrete2', ceil='concrete', skirt='stone', frame='iron'),
     'boiler': dict(floor='concrete', low=None, rail=None, high='brick', ceil='brick', skirt=None, frame='iron'),
+    'drain': dict(floor='concrete', low=None, rail=None, high='brick', ceil='brick', skirt=None, frame='iron'),
+    'works': dict(floor='concrete', low=('blue', 1.6), rail=None, high='white', ceil='timber', skirt=None, frame='iron'),
+    'store': dict(floor='boards', low=None, rail=None, high='white', ceil='timber', skirt=None, frame='paint'),
+    'shed': dict(floor='flags', low=('brick', 1.5), rail=None, high='white', ceil='timber', skirt=None, frame='iron'),
+    'kiln': dict(floor='concrete', low=None, rail=None, high='brick', ceil='concrete', skirt=None, frame='iron'),
+    'char': dict(floor='concrete', low=None, rail=None, high='concrete2', ceil='concrete', skirt=None, frame='iron'),
     'chapel': dict(floor='flags', low=None, rail=None, high='white', ceil='white', skirt='stone', frame='stone'),
 }
 
@@ -196,9 +202,32 @@ def cuts_of(r, side):
     for h in P['holes']:
         if h['room'] == r['id'] and h['side'] == side:
             c.append(('hole', h, HOLE[h['id']]))
-    if r['id'] == 'lift' and side == 's':
-        c.append(('shaft', None, rect_poly(0, 2.6, 2.75)))
+    S = P['shaft']
+    if r['id'] == S['room'] and side == 's':
+        c.append(('shaft', None, rect_poly((S['x0'] + S['x1']) / 2, S['x1'] - S['x0'], 2.75)))
+    for q in panes(r, side):
+        c.append(('window', q, [(q[0], q[2]), (q[0], q[3]), (q[1], q[3]), (q[1], q[2])]))
     return c
+
+
+# --- the works ------------------------------------------------------------------
+def bays(r):
+    """Where the roof is carried: along x or z, and at which places."""
+    n = r.get('bays')
+    if not n:
+        return None, []
+    lo, hi = (r['x0'], r['x1']) if n[0] == 'x' else (r['z0'], r['z1'])
+    return n[0], [lo + (hi - lo) * i / n[1] for i in range(1, n[1])]
+
+
+def panes(r, side):
+    """Tall windows high up in a wall: from, to, sill, head."""
+    out_ = []
+    for s, a, b, y0, y1, n in r.get('windows') or []:
+        if s == side:
+            w = (b - a) / n
+            out_ += [(a + w * i + w * 0.16, a + w * (i + 1) - w * 0.16, y0, y1) for i in range(n)]
+    return out_
 
 
 def clear(spans, lo, hi):
@@ -304,9 +333,13 @@ def build(r):
         if k['low']:
             bands.append((0, k['low'][1], k['low'][0]))
             y = k['low'][1]
-        bands.append((y, top, k['high']))
+        if top > 4.2:
+            # Nobody gets close to the upper half.
+            bands += [(y, 3, k['high']), (3, top, k['high'])]
+        else:
+            bands.append((y, top, k['high']))
         for a, b, surf in bands:
-            sheet(rid, surf, at, lambda s, t, n=n: np.repeat(n[None], len(s), 0), lo, hi, a, b, polys)
+            sheet(rid, surf, at, lambda s, t, n=n: np.repeat(n[None], len(s), 0), lo, hi, a, b, polys, res=0.72 if a == 3 else 1.0)
         if end:
             # The half moon under the vault.
             m = 24
@@ -317,7 +350,18 @@ def build(r):
             f = [t for i in range(m) for t in ((i, i + 1, i + m + 2), (i, i + m + 2, i + m + 1))]
             push(rid, k['ceil'], v, np.repeat(n[None], len(v), 0), uv, uv, f)
         # trim, cut where something goes through
+        glazed = [q for kind, q, _ in c if kind == 'window']
+        c = [q for q in c if q[0] != 'window']
+        for q in glazed:
+            window(rid, wall, q)
         spans = [(min(p[0] for p in poly), max(p[0] for p in poly)) for _, _, poly in c]
+        axis, at_ = bays(r)
+        if axis and (side in 'ns') == (axis == 'x'):
+            # Piers under the trusses.
+            for s in at_:
+                if not any(a - 0.3 < s < b + 0.3 for (a, b), (kind, _, _) in zip(spans, c)):
+                    bar(rid, 'brick', wall, s - 0.24, s + 0.24, 0, top - 0.55, 0.13, res=0.6)
+                    bar(rid, 'stone', wall, s - 0.29, s + 0.29, top - 0.55, top - 0.4, 0.2, res=0.5)
         low = [(a, b) if kind != 'hole' else (a - 9, a - 9) for (a, b), (kind, _, _) in zip(spans, c)]
         framed = [(a - 0.11, b + 0.11) for (a, b), (kind, d, _) in zip(spans, c) if kind == 'way' and d['kind'] in ('door', 'double', 'iron')] + [(a, b) for (a, b), (kind, d, _) in zip(spans, c) if kind == 'shaft' or (kind == 'way' and d['kind'] not in ('door', 'double', 'iron'))]
         broken = framed + [(a, b) for (a, b), (kind, _, _) in zip(spans, c) if kind == 'hole']
@@ -368,7 +412,10 @@ def build(r):
             rib(rid, k['ceil'] if rid != 'chapel' else 'stone', vault, s, 0.3 if rid != 'chapel' else 0.34, 0.11 if rid != 'chapel' else 0.2)
     else:
         polys = [ragged(g['x'], g['z'], 1.35, 1.2, 40 + g['id'], 24, 2.6, 0.24) for g in gaps]
-        sheet(rid, k['ceil'], lambda s, t: stack(s, r['h'], t), lambda s, t: stack(s * 0, -1, 0), r['x0'], r['x1'], r['z0'], r['z1'], polys)
+        glass = [[(a, c), (a, d), (b, d), (b, c)] for a, b, c, d in r.get('sky') or []]
+        sheet(rid, k['ceil'], lambda s, t: stack(s, r['h'], t), lambda s, t: stack(s * 0, -1, 0), r['x0'], r['x1'], r['z0'], r['z1'], polys + glass, res=0.72 if r['h'] > 4.2 else 1.0)
+        for q in r.get('sky') or []:
+            lantern(rid, q, r['h'])
         for g, q in zip(gaps, polys):
             burst(rid, g, [(p[0], r['h'], p[1]) for p in q], r['h'])
         joists(r, gaps)
@@ -424,30 +471,181 @@ def solid(room, surf, lo, hi, faces='nsweub', res=0.8):
             push(room, surf, v, [n] * 4, uv, uv, [(0, 1, 2), (0, 2, 3)], res)
 
 
+def beam(room, surf, p, q, w, h=None, faces='tblr', res=0.5):
+    """A straight piece between two points, any way round. `h` is across, up."""
+    p, q = np.asarray(p, float), np.asarray(q, float)
+    h = w if h is None else h
+    l = np.linalg.norm(q - p)
+    d = (q - p) / l
+    side = np.cross(d, [0, 1, 0] if abs(d[1]) < 0.95 else [1, 0, 0])
+    side /= np.linalg.norm(side)
+    up = np.cross(side, d)
+    for tag, n, e, a, b in (('t', up, side, h / 2, w), ('b', -up, side, h / 2, w), ('l', -side, up, w / 2, h), ('r', side, up, w / 2, h)):
+        if tag not in faces:
+            continue
+        v = [p + n * a - e * b / 2, q + n * a - e * b / 2, q + n * a + e * b / 2, p + n * a + e * b / 2]
+        uv = [(0, 0), (l, 0), (l, b), (0, b)]
+        push(room, surf, v, [n] * 4, uv, uv, [(0, 1, 2), (0, 2, 3)], res)
+
+
+def flat(room, surf, v, n, res=0.5):
+    """One flat piece, given its corners in turn."""
+    v, n = np.asarray(v, float), np.asarray(n, float)
+    e = v[1] - v[0]
+    e /= np.linalg.norm(e)
+    g = np.cross(n, e)
+    uv = np.stack([(v - v[0]) @ e, (v - v[0]) @ g], 1)
+    push(room, surf, v, [n] * len(v), uv, uv, [(0, i, i + 1) for i in range(1, len(v) - 1)], res)
+
+
+def lantern(room, rect, h):
+    """A ridge of glass on the roof. Most of the panes are gone."""
+    x0, x1, z0, z1 = rect
+    long_x = x1 - x0 > z1 - z0
+    a0, a1, b0, b1 = (x0, x1, z0, z1) if long_x else (z0, z1, x0, x1)
+    pt = (lambda a, y, b: (a, y, b)) if long_x else (lambda a, y, b: (b, y, a))
+    mid, curb = (b0 + b1) / 2, h + 0.36
+    ridge = curb + (b1 - b0) * 0.3
+    for b, s in ((b0, 1), (b1, -1)):
+        flat(room, 'timber', [pt(a0, h, b), pt(a1, h, b), pt(a1, curb, b), pt(a0, curb, b)], pt(0, 0, s))
+        beam(room, 'iron', pt(a0, curb + 0.02, b), pt(a1, curb + 0.02, b), 0.07)
+    for a, s in ((a0, 1), (a1, -1)):
+        flat(room, 'timber', [pt(a, h, b0), pt(a, h, b1), pt(a, curb, b1), pt(a, ridge, mid), pt(a, curb, b0)], pt(s, 0, 0))
+    beam(room, 'iron', pt(a0, ridge, mid), pt(a1, ridge, mid), 0.09)
+    n = max(3, round((a1 - a0) / 0.72))
+    for b, s in ((b0, 1), (b1, -1)):
+        half = lambda t: (curb + (ridge - curb) * t, b + (mid - b) * t)
+        up = np.array(pt(0, -(mid - b) * s, (ridge - curb) * s), float)
+        up /= np.linalg.norm(up)
+        beam(room, 'iron', pt(a0, half(0.52)[0], half(0.52)[1]), pt(a1, half(0.52)[0], half(0.52)[1]), 0.035, faces='blr', res=0.25)
+        for i in range(n + 1):
+            a = a0 + (a1 - a0) * i / n
+            beam(room, 'iron', pt(a, half(0)[0], half(0)[1]), pt(a, half(1)[0], half(1)[1]), 0.035, 0.05, faces='blr', res=0.25)
+            for t0, t1 in ((0, 0.52), (0.52, 1)):
+                if i < n and rng.random() < 0.42:
+                    c = a + (a1 - a0) / n
+                    flat(room, 'pane', [pt(a, *half(t0)), pt(c, *half(t0)), pt(c, *half(t1)), pt(a, *half(t1))], up)
+
+
+def window(room, wall, q):
+    """High in the wall, painted over so that no light got out. It gets in."""
+    at, _, _, n = wall
+    a, b, y0, y1 = q
+    p = lambda s, y, d: at(np.array([s]), y, -d)[0]
+    along = p(1, 0, 0) - p(0, 0, 0)
+    for v, m in (([p(a, y0, 0), p(a, y1, 0), p(a, y1, 0.4), p(a, y0, 0.4)], along), ([p(b, y0, 0), p(b, y1, 0), p(b, y1, 0.4), p(b, y0, 0.4)], -along),
+                 ([p(a, y0, 0), p(b, y0, 0), p(b, y0, 0.4), p(a, y0, 0.4)], (0, 1, 0)), ([p(a, y1, 0), p(b, y1, 0), p(b, y1, 0.4), p(a, y1, 0.4)], (0, -1, 0))):
+        flat(room, 'brick', v, m)
+    bar(room, 'stone', wall, a - 0.1, b + 0.1, y0 - 0.12, y0, 0.07, res=0.5)
+    nx, ny = max(2, round((b - a) / 0.42)), max(3, round((y1 - y0) / 0.5))
+    for i in range(nx + 1):
+        s = a + (b - a) * i / nx
+        beam(room, 'iron', p(s, y0, 0.24), p(s, y1, 0.24), 0.05 if i in (0, nx) else 0.028, res=0.25)
+    for j in range(ny + 1):
+        y = y0 + (y1 - y0) * j / ny
+        beam(room, 'iron', p(a, y, 0.24), p(b, y, 0.24), 0.05 if j in (0, ny) else 0.028, res=0.25)
+        for i in range(nx):
+            if j < ny and rng.random() < 0.7:
+                s, e = a + (b - a) * i / nx, a + (b - a) * (i + 1) / nx
+                f = y + (y1 - y0) / ny
+                flat(room, 'pane', [p(s, y, 0.25), p(e, y, 0.25), p(e, f, 0.25), p(s, f, 0.25)], n)
+
+
+def truss(r, axis, s, deep=0.95):
+    """Angle iron, riveted, from pier to pier."""
+    rid, h = r['id'], r['h']
+    lo, hi = (r['z0'], r['z1']) if axis == 'x' else (r['x0'], r['x1'])
+    pt = (lambda c, y: (s, y, c)) if axis == 'x' else (lambda c, y: (c, y, s))
+    top, low = h - 0.08, h - deep
+    beam(rid, 'iron', pt(lo, top), pt(hi, top), 0.16, 0.12, 'blr')
+    beam(rid, 'iron', pt(lo, low), pt(hi, low), 0.12, 0.1)
+    n = max(4, 2 * round((hi - lo) / 2.6))
+    for i in range(n + 1):
+        c = lo + (hi - lo) * i / n
+        if 0 < i < n:
+            beam(rid, 'iron', pt(c, low), pt(c, top), 0.05, res=0.3)
+        if i < n:
+            d = lo + (hi - lo) * (i + 1) / n
+            beam(rid, 'iron', pt(c, top if i < n / 2 else low), pt(d, low if i < n / 2 else top), 0.055, res=0.3)
+
+
+def carried(r):
+    """Roofs of the works."""
+    rid, h = r['id'], r['h']
+    axis, at_ = bays(r)
+    skies = r.get('sky') or []
+    for s in at_:
+        truss(r, axis, s, 0.95 if h > 7 else 0.78)
+    # Purlins across them, broken by the glass.
+    if axis:
+        lo, hi = (r['z0'], r['z1']) if axis == 'x' else (r['x0'], r['x1'])
+        a0, a1 = (r['x0'], r['x1']) if axis == 'x' else (r['z0'], r['z1'])
+        for i in range(1, round((hi - lo) / 1.5)):
+            c = lo + (hi - lo) * i / round((hi - lo) / 1.5)
+            holes = [(q[0], q[1]) if axis == 'x' else (q[2], q[3]) for q in skies if (q[2] - 0.05 < c < q[3] + 0.05 if axis == 'x' else q[0] - 0.05 < c < q[1] + 0.05)]
+            for a, b in clear(holes, a0, a1):
+                p = ((a, h - 0.07, c), (b, h - 0.07, c)) if axis == 'x' else ((c, h - 0.07, a), (c, h - 0.07, b))
+                beam(rid, 'timber', *p, 0.1, 0.14, 'blr')
+
+
+def tracks():
+    """Rails let into the floor, and the gate they went out by."""
+    for t in P.get('tracks') or []:
+        r = ROOM[t['room']]
+        for s in (-0.72, 0.72):
+            solid(t['room'], 'iron', (t['x0'], 0, t['z'] + s - 0.035), (t['x1'], 0.03, t['z'] + s + 0.035), 'nsu', 0.8)
+            flat(t['room'], 'iron', [(t['x0'], 0.004, t['z'] + s - 0.12), (t['x1'], 0.004, t['z'] + s - 0.12), (t['x1'], 0.004, t['z'] + s + 0.12), (t['x0'], 0.004, t['z'] + s + 0.12)], (0, 1, 0), 0.6)
+        wall = wall_of(r, 'e')
+        z, w, h = t['z'], 1.75, 3.7
+        for s in (-1, 1):
+            for i in range(6):
+                a, b = sorted((z + s * w * i / 6, z + s * w * (i + 1) / 6))
+                bar(t['room'], 'timber', wall, a + 0.006, b - 0.006, 0.03, h, 0.06, res=0.7, bevel=0.006)
+            for y in (0.4, 1.8, 3.2):
+                a, b = sorted((z + s * 0.05, z + s * (w - 0.05)))
+                bar(t['room'], 'iron', wall, a, b, y, y + 0.14, 0.085, res=0.6)
+        bar(t['room'], 'iron', wall, z - w - 0.3, z + w + 0.3, h, h + 0.26, 0.14, res=0.6)
+        bar(t['room'], 'iron', wall, z - 0.9, z + 0.9, 1.08, 1.3, 0.17, res=0.6)
+
+
+def piers():
+    """Rock or masonry left standing in a room."""
+    for room, x0, x1, z0, z1 in P['pillars']:
+        r = ROOM[room]
+        inner = dict(x0=x0, x1=x1, z0=z0, z1=z1)
+        for side in 'nswe':
+            at, lo, hi, n = wall_of(inner, side)
+            sheet(room, SKIN[r['skin']]['high'], at, lambda s, t, n=n: np.repeat(-n[None], len(s), 0), lo, hi, 0, r['h'])
+
+
 def joists(r, gaps):
     rid, h = r['id'], r['h']
     near = lambda x: any(abs(g['x'] - x) < 0.85 for g in gaps)
+    if r.get('bays'):
+        carried(r)
+        return
     if rid == 'ward':
         solid(rid, 'plaster', (-5.68, h - 0.36, r['z0']), (-5.32, h, r['z1']), 'web')
         for z in (-6.6, -2.2, 2.1):
             solid(rid, 'plaster', (r['x0'], h - 0.24, z - 0.13), (-5.68, h, z + 0.13), 'nsb')
             solid(rid, 'plaster', (-5.32, h - 0.24, z - 0.13), (r['x1'], h, z + 0.13), 'nsb')
-    elif rid in ('theatre', 'morgue', 'lift'):
+    elif rid in ('theatre', 'morgue', 'lift', 'lab'):
         a, b = r['x0'], r['x1']
         for i in (1, 2):
             x = a + (b - a) * i / 3 + (0.5 if rid == 'theatre' and i == 2 else 0)
             solid(rid, 'plaster' if rid != 'morgue' else 'concrete2', (x - 0.13, h - 0.26, r['z0']), (x + 0.13, h, r['z1']), 'web')
-    elif rid in ('stores', 'office', 'wash', 'boiler'):
-        n = round((r['x1'] - r['x0']) / 1.05)
+    elif rid in ('stores', 'office', 'wash', 'boiler', 'pay', 'pack', 'kiln', 'char'):
+        every, w, d = (1.05, 0.07, 0.2) if rid not in ('pack', 'kiln', 'char') else (1.9, 0.12, 0.3)
+        n = round((r['x1'] - r['x0']) / every)
         for i in range(1, n):
             x = r['x0'] + (r['x1'] - r['x0']) * i / n
             if near(x):
                 # Broken off either side of the gap.
                 g = [g for g in gaps if abs(g['x'] - x) < 0.85][0]
-                solid(rid, 'timber', (x - 0.07, h - 0.2, r['z0']), (x + 0.07, h, g['z'] - 0.75), 'webs')
-                solid(rid, 'timber', (x - 0.07, h - 0.2, g['z'] + 0.8), (x + 0.07, h, r['z1']), 'webn')
+                solid(rid, 'timber', (x - w, h - d, r['z0']), (x + w, h, g['z'] - 0.75), 'webs')
+                solid(rid, 'timber', (x - w, h - d, g['z'] + 0.8), (x + w, h, r['z1']), 'webn')
             else:
-                solid(rid, 'timber', (x - 0.07, h - 0.2, r['z0']), (x + 0.07, h, r['z1']), 'web')
+                solid(rid, 'timber', (x - w, h - d, r['z0']), (x + w, h, r['z1']), 'web')
 
 
 def burst(room, g, ring, h):
@@ -532,26 +730,27 @@ def reveal(d):
 def well():
     """The lift shaft, up into the dark."""
     s = P['shaft']
-    x0, x1, z0, z1, h = s['x0'] - 0.15, s['x1'] + 0.15, 16.0, s['z1'] + 0.2, 9.0
+    id_, c, zz = s['room'], (s['x0'] + s['x1']) / 2, ROOM[s['room']]['z1']
+    x0, x1, z0, z1, h = s['x0'] - 0.15, s['x1'] + 0.15, zz, s['z1'] + 0.2, 9.0
     r = dict(x0=x0, x1=x1, z0=z0, z1=z1)
     for side in 'swe':
         at, lo, hi, n = wall_of(r, side)
-        sheet('lift', 'brick', at, lambda a, t, n=n: np.repeat(n[None], len(a), 0), lo + (0.4 if side != 's' else 0), hi, -1.2, h, res=0.5)
-    at, lo, hi, n = wall_of(dict(r, z0=16.4), 'n')
-    sheet('lift', 'brick', at, lambda a, t: np.repeat(np.array([[0, 0, 1]]), len(a), 0), lo, hi, 2.75, h, res=0.4)
-    sheet('lift', 'concrete', lambda a, b: stack(a, -1.2, b), lambda a, t: stack(a * 0, 1, 0), x0, x1, 16.0, z1, res=0.5)
+        sheet(id_, 'brick', at, lambda a, t, n=n: np.repeat(n[None], len(a), 0), lo + (0.4 if side != 's' else 0), hi, -1.2, h, res=0.5)
+    at, lo, hi, n = wall_of(dict(r, z0=zz + 0.4), 'n')
+    sheet(id_, 'brick', at, lambda a, t: np.repeat(np.array([[0, 0, 1]]), len(a), 0), lo, hi, 2.75, h, res=0.4)
+    sheet(id_, 'concrete', lambda a, b: stack(a, -1.2, b), lambda a, t: stack(a * 0, 1, 0), x0, x1, zz, z1, res=0.5)
     # the thickness of the wall round it
-    for x, k in ((-1.3, 1), (1.3, -1)):
-        v = [(x, 0, 16), (x, 2.75, 16), (x, 2.75, 16.4), (x, 0, 16.4)]
+    for x, k in ((c - 1.3, 1), (c + 1.3, -1)):
+        v = [(x, 0, zz), (x, 2.75, zz), (x, 2.75, zz + 0.4), (x, 0, zz + 0.4)]
         uv = [(p[2], p[1]) for p in v]
-        push('lift', 'stone', v, [(k, 0, 0)] * 4, uv, uv, [(0, 1, 2), (0, 2, 3)], 0.8)
-    v = [(-1.3, 2.75, 16), (1.3, 2.75, 16), (1.3, 2.75, 16.4), (-1.3, 2.75, 16.4)]
+        push(id_, 'stone', v, [(k, 0, 0)] * 4, uv, uv, [(0, 1, 2), (0, 2, 3)], 0.8)
+    v = [(c - 1.3, 2.75, zz), (c + 1.3, 2.75, zz), (c + 1.3, 2.75, zz + 0.4), (c - 1.3, 2.75, zz + 0.4)]
     uv = [(p[0], p[2]) for p in v]
-    push('lift', 'stone', v, [(0, -1, 0)] * 4, uv, uv, [(0, 1, 2), (0, 2, 3)], 0.8)
-    wall = wall_of(ROOM['lift'], 's')
-    bar('lift', 'iron', wall, -1.45, -1.3, 0, 2.75, 0.07)
-    bar('lift', 'iron', wall, 1.3, 1.45, 0, 2.75, 0.07)
-    bar('lift', 'iron', wall, -1.5, 1.5, 2.75, 2.98, 0.09)
+    push(id_, 'stone', v, [(0, -1, 0)] * 4, uv, uv, [(0, 1, 2), (0, 2, 3)], 0.8)
+    wall = wall_of(ROOM[id_], 's')
+    bar(id_, 'iron', wall, c - 1.45, c - 1.3, 0, 2.75, 0.07)
+    bar(id_, 'iron', wall, c + 1.3, c + 1.45, 0, 2.75, 0.07)
+    bar(id_, 'iron', wall, c - 1.5, c + 1.5, 2.75, 2.98, 0.09)
 
 
 for r in P['rooms']:
@@ -561,6 +760,8 @@ for h in P['holes']:
 for d in P['ways']:
     reveal(d)
 well()
+tracks()
+piers()
 tri = sum(len(c['f']) for c in out)
 area = sum(np.linalg.norm(np.cross(c['v'][c['f'][:, 1]] - c['v'][c['f'][:, 0]], c['v'][c['f'][:, 2]] - c['v'][c['f'][:, 0]]), axis=1).sum() / 2 for c in out)
 print('charts', len(out), 'triangles', tri, 'vertices', sum(len(c['v']) for c in out), 'area', round(area), 'm2')

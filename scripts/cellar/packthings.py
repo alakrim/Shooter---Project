@@ -115,7 +115,7 @@ def block(a):
 
 
 idx = np.concatenate(index)
-head = dict(vertices=nv, indices=nf, position=block(np.concatenate(pos)), normal=block(np.concatenate(nrm)), uv=block(np.concatenate(uvs)), tint=block(np.concatenate(tint)), index=block(idx.astype(np.uint32)), kinds=kinds, place=T['place'])
+head = dict(vertices=nv, indices=nf, position=block(np.concatenate(pos)), normal=block(np.concatenate(nrm)), uv=block(np.concatenate(uvs)), tint=block(np.concatenate(tint)), index=block(idx.astype(np.uint32)), kinds=kinds)
 j = json.dumps(head, separators=(',', ':')).encode()
 j += b' ' * (-len(j) % 4)
 open(out + '/things.bin', 'wb').write(struct.pack('<I', len(j)) + j + b''.join(blocks))

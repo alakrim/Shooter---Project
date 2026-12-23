@@ -1,13 +1,14 @@
 import * as T from 'three'
 import { eye, kinds, lampAt, rise } from './sim.js'
 import { hit, ray } from './ground.js'
-import { ways } from './plan.js'
+import { roomOf, ways } from './plan.js'
 import { blotches, cookie, free, shared, treat } from './look.js'
 import { loadHouse, visible } from './house.js'
 import { furnish } from './room.js'
 import { createDead } from './dead.js'
 import { createHands } from './hands.js'
 import { createFx } from './fx.js'
+import { createSky, guns } from './sky.js'
 
 // What you see down there. The rules live in sim.js; this only looks at them.
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
@@ -56,7 +57,10 @@ export async function createView(renderer, progress) {
     createDead(renderer, say(2)),
     createHands(),
   ])
+  room.arm(hands.lying())
   scene.add(house.group, room.group, dead.group)
+  const sky = createSky()
+  if (sky) scene.add(sky)
   camera.add(hands.group)
   const fx = createFx()
   scene.add(fx.group)
@@ -171,8 +175,9 @@ export async function createView(renderer, progress) {
       }
       shared.uHaze.value.copy(lamp.color).multiplyScalar(0.0062 * on)
       shared.uTime.value = now
+      shared.uGuns.value = guns(now).bright * 1.5
       const mains = s.power && !(s.out > 0)
-      shared.uGlow.value.set(0.014, mains ? 1.5 : 0, 0.5 + 0.07 * Math.sin(now * 9) + 0.05 * Math.sin(now * 23.7), mains ? (Math.sin(now * 17) + Math.sin(now * 5.3) > -0.6 ? 1.35 : 0.14) : 0)
+      shared.uGlow.value.set(0.41, mains ? 1.5 : 0, 0.5 + 0.07 * Math.sin(now * 9) + 0.05 * Math.sin(now * 23.7), mains ? (Math.sin(now * 17) + Math.sin(now * 5.3) > -0.6 ? 1.35 : 0.14) : 0)
     },
     cull(s, look) {
       const half = Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect) + 0.12
@@ -181,6 +186,7 @@ export async function createView(renderer, progress) {
       for (const id in house.byRoom) house.byRoom[id].visible = seen.has(id)
       for (const w of ways) house.byRoom['way:' + w.id].visible = seen.has(w.a) || seen.has(w.b)
       view.rooms = seen
+      if (sky) sky.visible = [...seen].some((id) => roomOf[id].sky || roomOf[id].windows)
       room.show(s, seen, camera)
     },
     hear(events, s) {

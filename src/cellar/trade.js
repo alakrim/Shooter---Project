@@ -314,7 +314,7 @@ export function deal(s, it) {
     }
     case 'ring': {
       const h = s.shop.hatch
-      Object.assign(h, { state: 'comes', t: 0, item: null, done: false })
+      Object.assign(h, { state: 'comes', t: 0, item: null, done: false, took: false })
       h.pulls++
       tell(s, 'hatch', { how: 'rings', x: hatches[h.at].x, z: hatches[h.at].z })
       return true
@@ -322,6 +322,7 @@ export function deal(s, it) {
     case 'lift': {
       const h = s.shop.hatch
       give(s, h.item)
+      h.took = true
       shutter(s)
       return true
     }

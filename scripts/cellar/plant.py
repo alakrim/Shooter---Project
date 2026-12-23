@@ -86,9 +86,9 @@ def locker():
         if i in (1, 2, 4):
             m.box('linen', (0.1, 0.075, 0.13), (-0.35 + i * 0.125, 0.815, -0.06), turn(('y', r.uniform(-20, 20))), 0.006, (0.68, 0.54, 0.34))
     # Pegs the gun lies on, a hand below the middle.
-    for x in (-0.26, 0.24):
-        m.box('timber', (0.05, 0.12, 0.03), (x, 1.3, -d / 2 + 0.035), bevel=0.005, tint=WOOD)
-        m.tube('timber', [(x, 1.29, -d / 2 + 0.04), (x, 1.285, -0.05), (x, 1.31, 0.0)], 0.014, 6, WOOD, soft=1)
+    for x, y in ((-0.2, 1.42), (0.22, 1.13)):
+        m.box('timber', (0.05, 0.12, 0.03), (x, y, -d / 2 + 0.035), bevel=0.005, tint=WOOD)
+        m.tube('timber', [(x, y - 0.01, -d / 2 + 0.04), (x, y - 0.015, -0.05), (x, y + 0.01, 0.0)], 0.014, 6, WOOD, soft=1)
     # The door: a frame with wire in it, a little open.
     f = Model()
     y0, y1 = 0.74, h - 0.09
@@ -221,8 +221,7 @@ def tonic(kind):
                 m.cyl('plain', (x, y + h, z), (x, y + h + 0.02, z), a * 0.4, n=7, tint=(0.35, 0.26, 0.16))
                 m.box('linen', (a * 1.5, h * 0.3, 0.002), (x, y + h * 0.3, z + a), None, 0, (1.1, 1.0, 0.72))
             x += 0.085
-    # Glass doors with nothing written on them.
-    m.box('glass', (w - 0.09, y1 - y0 - 0.06, 0.004), (0, (y0 + y1) / 2, d / 2 - 0.004), bevel=0, tint=(0.03, 0.035, 0.032), thin=False) if False else None
+    # The glass of the doors is long gone.
     for x in (-w / 2 + 0.03, 0, w / 2 - 0.03):
         m.box('paint', (0.035, y1 - y0, 0.02), (x, (y0 + y1) / 2, d / 2 - 0.004), bevel=0.004, tint=t, grain=1)
     for y in (y0 + 0.02, y1 - 0.02, 1.32):
@@ -359,11 +358,11 @@ def pillar():
     m = Model()
     t = (0.92, 0.96, 0.92)
     m.box('concrete2', (0.42, 0.16, 0.42), (0, 0.08, 0), bevel=0.015)
-    m.lathe('enamel', [(0.17, 0.16), (0.17, 0.24), (0.13, 0.3), (0.115, 0.4), (0.105, 3.4), (0.125, 3.44), (0.125, 3.52), (0.1, 3.56), (0.092, 6.5), (0.11, 6.6), (0.17, 6.72), (0.2, 6.78), (0.2, 6.86)], 14, tint=t)
-    m.box('enamel', (0.46, 0.05, 0.46), (0, 6.88, 0), bevel=0.01, tint=t)
+    m.lathe('enamel', [(0.17, 0.16), (0.17, 0.24), (0.13, 0.3), (0.115, 0.4), (0.105, 3.4), (0.125, 3.44), (0.125, 3.52), (0.1, 3.56), (0.092, 5.85), (0.11, 5.95), (0.17, 6.07), (0.2, 6.13), (0.2, 6.2)], 14, tint=t)
+    m.box('enamel', (0.46, 0.05, 0.46), (0, 6.225, 0), bevel=0.01, tint=t)
     for a in range(4):
         w = turn(('y', 90 * a))
-        m.box('iron', (0.42, 0.035, 0.04), np.array([0.3, 6.62, 0]) @ w.T, w @ turn(('z', 38)), 0.005, (1, 0.95, 0.9))
+        m.box('iron', (0.42, 0.035, 0.04), np.array([0.3, 5.97, 0]) @ w.T, w @ turn(('z', 38)), 0.005, (1, 0.95, 0.9))
     return m
 
 
@@ -453,7 +452,7 @@ def sacks():
     m = Model()
     r = R('sacks')
     for x, z in ((-0.52, -0.26), (0.0, -0.27), (0.52, -0.25), (-0.5, 0.29), (0.02, 0.27), (0.54, 0.3)):
-        sack(m, (x, 0, z), 90 + r.uniform(-7, 7) if False else r.uniform(-7, 7), r, 0.56, 0.5, 0.27)
+        sack(m, (x, 0, z), r.uniform(-7, 7), r, 0.56, 0.5, 0.27)
     for x, z in ((-0.3, -0.22), (0.24, -0.24), (-0.28, 0.24), (0.26, 0.22)):
         sack(m, (x, 0.24, z), 90 + r.uniform(-9, 9), r, 0.56, 0.48, 0.27)
     for x, z in ((-0.12, -0.12), (0.12, 0.2)):
@@ -490,7 +489,7 @@ def pan():
         a = math.radians(60 * k + 30)
         x, z = math.cos(a) * 1.12, math.sin(a) * 1.12
         m.lathe('iron', [(0.13, 0), (0.13, 0.04), (0.06, 0.09), (0.055, 1.3), (0.1, 1.36)], 9, at=(x, 0, z), tint=IRON)
-    m.lathe('steel', [(0.07, 0.62), (0.3, 0.8), (0.86, 1.12), (1.22, 1.42), (1.38, 1.8), (1.4, 2.1), (1.4, 2.9), (1.3, 3.36), (1.02, 3.78), (0.62, 4.04), (0.3, 4.14), (0.26, 4.4)], 30, tint=COPPER)
+    m.lathe('steel', [(0.07, 0.62), (0.3, 0.8), (0.86, 1.12), (1.22, 1.42), (1.33, 1.62), (1.38, 1.8), (1.4, 1.98), (1.4, 2.12), (1.4, 2.26), (1.4, 2.5), (1.4, 2.76), (1.4, 2.9), (1.385, 3.04), (1.3, 3.36), (1.02, 3.78), (0.62, 4.04), (0.3, 4.14), (0.26, 4.4)], 30, tint=COPPER)
     for y, r in ((1.62, 1.33), (2.12, 1.4), (2.9, 1.4)):
         m.lathe('steel', [(r - 0.01, y - 0.05), (r + 0.035, y - 0.045), (r + 0.035, y + 0.045), (r - 0.01, y + 0.05)], 30, tint=(1.5, 0.9, 0.55))
         for k in range(30):
@@ -641,6 +640,22 @@ def buffer():
         m.box('timber', (0.2, 1.1, 0.2), (x, 0.42, -0.28), turn(('x', 40)), 0.012, t, grain=1)
         m.cyl('iron', (x * 1.19, 0.92, 0.25), (x * 1.19, 0.92, 0.38), 0.16, n=14, tint=(1.1, 0.5, 0.4))
     m.box('iron', (2.24, 0.08, 0.02), (0, 0.92, 0.262), bevel=0.003)
+    return m
+
+
+def table():
+    """Zinc on top, for packing sugar or for worse."""
+    m = Model()
+    m.box('timber', (1.84, 0.05, 0.72), (0, 0.72, 0), bevel=0.006, tint=WOOD, grain=0)
+    m.box('steel', (1.9, 0.014, 0.76), (0, 0.752, 0), bevel=0.005, tint=(1.1, 1.12, 1.12))
+    for s in (-1, 1):
+        m.box('steel', (1.9, 0.05, 0.01), (0, 0.73, s * 0.376), bevel=0.003, tint=(1.0, 1.02, 1.02))
+        m.box('timber', (1.66, 0.12, 0.03), (0, 0.635, s * 0.3), bevel=0.004, tint=(0.66, 0.57, 0.48), grain=0)
+        for x in (-0.84, 0.84):
+            m.box('timber', (0.08, 0.7, 0.08), (x, 0.35, s * 0.3), bevel=0.008, tint=WOOD, grain=1)
+    for x in (-0.84, 0.84):
+        m.box('timber', (0.05, 0.07, 0.56), (x, 0.18, 0), bevel=0.006, tint=(0.66, 0.57, 0.48), grain=2)
+    m.box('timber', (1.66, 0.07, 0.05), (0, 0.18, 0), bevel=0.006, tint=(0.66, 0.57, 0.48), grain=0)
     return m
 
 
@@ -839,11 +854,61 @@ def drop_kit():
     return m
 
 
+def runs(m, r, P):
+    """Along walls and under roofs of the works."""
+    rid, h, x0, x1, z0, z1 = r['id'], r['h'], r['x0'], r['x1'], r['z0'], r['z1']
+    # A lamp that hangs low needs a flex, or an arm if there is only glass over it.
+    for l in P['lamps']:
+        if l['room'] == rid and h - l['y'] > 1.15:
+            m.cyl('plain', (l['x'], l['y'] + 0.2, l['z']), (l['x'], h - 0.02, l['z']), 0.007, n=4, tint=(0.06, 0.05, 0.045), caps=(False, False))
+    if rid == 'press':
+        # The shaft that drove the presses, its wheels, and what is left of the belts.
+        y, x = 4.75, 45.1
+        for z in np.arange(z0 + 1.2, z1, 3.1):
+            m.box('iron', (0.9, 0.08, 0.1), (x + 0.45, y - 0.16, z), bevel=0.01, tint=IRON)
+            m.box('iron', (0.16, 0.24, 0.12), (x, y, z), bevel=0.03, tint=IRON)
+        m.cyl('steel', (x, y, z0 + 0.2), (x, y, z1 - 0.2), 0.045, n=10, tint=(1.3, 1.2, 1.1))
+        for z, a in ((-10.8, 0.42), (-5, 0.5), (-1.2, 0.3)):
+            ring = [(a - 0.05, -0.09), (a, -0.09), (a, 0.09), (a - 0.05, 0.09), (a - 0.05, -0.09)]
+            m.lathe('iron', ring, 22, at=(x, y, z), m=X90, tint=IRON)
+            for k in range(3):
+                m.box('iron', (a * 2 - 0.06, 0.05, 0.06), (x, y, z), turn(('z', 60 * k + 10)), 0.01, IRON)
+        m.box('leather', (0.012, 2.6, 0.13), (x - 0.5, y - 1.3, -5), turn(('z', -4)), 0.002, (0.8, 0.7, 0.6))
+        m.box('leather', (0.012, 1.7, 0.13), (x + 0.48, y - 0.85, -5), turn(('z', 3)), 0.002, (0.8, 0.7, 0.6))
+        for z in (-11.7, 1.35):
+            m.tube('iron', [(x0, 2.9, z), (x1, 2.9, z)], 0.07, 9, IRON)
+            for x_ in np.arange(x0 + 1, x1, 2.4):
+                m.box('iron', (0.04, 0.05, 0.3), (x_, 2.8, z + (-0.15 if z < 0 else 0.12)), bevel=0)
+    if rid in ('pack', 'char', 'kiln'):
+        for k, (z, y, a) in enumerate(((z1 - 0.18, 2.75, 0.05), (z1 - 0.2, 2.95, 0.03))):
+            m.tube('iron', [(x0, y, z), (x1, y, z)], a, 8, (1.1, 1.0, 0.9))
+        for x in np.arange(x0 + 0.9, x1, 2.2):
+            m.box('iron', (0.04, 0.5, 0.012), (x, 2.85, z1 - 0.1), bevel=0)
+    if rid == 'boil':
+        # Down both walls, and a gutter along the floor that was never washed.
+        for y, a, t in ((3.4, 0.09, IRON), (3.65, 0.05, COPPER), (3.8, 0.035, IRON)):
+            m.tube('iron' if t is IRON else 'steel', [(x0, y, z0 + 0.22), (x1, y, z0 + 0.22)], a, 9, t)
+        for x in np.arange(x0 + 0.8, x1, 2.0):
+            m.box('iron', (0.05, 0.62, 0.02), (x, 3.62, z0 + 0.1), bevel=0)
+            m.box('iron', (0.05, 0.03, 0.3), (x, 3.3, z0 + 0.15), bevel=0)
+        for x in (48.3, 53.5):
+            m.tube('steel', [(x, 3.4, z0 + 0.22), (x, 3.1, z0 + 0.3), (x, 1.2, z0 + 0.3), (x, 1.0, z0 + 0.5)], 0.03, 7, COPPER, soft=1)
+            m.lathe('iron', [(0.09, -0.01), (0.09, 0.01), (0.075, 0.01), (0.075, -0.01), (0.09, -0.01)], 14, at=(x, 1.5, z0 + 0.38), m=X90, tint=(1.3, 0.5, 0.4))
+    if rid == 'siding':
+        # A chain hoist over the wagon and the signal that still says wait.
+        m.box('iron', (0.2, 0.26, z1 - z0), (54.3, h - 0.95, (z0 + z1) / 2), bevel=0.02, tint=IRON)
+        m.cyl('iron', (47, 0, 5.0), (47, 3.2, 5.0), 0.05, n=8, tint=IRON)
+        m.box('steel', (0.62, 0.13, 0.02), (47.32, 3.05, 5.06), turn(('z', 0)), 0.004, (2.0, 0.42, 0.34))
+        m.box('steel', (0.09, 0.13, 0.022), (47.48, 3.05, 5.062), None, 0.002, (1.9, 1.85, 1.7))
+    if rid == 'lab':
+        m.tube('steel', [(x0 + 0.1, 2.5, z0 + 0.3), (x1 - 0.1, 2.5, z0 + 0.3)], 0.02, 7, BRASS)
+
+
 KINDS = {
     'slot': (slot, 'slot'), 'locker': (locker, 'locker'), 'hatch': (hatch, 'hatch'), 'phone': (phone, 'phone'), 'tuner': (tuner, 'tuner'),
     **{'tonic-' + k: ((lambda k=k: tonic(k)), 'tonic') for k in LIQUID},
     'press': (press, 'press'), 'pillar': (pillar, 'pillar'), 'belt': (belt, 'belt'), 'cart': (cart, 'cart'), 'sacks': (sacks, 'sacks'), 'hook': (hook, 'hook'), 'pan': (pan, 'pan'), 'pipes': (pipes, 'pipes'), 'filter': (filter_, 'filter'),
-    'wagon': (wagon, 'wagon'), 'buffer': (buffer, 'buffer'), 'scale': (scale, 'scale'), 'safe': (safe, 'safe'), 'counter': (counter, 'counter'), 'kiln': (kiln, 'kiln'), 'lime': (lime, 'lime'), 'bones': (bones, 'bones'),
+    'table': (table, 'table'), 'wagon': (wagon, 'wagon'), 'buffer': (buffer, 'buffer'), 'scale': (scale, 'scale'), 'safe': (safe, 'safe'), 'counter': (counter, 'counter'), 'kiln': (kiln, 'kiln'), 'lime': (lime, 'lime'), 'bones': (bones, 'bones'),
     # The view moves these.
     'hatchS': (hatch_shutter, None), 'hatchT': (hatch_tray, None), 'hatchN': (hatch_needle, None), 'hatchL': (hatch_lantern, None),
     'dropC': (drop_cartridges, None), 'dropP': (drop_pay, None), 'dropB': (drop_brandy, None), 'dropK': (drop_kit, None),

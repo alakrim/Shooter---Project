@@ -2,6 +2,7 @@ import { $, button, dialog, el, remember, settings, sure } from '../ui.js'
 import { show, stageRenderer } from '../stage.js'
 import { advance, create, distance, step } from './sim.js'
 import { notes } from './notes.js'
+import { use } from './plan.js'
 import { createView } from './view.js'
 import { createControls, touch } from './controls.js'
 import { createHud, tally } from './hud.js'
@@ -35,7 +36,8 @@ function unload() {
   view = loading = null
 }
 
-export async function cellar({ leave }) {
+export async function cellar({ leave, map = 'mill' }) {
+  use(map)
   let s = null,
     hud = null,
     controls = null,

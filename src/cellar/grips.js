@@ -67,9 +67,10 @@ const everywhere = new T.Sphere(new T.Vector3(), 1e6)
 const cut = ({ at, data }, Type, [o, n]) => new Type(data.slice(at + o, at + o + n * Type.BYTES_PER_ELEMENT))
 
 // Steel, wood and tin. Returns a maker: names of pieces in, a group out.
-export function createThings(file, maps) {
+// What `lies` somewhere has the light of its room and not that of your hands.
+export function createThings(file, maps, lies = false) {
   const head = file.head.things,
-    material = treat(look(maps), { key: 'held', extra: { head: 'uniform vec3 uSpill, uLens;\n', finish: spill } })
+    material = lies ? treat(look(maps), { key: 'lies' }) : treat(look(maps), { key: 'held', extra: { head: 'uniform vec3 uSpill, uLens;\n', finish: spill } })
   const own = {
     position: new T.BufferAttribute(cut(file, Int16Array, head.position), 4),
     normal: new T.BufferAttribute(cut(file, Int8Array, head.normal), 4, true),
@@ -87,6 +88,7 @@ export function createThings(file, maps) {
       const m = new T.Mesh(b, material)
       m.scale.setScalar(head.unit)
       m.frustumCulled = false
+      m.receiveShadow = m.castShadow = lies
       g.add(m)
     }
     g.rotation.order = 'YXZ'

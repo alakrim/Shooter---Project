@@ -15,13 +15,16 @@ import numpy as np
 
 plan, surfaces, work = sys.argv[1:4]
 samples = int(sys.argv[4]) if len(sys.argv) > 4 else 32
-SIZE = int(sys.argv[5]) if len(sys.argv) > 5 else 2048
+SIZE = int(sys.argv[5]) if len(sys.argv) > 5 else 4096  # across; half of it down
+DOWN = SIZE // 2
 P = json.load(open(plan))
 SURF = json.load(open(surfaces))
+SURF['pane'] = dict(albedo=[0.04, 0.04, 0.04])
 shell = pickle.load(open(work + '/shell.pkl', 'rb'))
 start = time.time()
 say = lambda *a: print(f'{time.time() - start:6.1f}', *a, flush=True)
 PAD = 2
+DARK = 0.034
 
 
 # --- pack the charts ------------------------------------------------------------
@@ -47,7 +50,7 @@ def pack(density):
                 y = max(y, line[j][1])
                 left -= line[j][2]
                 j += 1
-            if y + h <= SIZE and (best is None or y + h < best[0]):
+            if y + h <= DOWN and (best is None or y + h < best[0]):
                 best = (y + h, x, y, k)
         if best is None:
             return None
@@ -89,7 +92,7 @@ for i, c in enumerate(shell):
     x, y, turn = best[i]
     q = c['lm'] * density * c['res']
     q = q[:, ::-1] if turn else q
-    uvs.append((q + [x + 0.5, y + 0.5]) / SIZE)
+    uvs.append((q + [x + 0.5, y + 0.5]) / [SIZE, DOWN])
 if '--pack' in sys.argv:
     pickle.dump(dict(uv=uvs, density=density, map=None, probes=None), open(work + '/light.pkl', 'wb'))
     sys.exit()
@@ -161,7 +164,7 @@ house = mesh('house', np.concatenate([c['v'] for c in shell]), np.concatenate([c
 if os.path.exists(work + '/things.pkl'):
     things = pickle.load(open(work + '/things.pkl', 'rb'))
     grey = material('things', (0.12, 0.1, 0.08))
-    for kind, spots in things['place'].items():
+    for kind, spots in P['place'].items():
         parts = [q for q in things['mesh'][kind] if not q.get('thin')]
         if not parts:
             continue
@@ -174,13 +177,14 @@ if os.path.exists(work + '/things.pkl'):
             o = bpy.data.objects.new(kind, me)
             o.matrix_world = Matrix.Translation((s['x'], -s['z'], s.get('y', 0))) @ Matrix.Rotation(math.radians(s['turn']), 4, 'Z') @ Matrix.Scale(s.get('scale', 1), 4)
             scene.collection.objects.link(o)
-    say('furniture', len(things['place']))
+    say('furniture', len(P['place']))
 
 # --- probes: a very small octahedron at every point of a grid. What each of its
 # faces catches says how much light there is and where it comes from.  ---------------
 STEP, LEVEL = 0.5, 0.62
-gx = np.arange(-20.5, 25.6, STEP)
-gz = np.arange(-21.3, 19.3, STEP)
+B = P['bounds']
+gx = np.arange(B['x0'] + 0.1, B['x1'] + 0.05, STEP)
+gz = np.arange(B['z0'] + 0.3, B['z1'] + 0.05, STEP)
 gy = 0.35 + LEVEL * np.arange(8)
 grid = np.stack(np.meshgrid(gy, gz, gx, indexing='ij'), -1).reshape(-1, 3)[:, [2, 0, 1]]
 ok = np.zeros(len(grid), bool)
@@ -188,6 +192,8 @@ for r in P['rooms'] + [P['shaft']]:
     ok |= (grid[:, 0] > r['x0'] + 0.04) & (grid[:, 0] < r['x1'] - 0.04) & (grid[:, 2] > r['z0'] + 0.04) & (grid[:, 2] < r['z1'] - 0.04) & (grid[:, 1] < r['h'] - 0.1)
 for d in P['ways']:
     ok |= (grid[:, 0] > d['x0'] - 0.01) & (grid[:, 0] < d['x1'] + 0.01) & (grid[:, 2] > d['z0'] - 0.01) & (grid[:, 2] < d['z1'] + 0.01) & (grid[:, 1] < d['h'] - 0.05)
+for _, x0, x1, z0, z1 in P['pillars']:
+    ok &= ~((grid[:, 0] > x0) & (grid[:, 0] < x1) & (grid[:, 2] > z0) & (grid[:, 2] < z1))
 for b in P['props']:
     if b.get('w'):
         ok &= ~((abs(grid[:, 0] - b['x']) < b['w'] / 2) & (abs(grid[:, 2] - b['z']) < b['d'] / 2) & (grid[:, 1] < b['h'] * 0.8))
@@ -227,7 +233,7 @@ def wipe():
             bpy.data.objects.remove(o)
 
 
-image = bpy.data.images.new('bake', SIZE, SIZE, float_buffer=True, alpha=False)
+image = bpy.data.images.new('bake', SIZE, DOWN, float_buffer=True, alpha=False)
 image.colorspace_settings.name = 'Non-Color'
 for m in bpy.data.materials:
     n = m.node_tree.nodes.get('target')
@@ -252,9 +258,9 @@ def bake(kind, n, ob):
         c = np.empty(len(tf) * 3 * 4, np.float32)
         probe.data.color_attributes['c'].data.foreach_get('color', c)
         return c.reshape(len(at), 8, 3, 4)[..., :3].mean((2, 3))
-    a = np.empty(SIZE * SIZE * 4, np.float32)
+    a = np.empty(SIZE * DOWN * 4, np.float32)
     image.pixels.foreach_get(a)
-    return a.reshape(SIZE, SIZE, 4)[..., :3].copy()
+    return a.reshape(DOWN, SIZE, 4)[..., :3].copy()
 
 
 def use(emission):
@@ -274,8 +280,28 @@ layers.append(bake('EMIT', max(16, samples), house).mean(-1))
 say('open sky')
 probes.append(bake('EMIT', max(16, samples), probe))
 use(False)
+# The moon and what the sky gives, through the glass of the roofs.
+moon = P.get('moon')
+if moon:
+    from mathutils import Vector
+    lamp(0, 30, 0, math.pi, 'SUN', 0.05)
+    s = scene.objects[-1]
+    s.data.angle = math.radians(0.6)
+    d = Vector((moon[0], -moon[2], moon[1]))
+    s.rotation_euler = d.to_track_quat('Z', 'Y').to_euler()
+    for r in P['rooms']:
+        for x0, x1, z0, z1 in r.get('sky') or []:
+            a = lamp((x0 + x1) / 2, r['h'] + 1.6, (z0 + z1) / 2, 0.45 * math.pi * (x1 - x0) * (z1 - z0), 'AREA')
+            a.data.shape, a.data.size, a.data.size_y = 'RECTANGLE', x1 - x0, z1 - z0
+    # Nothing falls down the shaft.
+    q = P['shaft']
+    lid = mesh('lid', [(q['x0'] - 1, 9.02, q['z0'] - 0.5), (q['x1'] + 1, 9.02, q['z0'] - 0.5), (q['x1'] + 1, 9.02, q['z1'] + 1), (q['x0'] - 1, 9.02, q['z1'] + 1)], [(0, 1, 2), (0, 2, 3)], [material('lid', (0.1, 0.1, 0.1))], [0, 0])
+    moonlit = [bake('DIFFUSE', samples, house).mean(-1), bake('DIFFUSE', samples, probe)]
+    say('moon')
 LAMPS = P['lamps']
 flames = [(b['x'], (b.get('y') or 0) + (0.2 if b['kind'] == 'lantern' else 0.62), b['z'], 1.0 if b['kind'] == 'lantern' else 2.0) for b in P['props'] if b.get('lit')]
+# The fire in the mouth of the kiln.
+flames += [(b['x'] + 1.95 * math.sin(math.radians(b['turn'])), 0.75, b['z'] + 1.95 * math.cos(math.radians(b['turn'])), 4.0) for b in P['props'] if b['kind'] == 'kiln']
 for what in ('steady', 'flames', 'failing'):
     wipe()
     if what == 'flames':
@@ -285,7 +311,7 @@ for what in ('steady', 'flames', 'failing'):
         for l in LAMPS:
             if l['state'] == (1 if what == 'steady' else 2):
                 # A tin shade: most of it goes down.
-                lamp(l['x'], l['y'] - 0.04, l['z'], 95 if l['room'] != 'theatre' else 240, 'SPOT', 0.05, (2.75, 0.5))
+                lamp(l['x'], l['y'] - 0.04, l['z'], 240 if l.get('kind') == 'operating' else 95 if l['y'] < 3.3 else 170, 'SPOT', 0.05, (2.75, 0.5))
                 lamp(l['x'], l['y'] - 0.02, l['z'], 3.5, radius=0.04)
     layers.append(bake('DIFFUSE', samples, house).mean(-1))
     say(what)
@@ -327,9 +353,12 @@ scale = [1.0] + [float(np.percentile(light[..., i][cover], 99.2)) for i in (1, 2
 print('scales', scale)
 
 
-def tone(v):
+def tone(v, sky):
     v = np.stack([v[..., i] / scale[i] for i in range(4)], -1)
     v[..., 1:] = np.sqrt(np.clip(v[..., 1:], 0, 1.6) / 1.6)
+    # The dark of a closed room is hardly anything beside the moon, so the
+    # first layer is kept as a fourth root. DARK is also in look.js.
+    v[..., 0] = (DARK * np.clip(v[..., 0], 0, 1) ** 2 + np.maximum(sky, 0)) ** 0.25
     return np.clip(v, 0, 1)
 
 
@@ -341,8 +370,8 @@ def whence(*which):
     return b / np.maximum(1, np.linalg.norm(b, axis=1))[:, None]
 
 
-light = tone(light)
-raw = np.concatenate([tone(raw), whence(1, 3), whence(2)], 1)
+light = tone(light, smooth(moonlit[0], 3, 0.4) if moon else 0)
+raw = np.concatenate([tone(raw, moonlit[1].mean(1) if moon else 0), whence(1, 3), whence(2)], 1)
 # Points inside things take the light of their neighbours.
 full = np.zeros((len(gy), len(gz), len(gx), 10), np.float32)
 have = np.zeros(full.shape[:3], bool)

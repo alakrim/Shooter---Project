@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { rooms, thick, ways } from './plan.js'
+import { each, map, rooms, thick, ways } from './plan.js'
 import { shared, treat } from './look.js'
 
 // The building as it is drawn: loading it, and knowing which rooms can be
@@ -53,15 +53,16 @@ const written = (map) =>
 
 const floors = new Set(['tiles', 'boards', 'square', 'flags', 'concrete'])
 export async function loadHouse(progress = () => {}) {
-  const { head, at, data } = parse(await fetched('house.bin'))
+  const own = map.id + '/'
+  const { head, at, data } = parse(await fetched(own + 'house.bin'))
   progress(0.1)
-  const names = [...new Set(head.meshes.map((m) => m.surf))].filter((n) => n !== 'marks' && n !== 'sheets')
+  const names = [...new Set(head.meshes.map((m) => m.surf))].filter((n) => !['marks', 'sheets', 'pane'].includes(n))
   let done = 0
   const surfaces = {}
   const [light, marks, sheets] = await Promise.all([
-    picture('light.webp', { repeat: false, half: false, aniso: 1 }),
-    picture('marks.webp', { repeat: false }),
-    picture('sheets.webp', { colour: true, repeat: false }),
+    picture(own + 'light.webp', { repeat: false, half: false, aniso: 1 }),
+    picture(own + 'marks.webp', { repeat: false }),
+    picture(own + 'sheets.webp', { colour: true, repeat: false }),
     ...names.map(async (n) => {
       const [map, normalMap] = await Promise.all([picture(`s/${n}.webp`, { colour: true }), picture(`s/${n}-n.jpg`)])
       surfaces[n] = { map, normalMap }
@@ -101,9 +102,9 @@ export async function loadHouse(progress = () => {}) {
     if (!r) continue
     for (let i = m.first; i < m.first + m.count; i++) {
       const k = index.array[i],
-        x = places[k * 4] / 1000,
+        x = places[k * 4] / 1000 + m.from[0],
         y = places[k * 4 + 1] / 1000,
-        z = places[k * 4 + 2] / 1000
+        z = places[k * 4 + 2] / 1000 + m.from[2]
       const behind = Math.max(r.x0 - x, x - r.x1, r.z0 - z, z - r.z1, (y - r.h) * 1.6, 0) - 0.35
       deep[k] = 255 * Math.exp(-Math.max(0, behind) * 1.15)
     }
@@ -114,6 +115,8 @@ export async function loadHouse(progress = () => {}) {
     materials = {}
   const material = (n) => {
     if (n === 'marks') return written(marks)
+    // Painted over in the first year, scratched since.
+    if (n === 'pane') return treat(new T.MeshStandardMaterial({ color: 0x0b1013, roughness: 0.22, transparent: true, opacity: 0.86, side: T.DoubleSide }), { packed: false, key: n })
     if (n === 'sheets') return treat(new T.MeshStandardMaterial({ map: sheets, roughness: 0.92, alphaTest: 0.5 }), { wall: true, packed: false, key: n, extra: { vertex: (s) => s.replace('#include <uv_vertex>', 'vMapUv = uv / 32000.0;') } })
     const floor = floors.has(n)
     const m = new T.MeshStandardMaterial({ ...surfaces[n], roughness: 1, metalness: n === 'iron' || n === 'steel' ? 0.35 : 0 })
@@ -129,10 +132,12 @@ export async function loadHouse(progress = () => {}) {
     g.setIndex(index)
     g.setDrawRange(m.first, m.count)
     const mesh = new T.Mesh(g, (materials[m.surf] ??= material(m.surf)))
+    mesh.position.fromArray(m.from)
     mesh.scale.setScalar(0.001)
     mesh.frustumCulled = false
     mesh.receiveShadow = true
     if (m.surf === 'marks') mesh.renderOrder = 1
+    if (m.surf === 'pane') mesh.castShadow = false
     mesh.box = new T.Box3(new T.Vector3(...m.lo), new T.Vector3(...m.hi))
     byRoom[m.room].add(mesh)
   }
@@ -144,7 +149,8 @@ export async function loadHouse(progress = () => {}) {
 // --- which rooms can be seen ---------------------------------------------------
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
 const out = new Set()
-const through = Object.fromEntries(rooms.map((r) => [r.id, ways.map((w, k) => [w, k]).filter(([w]) => w.a === r.id || w.b === r.id)]))
+let through
+each(() => (through = Object.fromEntries(rooms.map((r) => [r.id, ways.map((w, k) => [w, k]).filter(([w]) => w.a === r.id || w.b === r.id)]))))
 export function visible(x, z, yaw, half, doors) {
   out.clear()
   // In a doorway you stand in both rooms.

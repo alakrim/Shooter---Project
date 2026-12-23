@@ -25,14 +25,14 @@ const rooms = [
   // The works.
   { id: 'drain', name: 'The drain', x0: 25.4, x1: 34, z0: -8.9, z1: -5.9, h: 2.7, rise: 1, vault: 'x', skin: 'drain' },
   { id: 'ice', name: 'Ice tunnel', x0: 23.4, x1: 34, z0: 1.9, z1: 4.7, h: 2.5, rise: 0.7, vault: 'x', skin: 'drain' },
-  { id: 'press', name: 'Press hall', at: 'in the press hall', x0: 34.4, x1: 46, z0: -12, z1: 1.6, h: 7.2, skin: 'works', sky: [[36.2, 44.2, -8.4, -6.2], [36.2, 44.2, -3.6, -1.4]] },
+  { id: 'press', name: 'Press hall', at: 'in the press hall', x0: 34.4, x1: 46, z0: -12, z1: 1.6, h: 7.2, skin: 'works', bays: ['z', 4], sky: [[36.2, 44.2, -8.2, -6], [36.2, 44.2, -4.4, -2.2]], windows: [['w', -11.4, -9.4, 3.2, 5.8, 1], ['w', -5, 1.2, 3.2, 5.8, 3], ['s', 34.8, 45.6, 4.5, 6, 4]] },
   { id: 'pack', name: 'Packing room', at: 'in the packing room', x0: 34.4, x1: 46, z0: 2, z1: 11, h: 3.9, skin: 'store' },
-  { id: 'boil', name: 'Boiling house', at: 'in the boiling house', x0: 46.4, x1: 59, z0: -12, z1: -1, h: 6.4, skin: 'works', sky: [[48.4, 57, -3.6, -1.8]] },
-  { id: 'siding', name: 'The siding', at: 'on the siding', x0: 46.4, x1: 62, z0: -0.6, z1: 8.4, h: 5.4, skin: 'shed', sky: [[49, 53, 1.4, 5.6], [57.4, 61.4, 1.4, 5.6]] },
+  { id: 'boil', name: 'Boiling house', at: 'in the boiling house', x0: 46.4, x1: 59, z0: -12, z1: -1, h: 6.4, skin: 'works', bays: ['x', 4], sky: [[47.2, 49.2, -5, -1.8], [50.2, 52, -5, -1.8], [53.4, 55.2, -5, -1.8]], windows: [['e', -11.4, -7.6, 2.9, 5.1, 2]] },
+  { id: 'siding', name: 'The siding', at: 'on the siding', x0: 46.4, x1: 62, z0: -0.6, z1: 8.4, h: 5.4, skin: 'shed', bays: ['x', 5], sky: [[50, 52.2, 1.4, 5.6], [59.3, 61.5, 1.4, 5.6]], windows: [['s', 47, 61.6, 3.7, 4.9, 5]] },
   { id: 'pay', name: 'Pay office', at: 'in the pay office', x0: 46.4, x1: 54, z0: 8.8, z1: 14.4, h: 3.1, skin: 'office' },
   { id: 'lab', name: 'Laboratory', at: 'in the laboratory', x0: 54.4, x1: 62, z0: 8.8, z1: 14.4, h: 3.1, skin: 'theatre' },
   { id: 'kiln', name: 'Lime kiln', at: 'at the lime kiln', x0: 36, x1: 50, z0: -19, z1: -12.4, h: 4.8, skin: 'kiln' },
-  { id: 'char', name: 'Char house', at: 'in the char house', x0: 50.4, x1: 62, z0: -19, z1: -12.4, h: 3.6, skin: 'store' },
+  { id: 'char', name: 'Char house', at: 'in the char house', x0: 50.4, x1: 62, z0: -19, z1: -12.4, h: 3.6, skin: 'char' },
 ]
 
 // Doors and openings between two rooms, always centred on `at` along the wall
@@ -168,8 +168,8 @@ const props = [
     ['bucket', 24.1, 4.3], ['lantern', 31.2, 4.4, 0, { lit: true }],
   ]),
   ...list('press', [
-    ['press', 40.1, -5, 0], ['press', 43.3, -10.8, 0], ['pillar', 37.2, -9], ['pillar', 43.2, -7.4], ['pillar', 37.2, -1], ['pillar', 43.2, -2.2], ['belt', 43.5, 1.02, 0], ['cart', 36, -10.9, 78], ['cart', 40.7, -10.9, 8],
-    ['sacks', 35.4, 0.8, 0], ['hook', 40.2, -8.7, 20, { y: 7.2 }], ['hook', 38.6, -2, 70, { y: 7.2 }], ['bucket', 38.2, -3.2], ['body', 41.6, -1.2, 130], ['papers', 38.4, -7.4, 30], ['barrel', 45.5, -6.6], ['barrel', 45.4, -5.9], ['lantern', 38, 1.2, 0, { lit: true }],
+    ['press', 40.1, -5, 0], ['press', 43.3, -10.8, 0], ['pillar', 37.2, -8.6], ['pillar', 43.2, -8.6], ['pillar', 37.2, -1.8], ['pillar', 43.2, -1.8], ['belt', 43.5, 1.02, 0], ['cart', 36, -10.9, 78], ['cart', 40.7, -10.9, 8],
+    ['sacks', 35.4, 0.8, 0], ['hook', 40.2, -8.6, 20, { y: 6.25 }], ['hook', 38.7, -1.8, 70, { y: 6.25 }], ['bucket', 38.2, -3.2], ['body', 41.6, -1.2, 130], ['papers', 38.4, -7.4, 30], ['barrel', 45.5, -6.6], ['barrel', 45.4, -5.9], ['lantern', 38, 1.2, 0, { lit: true }],
   ]),
   ...list('pack', [
     ['table', 37.6, 6.8, 90], ['table', 39.4, 6.8, 90], ['table', 43.4, 5.2, 0], ['scale', 45.2, 9.9, 270], ['sacks', 35.4, 9.6, 90], ['sacks', 35.4, 7.6, 90], ['sacks', 40.4, 10.3, 0], ['sacks', 45.2, 7.9, 90], ['crate', 35, 5.5, 90], ['crate', 35, 5.5, 80, { y: 0.5, scale: 0.8 }],
@@ -177,7 +177,7 @@ const props = [
   ]),
   ...list('boil', [
     ['pan', 50, -6.7, 0], ['pan', 55.4, -5.6, 0], ['bench2', 52.7, -11.6, 0], ['board', 48.8, -11.82, 0], ['pipes', 52.7, -6.2, 0], ['barrel', 58.55, -1.45], ['barrel', 58.5, -2.2], ['barrel', 57.8, -1.4], ['sacks', 54.4, -1.6, 0], ['bucket', 51.9, -4.6],
-    ['cart', 47.6, -5.9, 5], ['body', 53, -3.4, 40], ['stool', 53.6, -10.8, 30], ['hook', 52.9, -8.4, 0, { y: 6.4 }],
+    ['cart', 47.6, -5.9, 5], ['body', 53, -3.4, 40], ['stool', 53.6, -10.8, 30], ['hook', 52.7, -8.4, 0, { y: 5.62 }],
   ]),
   ...list('siding', [
     ['wagon', 56.2, 3.5, 90], ['buffer', 51.2, 3.5, 90], ['sacks', 47.3, 0.1, 0], ['crate', 60.9, 7.95, 0], ['crate', 60.8, 7.95, 8, { y: 0.5, scale: 0.8 }], ['crate', 59.7, 0.05, 0], ['barrel', 61.5, 0.1], ['bench', 47.2, 8.15, 180], ['wheelchair', 48, 6.9, 150],
@@ -228,7 +228,7 @@ const lamps = [
   ['lift', -2, 12.4, 1], ['lift', 2.2, 12.4, 0], ['south', -12.4, 7, 0], ['south', -7.2, 7, 2], ['south', 0, 7, 1], ['south', 6, 7, 0], ['south', 12, 7, 1],
   ['west', -13.5, 2.6, 1], ['west', -13.5, -2, 0], ['west', -13.5, -6.6, 2], ['east', 13.5, 3, 0], ['east', 13.5, -4.6, 1], ['north', -12.6, -10.9, 0], ['north', -7.6, -10.9, 1],
   ['north', 0, -10.9, 2], ['north', 7, -10.9, 1], ['north', 12.6, -10.9, 0], ['office', -9.2, 12, 0], ['stores', 8.7, 12, 2], ['ward', -8.4, 1.4, 0], ['ward', -8.4, -5.6, 2],
-  ['ward', -2.4, 1.4, 1], ['ward', -2.4, -5.6, 0], ['theatre', 6, 0.9, 1, 2.45], ['wash', 4, -5.5, 0], ['wash', 8.4, -5.5, 2], ['morgue', 19.2, 4.2, 2], ['morgue', 19.2, 0.8, 0],
+  ['ward', -2.4, 1.4, 1], ['ward', -2.4, -5.6, 0], ['theatre', 6, 0.9, 1, 2.45, 'operating'], ['wash', 4, -5.5, 0], ['wash', 8.4, -5.5, 2], ['morgue', 19.2, 4.2, 2], ['morgue', 19.2, 0.8, 0],
   ['boiler', 18.4, -9.6, 1], ['boiler', 22.4, -7, 1], ['boiler', 18.4, -4, 0],
   ['drain', 28, -7.4, 0], ['drain', 32.6, -7.4, 2], ['ice', 25, 3.3, 1], ['ice', 30, 3.3, 0], ['press', 39.4, -9.6, 1, 4.6], ['press', 40, -1.6, 2, 4.6], ['pack', 38, 5, 1], ['pack', 42.6, 8.6, 0], ['boil', 52.8, -9.4, 1, 4.4], ['boil', 52.8, -3, 0, 4.4],
   ['siding', 50, 6.8, 2, 3.9], ['siding', 58.6, 6.8, 1, 3.9], ['pay', 49.6, 10.2, 1], ['lab', 57.8, 11.6, 1], ['kiln', 40, -13.6, 2, 3.6], ['kiln', 46.4, -15.8, 0, 3.6], ['char', 55, -15.4, 1], ['char', 60, -16.6, 0],
@@ -239,6 +239,9 @@ export const mill = {
   rooms, ways, holes, gaps, props, spots, lockers, tonics, hatches, phones, lamps,
   shaft: { id: 'shaft', room: 'lift', x0: -1.3, x1: 1.3, z0: 16, z1: 18.7, h: 3 },
   start: { x: 0, z: 14.4, yaw: 0 },
+  tracks: [{ room: 'siding', x0: 46.4, x1: 62, z: 3.5 }],
+  // Where the moon stands, seen from the ground.
+  moon: [-0.42, 0.84, 0.34],
   engine: { room: 'boiler', x: 18.6, z: -7.15 },
   machine: { room: 'chapel', x: 0, z: -19 },
   cage: { room: 'lift', x: 0, z: 16.2 },

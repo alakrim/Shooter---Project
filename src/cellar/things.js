@@ -82,5 +82,5 @@ export async function loadThings(surfaces, progress = () => {}) {
       },
     }
   }
-  return { group, stock, place: head.place, kinds: head.kinds, materials }
+  return { group, stock, kinds: head.kinds, materials }
 }

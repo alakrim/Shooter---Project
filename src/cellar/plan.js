@@ -63,7 +63,7 @@ function build(m) {
   ])
   for (const p of props) footprint(p)
   spots = number(m.spots.map(([room, x, z, kind]) => ({ room, x, z, kind })))
-  lamps = m.lamps.map(([room, x, z, state, y], id) => ({ id, room, x, z, state, y: y ?? roomOf[room].h - (roomOf[room].h > 3.5 ? 1 : 0.62) }))
+  lamps = m.lamps.map(([room, x, z, state, y, kind], id) => ({ id, room, x, z, state, kind, y: y ?? roomOf[room].h - (roomOf[room].h > 3.5 ? 1 : 0.62) }))
   ;({ start, engine, machine, cage } = m)
   walls = [
     ...rooms.flatMap(strips),
@@ -117,6 +117,27 @@ function footprint(p) {
   p.w = (w * c + size[1] * s) * lean
   p.d = (w * s + size[1] * c) * lean
   p.h = size[2]
+}
+
+// Which models stand where. Beds and trolleys come in more than one state.
+export function stand() {
+  const out = {}
+  let beds = 0
+  for (const p of props) {
+    let k = p.kind
+    if (k === 'body' || k === 'cloth') continue
+    if (k === 'bed') {
+      k = p.dead ? 'bed2' : ['bed0', 'bed1', 'bed2', 'bed1', 'bed0'][beds % 5]
+      beds++
+    } else if (k === 'trolley') k += p.id % 2
+    else if ((k === 'gurney' || k === 'slab') && p.covered) k += 'C'
+    else if (k === 'sinks' && p.short) k = 'sinksS'
+    else if (k === 'tonic') k += '-' + p.what
+    ;(out[k] ??= []).push({ room: p.room, x: p.x, z: p.z, y: p.y ?? 0, turn: p.turn, scale: p.scale ?? 1 })
+  }
+  // Pipes and wires, one piece for every room.
+  for (const r of rooms) out['runs-' + r.id] = [{ room: r.id, x: 0, z: 0, y: 0, turn: 0, scale: 1 }]
+  return out
 }
 
 // --- what stops a body and what stops a look --------------------------------

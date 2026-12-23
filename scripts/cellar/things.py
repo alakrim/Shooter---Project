@@ -1,7 +1,7 @@
 """Furniture, doors and pipes of the cellar.
 
 python things.py <plan.json> <poly haven models> <work> [only,these,kinds]
-  -> <work>/things.pkl  mesh: kind -> parts, place: kind -> spots, tiles
+  -> <work>/things.pkl  mesh: kind -> parts, tiles
 """
 import hashlib, json, math, os, pickle, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -1009,7 +1009,7 @@ def runs(r):
         mid = (z0 + z1) / 2 if along else (x0 + x1) / 2
         half = (z1 - z0) / 2 if along else (x1 - x0) / 2
         at = (lambda s, y, c: (s, y, c)) if along else (lambda s, y, c: (c, y, s))
-        side = 1 if rid in ('south', 'west') else -1
+        side = 1 if rid in ('south', 'west', 'drain') else -1
         gaps = [g['x'] if along else g['z'] for g in P['gaps'] if g['room'] == rid]
         for off, rad, y, surf, t in ((0.62, 0.06, 2.72, 'iron', (1.1, 1.0, 0.95)), (0.8, 0.032, 2.66, 'steel', (1.3, 1.05, 0.8))):
             c = mid + side * off
@@ -1052,6 +1052,7 @@ def runs(r):
             m.tube('iron', [(x, 2.95, z0), (x, 2.95, z1)], 0.03, 7, PAINT)
         for z in (-6.6, -2.2, 2.1):
             m.tube('plain', [(x, 3.5 + 0.02 * math.sin(x * 4), z + 0.16) for x in np.linspace(x0, x1, 14)], 0.007, 4, (0.07, 0.06, 0.05))
+    plant.runs(m, r, P)
     # Laths and wire left hanging out of the holes in the ceiling.
     for g in P['gaps']:
         if g['room'] != rid:
@@ -1103,31 +1104,6 @@ KINDS.update(plant.KINDS)
 FLOORLESS = plant.FLOORLESS | {'plank', 'bulb', 'operating', 'door', 'swing', 'iron1', 'iron15', 'iron09', 'gateL', 'gateR', 'lattice', 'cage', 'papers'}
 
 
-def place():
-    """kind -> spots. Beds and trolleys come in more than one state."""
-    out = {k: [] for k in KINDS}
-    beds = 0
-    for b in P['props']:
-        k = b['kind']
-        if k in ('body', 'cloth'):
-            continue
-        if k == 'bed':
-            k = 'bed2' if b.get('dead') else ['bed0', 'bed1', 'bed2', 'bed1', 'bed0'][beds % 5]
-            beds += 1
-        elif k == 'trolley':
-            k = 'trolley' + str(b['id'] % 2)
-        elif k in ('gurney', 'slab') and b.get('covered'):
-            k += 'C'
-        elif k == 'sinks' and b.get('short'):
-            k = 'sinksS'
-        elif k == 'tonic':
-            k += '-' + b['what']
-        out[k].append(dict(id=b['id'], room=b['room'], x=b['x'], z=b['z'], y=b.get('y') or 0, turn=b['turn'], scale=b.get('scale') or 1))
-    for r in P['rooms']:
-        out['runs-' + r['id']] = [dict(room=r['id'], x=0, z=0, y=0, turn=0, scale=1)]
-    return out
-
-
 if __name__ == '__main__':
     os.makedirs(work, exist_ok=True)
     store = work + '/things.pkl'
@@ -1148,7 +1124,7 @@ if __name__ == '__main__':
         total += n
         print(k, n, 'triangles', {p['surf'][:24]: len(p['f']) for p in old['mesh'][k]}, flush=True)
     old['tiles'] = TILES
-    spots = place()
-    old['place'] = {k: v for k, v in spots.items() if k in old['mesh'] and v}
+    missing = [k for k in P['place'] if k not in todo]
+    assert not missing, missing
     pickle.dump(old, open(store, 'wb'))
     print('all', total)

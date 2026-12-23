@@ -4,9 +4,9 @@ import * as T from 'three'
 // light that was worked out beforehand (on walls as a map, in the air as a
 // grid of points), and a flash. The dust in the beam is added to every
 // surface, so nothing needs a second pass over the depth.
-const nothing = new T.DataTexture(new Uint8Array([90, 0, 0, 0]), 1, 1)
+const nothing = new T.DataTexture(new Uint8Array([60, 0, 0, 0]), 1, 1)
 nothing.needsUpdate = true
-const still = new T.Data3DTexture(new Uint8Array([90, 0, 0, 0]), 1, 1, 1),
+const still = new T.Data3DTexture(new Uint8Array([60, 0, 0, 0]), 1, 1, 1),
   nowhere = new T.Data3DTexture(new Uint8Array([128, 128, 128, 0]), 1, 1, 1)
 still.needsUpdate = nowhere.needsUpdate = true
 
@@ -18,8 +18,10 @@ export const shared = {
   uFire: { value: nowhere },
   uOrigin: { value: new T.Vector3() },
   uSpan: { value: new T.Vector3(1, 1, 1) },
-  // Open dark, steady lamps, flames, failing lamps.
-  uGlow: { value: new T.Vector4(0.02, 0, 1, 0) },
+  // Open sky, steady lamps, flames, failing lamps.
+  uGlow: { value: new T.Vector4(0.41, 0, 1, 0) },
+  // The guns behind the horizon, through the glass of a roof.
+  uGuns: { value: 0 },
   uSky: { value: new T.Color(0.62, 0.78, 1) },
   uBulb: { value: new T.Color(1, 0.72, 0.42) },
   uFlame: { value: new T.Color(1, 0.55, 0.22) },
@@ -39,13 +41,16 @@ const air = /* glsl */ `
 uniform highp sampler3D uProbe, uFrom, uFire;
 uniform vec3 uOrigin, uSpan;
 uniform vec4 uGlow;
+uniform float uGuns;
 varying vec4 vLamps, vFlames;
 varying float vDark;
 void breathe(vec3 at, vec3 n) {
   vec3 q = (at + n * 0.2 - uOrigin) * uSpan;
   vec4 a = texture(uProbe, q);
   a.yzw *= a.yzw;
-  vDark = a.x * a.x * uGlow.x;
+  a.x *= a.x;
+  a.x *= a.x;
+  vDark = a.x * uGlow.x + max(0.0, a.x - 0.04) * uGuns;
   vLamps = vec4(texture(uFrom, q).xyz * 2.0 - 1.0, a.y * uGlow.y + a.w * uGlow.w);
   vFlames = vec4(texture(uFire, q).xyz * 2.0 - 1.0, a.z * uGlow.z);
 }
@@ -64,11 +69,12 @@ uniform sampler2D uLight, uNoise;
 uniform vec3 uSky, uBulb, uFlame, uLamp, uBeam, uEye, uHaze;
 uniform vec4 uGlow;
 uniform vec2 uCone;
-uniform float uTime, uThick;
+uniform float uTime, uThick, uGuns;
 varying vec3 vAt;
 vec3 lit(vec4 q) {
-  q.yzw *= q.yzw;
-  return uSky * (q.x * q.x * uGlow.x) + uBulb * (q.y * uGlow.y + q.w * uGlow.w) + uFlame * (q.z * uGlow.z);
+  q *= q;
+  q.x *= q.x;
+  return uSky * (q.x * uGlow.x + max(0.0, q.x - 0.04) * uGuns) + uBulb * (q.y * uGlow.y + q.w * uGlow.w) + uFlame * (q.z * uGlow.z);
 }
 // Light that the dust between the eye and a point throws back.
 vec3 dusty(vec3 colour) {
