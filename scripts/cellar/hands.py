@@ -1,15 +1,14 @@
 """What you see of yourself: python hands.py <work> [size]
 
-The right hand round a grip, the left hand round a pocket lamp or a fore-end,
-the ordnance revolver and the lamp. Game space straight away: muzzle to -Z,
-Y up, the middle of the grip at the origin.
+Two arms, the ordnance revolver and the lamp. Each arm is sculpted, painted and
+made light once, in one grip, and then carried into all the others (grips.py).
+Game space straight away: muzzle to -Z, Y up, the middle of the grip at the origin.
   -> <work>/hands.pkl, hands-colour.png, hands-normal.png
 """
 import os, pickle, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from limb import *
+from grips import *
 import atlas
-import pistol
 
 work = sys.argv[1]
 size = int(sys.argv[2]) if len(sys.argv) > 2 else 1024
@@ -23,49 +22,8 @@ def add(name, m, paint, tris, density=1.0, keep=None, group='', **kw):
 
 
 # --- hands ------------------------------------------------------------------------
-L = Limb(work + '/arm.npz')
-D = np.pi / 180
-deg = lambda q: [tuple(a * D for a in b) for b in q]
-
-
-def turned(ahead, palm, side):
-    """From the hand's own frame into the game's."""
-    x = unit(ahead)
-    y = unit(np.asarray(palm, float) - x * (np.asarray(palm, float) @ x))
-    return np.stack([x, y, np.cross(x, y) * (1 if side == 'R' else -1)], 1)
-
-
-def arm(name, side, ahead, palm, at, elbow, thumb, bends, most=None, held=None, spread=(0, 0, 0, 0), touch=None, rest=None):
-    """ahead, palm: where the fingers and the palm look; elbow: the way the arm
-    goes from the wrist; held: a solid for the fingers to close on; touch, rest:
-    where the pad of a finger or of the thumb lies on it."""
-    R, at = turned(ahead, palm, side), np.asarray(at, float)
-    flip = np.linalg.det(R) < 0
-    bends = deg(bends)
-    if held is not None:
-        v, f = held
-        held = ((v - at) @ R, f[:, ::-1] if flip else f)
-        spread = list(spread)
-        bends = L.grip(held, bends, deg(most), np.array(spread) * D)
-        for q, to in (touch or {}).items():
-            i = QS.index(q)
-            x, left = L.reach(q, held, (np.asarray(to, float) - at) @ R, [*bends[i], spread[i] * D])
-            bends[i], spread[i] = tuple(x[:3]), x[3] / D
-            print(name, q, 'reaches to', round(float(left) ** 0.5, 2), 'mm, spread', round(spread[i]), flush=True)
-        print(name, 'closed at', [tuple(int(round(a / D)) for a in q) for q in bends], flush=True)
-        if rest is not None:
-            thumb, left = L.lay(held, (np.asarray(rest, float) - at) @ R, thumb)
-            print(name, 'thumb rests to', round(float(left) ** 0.5, 2), 'mm', [np.round(q, 2).tolist() for q in thumb], flush=True)
-    way, nail, t2, t3 = thumb
-    bones, ends = L.bones(bends, (np.asarray(way, float), np.asarray(nail, float), t2 * D, t3 * D), np.asarray(elbow, float) @ R, np.array(spread) * D)
-    v, f = L.pose(bones)
-    move = lambda q: np.asarray(q) @ R.T + at
-    m = Mesh(move(v), f[:, ::-1] if flip else f)
-    ends = {k: move(q) for k, q in ends.items()}
-    ends['wrist'] = move(L.W)
-    return m, ends, bones, R
-
-
+G = Grips(work + '/arm.npz')
+L = G.L
 REST = L.lv[3]
 KNOW = dict(nail=L.nails(), crease=L.relief(6), form=L.relief(80), arm=L.share('fore'), digit=L.share(*[f'{q}{k}' for q in ('thumb',) + QS for k in '123']))
 
@@ -314,47 +272,143 @@ def lamp():
     add('lamp', m, paint, 1300, 1.15, group='lamp', cage=0.006)
 
 
-def solid_of(m):
-    """Triangles of a mesh, for the fingers to feel."""
-    f = m.f
-    return m.v, np.concatenate([f[:, [0, 1, 2]], f[f[:, 2] != f[:, 3]][:, [0, 2, 3]]])
-
-
-def rod(r, length, squash=1.0):
-    v, f = kit.lathe([(0.0001, -length / 2), (r, -length / 2), (r, length / 2), (0.0001, length / 2)], 28)
-    v = np.asarray(v)
-    return solid_of(Mesh(np.stack([v[:, 0], v[:, 1] * squash, v[:, 2]], 1), [tuple(q) if len(q) == 4 else tuple(q) + (q[-1],) for q in f]))
-
-
-# --- all of it -----------------------------------------------------------------------
-def worn(name, group, got, seed, start=0.012, tris=3000, **kw):
+# --- one skin, many grips -------------------------------------------------------------
+def worn(side, got, seed, start=0.012, tris=3600, **kw):
     """Paint an arm and dress it; nothing further up the sleeve than anyone can see."""
-    m, ends, _, _ = got
+    m, ends, *_ = got
     skin, paint = living(m, seed, **kw)
     up = (skin.v - ends['wrist']) @ unit(ends['elbow'] - ends['wrist'])
     skin = skin.keep(up[skin.f].max(1) < start + 0.035)
     paint.c, paint.r, paint.a = paint.c[skin.of], paint.r[skin.of], paint.a[skin.of]
-    add(name, skin, paint, tris, 1.3, keep=0.75 * skin.a['digit'], group=group, cage=0.003)
+    # Only the finest shade is painted on; the rest depends on what the hand holds.
+    add(side, skin, paint, tris, 1.3, keep=0.75 * skin.a['digit'], group=side, cage=0.003, ao=0.006)
     c, cp = sleeve(ends, seed, start)
-    add(name + '-sleeve', c, cp, 1000, 0.62, group=group, cage=0.006)
-    print(name, 'painted', round(time.time() - t0, 1), flush=True)
+    add(side + '-sleeve', c, cp, 1100, 0.62, group=side, cage=0.006)
+    print(side, 'painted', round(time.time() - t0, 1), flush=True)
 
 
+class Carried:
+    """Points of a thin skin, tied to the sculpt so they can follow it anywhere."""
+
+    def __init__(self, low, fine, base):
+        v, f = low
+        n = kit.normals(v, [tuple(q) for q in f])
+        c, k, at = L.spots(fine.v, fine.f, v)
+        fn = fine.normals()
+        rest = (fine.a['rest'][c] * k[..., None]).sum(1)
+        # Where two fingers touch, the nearest skin may be the neighbour's.
+        lost = np.nonzero(((fn[c] * k[..., None]).sum(1) * n).sum(1) < 0.3)[0]
+        t = tree_of(fine.v)
+        for i in lost:
+            some = [q[1] for q in t.find_n(Vector(v[i]), 60)]
+            good = [q for q in some if fn[q] @ n[i] > 0.4]
+            rest[i] = fine.a['rest'][(good or some)[0]]
+        # Neighbours in the mesh are neighbours on the hand.
+        nb = [set() for _ in v]
+        for a, b, d in f:
+            nb[a] |= {b, d}
+            nb[b] |= {a, d}
+            nb[d] |= {a, b}
+        for _ in range(4):
+            far = [i for i in range(len(v)) if np.linalg.norm(rest[i] - np.median(rest[list(nb[i])], 0)) > 0.016 + 1.5 * np.median(np.linalg.norm(v[list(nb[i])] - v[i], axis=1))]
+            for i in far:
+                home = np.median(rest[list(nb[i])], 0)
+                some = [q[1] for q in t.find_n(Vector(v[i]), 200)]
+                rest[i] = min((fine.a['rest'][q] for q in some), key=lambda r: np.linalg.norm(r - home))
+        self.c, self.k, _ = L.spots(REST[0], REST[1], rest)
+        self.off = 0
+        at, n = self.on(base)
+        self.off = ((v - at) * n).sum(1)
+        print('  tied', len(v), 'points,', len(lost), 'to the right finger,', len(far), 'doubtful, off by', np.round(1000 * np.percentile(np.linalg.norm(v - self.to(base), axis=1), (50, 95, 100)), 2).tolist(), 'mm', flush=True)
+
+    def on(self, m):
+        n = (m.normals()[self.c] * self.k[..., None]).sum(1)
+        return (m.v[self.c] * self.k[..., None]).sum(1), n / np.linalg.norm(n, axis=1, keepdims=True)
+
+    def to(self, m):
+        at, n = self.on(m)
+        return at + n * self.off[:, None]
+
+
+def shade(v, n, solids, far=0.05, rays=56):
+    """How much of the light in the air reaches each point."""
+    count, vs, fs = 0, [], []
+    for a, b in solids:
+        vs.append(a)
+        fs.append(np.asarray(b) + count)
+        count += len(a)
+    t = BVHTree.FromPolygons(np.concatenate(vs).tolist(), np.concatenate(fs).tolist())
+    k = np.arange(rays) + 0.5
+    r, a = np.sqrt(k / rays), k * 2.399963
+    d = np.stack([r * np.cos(a), r * np.sin(a), np.sqrt(1 - k / rays)], 1)
+    x = np.cross(n, np.where(np.abs(n[:, 1:2]) < 0.8, [[0, 1.0, 0]], [[1.0, 0, 0]]))
+    x /= np.linalg.norm(x, axis=1, keepdims=True)
+    y = np.cross(n, x)
+    out = np.ones(len(v))
+    for i in range(len(v)):
+        o = Vector(v[i] + n[i] * 0.0012)
+        dark = 0
+        for q in d @ np.stack([x[i], y[i], n[i]]):
+            h = t.ray_cast(o, Vector(q), far)[3]
+            if h is not None:
+                dark += 1 - h / far
+        out[i] = 1 - dark / rays
+    return out
+
+
+def around(name):
+    """What stands round the hand in a grip."""
+    side, what = name.split('.')
+    if what == 'lamp':
+        return [G.tin]
+    if what in ('shell', 'clip', 'drum', 'mag'):
+        return [G.idea(name)['held']]
+    if what == 'pan':
+        return [G.held('lewis', 'pan')]
+    if what == 'revolver':
+        return [solid_of(pistol.frame(0)), solid_of(pistol.grip(0))]
+    return [solid_of(m) for k, m in longarms.rough(dict(bolt='berthier').get(what, what)).items() if k not in ('shell', 'clip')]
+
+
+# --- all of it -----------------------------------------------------------------------
+only = os.environ.get('POSES', '').split(',') if os.environ.get('POSES') else None
 parts += pistol.pistol()
+for p in parts:
+    p['by'] = ('right',)
 print('revolver', round(time.time() - t0, 1), {p['name']: len(p['low'][1]) for p in parts}, flush=True)
 lamp()
-by = {p['name']: p['m'] for p in parts}
-gun = pistol.cast(pistol.glue([pistol.frame(0), pistol.grip(0)]), 0.0011)
-# Fist round the grip, one finger at the trigger.
-worn('right', 'revolver', arm('right', 'R', ahead=(0.0, -0.40, -0.915), palm=(-1, 0, -0.06), at=(0.0270, -0.0085, 0.016), elbow=(0.30, -0.36, 0.88),
-    thumb=((0.55, 0.68, 0.48), (-0.45, 0.45, 0.77), 14, 16), bends=[(14, 42, 22), (30, 40, 20), (30, 40, 20), (30, 40, 20)], most=[(14, 42, 22), (82, 104, 55), (84, 100, 55), (84, 96, 55)],
-    held=solid_of(gun), spread=(0, 0, 2, 6), touch=dict(index=(0.002, 0.0235, -0.0485)), rest=(-0.0198, 0.0445, -0.0120)), 1, soot=0.5)
-# Thumb over the top of the lamp, fingers round its front, clear of the lens.
-worn('left', 'lamp', arm('left', 'L', ahead=(0.10, 0.02, -0.99), palm=(1, 0, 0.1), at=(-0.050, 0.012, 0.006), elbow=(-0.30, -0.40, 0.86),
-    thumb=((0.50, 0.62, 0.60), (-0.1, -0.35, 0.93), 10, 10), bends=[(20, 20, 10)] * 4, most=[(80, 72, 42)] * 4, held=solid_of(by['lamp']), spread=(-6, 0, 2, 6)), 2)
-# Under a fore-end: the wood lies in the palm, the thumb along its near side.
-worn('under', 'under', arm('under', 'L', ahead=(0.62, 0.38, -0.68), palm=(-0.05, 1, 0.05), at=(-0.004, -0.032, 0.012), elbow=(-0.34, -0.52, 0.78),
-    thumb=((0.62, 0.42, 0.66), (-0.45, 0.1, 0.88), 8, 10), bends=[(15, 15, 8)] * 4, most=[(60, 75, 45)] * 4, held=rod(0.0175, 0.5), spread=(0, 0, 2, 4)), 3)
+parts[-1]['by'] = ('left',)
+G.tin = solid_of(parts[-1]['m'])
+base = dict(right=G.pose('right.revolver'), left=G.pose('left.lamp'))
+worn('right', base['right'], 1, soot=0.5)
+worn('left', base['left'], 2)
 print('sculpted', round(time.time() - t0, 1), [(p['name'], len(p['m'].f)) for p in parts], flush=True)
 atlas.finish(parts, size, f'{work}/hands', None, None, cage=0.008, reach=0.012, margin=8, ao=0.05)
-pickle.dump([dict(name=p['name'], group=p['group'], v=p['v'], f=p['f'], uv=p['uv'], n=p['n']) for p in parts], open(f'{work}/hands.pkl', 'wb'))
+by = {p['name']: p for p in parts}
+plain = lambda p: dict(name=p['name'], group=p['group'], v=p['v'], f=p['f'], uv=p['uv'], n=p['n'])
+out = dict(things=[plain(p) for p in parts if p['group'] not in base], sides={})
+for side, names in (('right', RIGHT), ('left', LEFT)):
+    skin, wool = by[side], by[side + '-sleeve']
+    tied = Carried((skin['v'], skin['f']), skin['m'], base[side][0])
+    frame = lambda got: (got[3] @ got[2]['fore'][0], got[1]['wrist'])
+    M0, w0 = frame(base[side])
+    f = np.concatenate([skin['f'], wool['f'] + len(skin['v'])])
+    poses = {}
+    for what in names:
+        name = f'{side}.{what}'
+        if only and what not in only and what not in ('revolver', 'lamp'):
+            continue
+        got = G.pose(name)
+        M, w = frame(got)
+        v = np.concatenate([tied.to(got[0]), (wool['v'] - w0) @ (M @ np.linalg.inv(M0)).T + w])
+        n = kit.normals(v, [tuple(q) for q in f])
+        # Shade from the thing in the hand, the hand itself and the cuff.
+        k = len(skin['v'])
+        o = shade(v, n, around(name) + [(v, f)])
+        R = got[3] @ np.diag([1, 1, np.sign(np.linalg.det(got[3]))])
+        poses[what] = dict(v=(v - got[4]) @ R, n=n @ R, shade=o, at=got[4], R=R)
+        l0, l = (np.linalg.norm(q[f[:, 0]] - q[f[:, 1]], axis=1) for q in (poses[names[0]]['v'], poses[what]['v']))
+        print('  ', name, 'stretched', round(float((l / np.maximum(l0, 1e-4)).max()), 1), 'light', round(float(o.mean()), 2), round(time.time() - t0, 1), flush=True)
+    out['sides'][side] = dict(f=f, uv=np.concatenate([skin['uv'], wool['uv']]), skin=len(skin['f']), poses=poses)
+pickle.dump(out, open(f'{work}/hands.pkl', 'wb'))
+print('done', round(time.time() - t0, 1), flush=True)

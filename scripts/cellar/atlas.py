@@ -1,7 +1,8 @@
 """From sculpted parts to a thin mesh with one picture: shared by dead.py and hands.py.
 
 A part is a dict: name, m (Mesh), p (Paint), tris, density, keep (vertex weight
-that slows the thinning down). `finish` fills in v, f, uv, n, eye.
+that slows the thinning down), group (what throws shade on it), by (other groups
+that do), ao (how far shade reaches). `finish` fills in v, f, uv, n, eye.
 """
 import pickle, time
 from flesh import *
@@ -174,9 +175,10 @@ def finish(parts, size, path, weigh=None, fine=None, cage=0.02, reach=0.05, marg
             for ob in bpy.data.objects:
                 ob.select_set(False)
             for h, q in zip(highs, parts):
-                h.hide_render = h is not hi and (what != 'AO' or q.get('group') != p.get('group'))
+                h.hide_render = h is not hi and (what != 'AO' or q.get('group') not in (p.get('group'), *p.get('by', ())))
             if paint:
                 hi.data.materials[0] = show[paint]
+            world.light_settings.distance = p.get('ao', ao)
             lo.hide_render = False
             hi.select_set(True)
             lo.select_set(True)
