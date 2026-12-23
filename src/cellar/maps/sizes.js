@@ -12,7 +12,7 @@ export const sizes = {
   pew: [2.6, 0.62, 0.95], altar: [2, 0.8, 1], rocker: [0.7, 0.95, 1.1], stove: [0.56, 0.56, 1.6], jars: [1.7, 0.4, 2.05],
   bucket: null, sheet: null, papers: null, lantern: null, candles: null, bust: [0.5, 0.5, 1.5], copper: [1.1, 1.1, 1.1],
   basket: [0.66, 0.46, 0.4], rubble: null, bag: null, crutch: null, body: null, cloth: null,
-  locker: [1.04, 0.42, 2.06], hatch: [1.16, 0.3, 2.3], tonic: [0.62, 0.28, 1.95], phone: null, tuner: [2.1, 0.78, 1.5],
+  locker: [1.04, 0.42, 2.06], hatch: [1.16, 0.3, 2.3], tonic: [0.62, 0.28, 1.95], phone: null, slot: null, tuner: [2.1, 0.78, 1.5],
   press: [3, 2.2, 3.4], pillar: [0.34, 0.34, 7.2], belt: [4.6, 0.86, 1], cart: [1.06, 1.7, 1.2], sacks: [1.6, 1.1, 1.05], pan: [2.9, 2.9, 4.4], wagon: [2.7, 7.4, 3.5], buffer: [2.2, 0.8, 1.1],
   scale: [0.8, 1.1, 1.3], safe: [0.84, 0.7, 1.4], counter: [3.2, 0.7, 1.12], kiln: [3.2, 3.2, 4.5], lime: [2.4, 1.4, 0.5], bones: [2.6, 1.8, 0.8], filter: [1.24, 1.24, 3.1], hook: null, pipes: null,
 }

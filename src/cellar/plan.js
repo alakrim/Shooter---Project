@@ -55,8 +55,10 @@ function build(m) {
     ...m.props,
     ...lockers.map((v) => ({ kind: 'locker', room: v.room, x: v.x, z: v.z, turn: v.turn })),
     ...hatches.map((v) => ({ kind: 'hatch', room: v.room, x: v.x, z: v.z, turn: v.turn })),
-    ...tonics.map((v) => ({ kind: 'tonic', room: v.room, x: v.x, z: v.z, turn: v.turn })),
+    ...tonics.map((v) => ({ kind: 'tonic', what: v.kind, room: v.room, x: v.x, z: v.z, turn: v.turn })),
     ...phones.map((v) => ({ kind: 'phone', room: v.room, x: v.x, z: v.z, turn: v.turn })),
+    // Either side of a door that costs something.
+    ...ways.filter((d) => d.price).flatMap(slots),
     ...(tuner ? [{ kind: 'tuner', room: tuner.room, x: tuner.x, z: tuner.z, turn: tuner.turn }] : []),
   ])
   for (const p of props) footprint(p)
@@ -93,6 +95,13 @@ function gap(d) {
   d.x = (d.x0 + d.x1) / 2
   d.z = (d.z0 + d.z1) / 2
   return d
+}
+// The slot hangs on the wall beside it, to the right of whoever stands there.
+function slots(d) {
+  const side = (room, k) =>
+    d.axis === 'x' ? { kind: 'slot', room, x: k > 0 ? d.x1 : d.x0, z: d.z + k * -(d.w / 2 + 0.36), turn: k > 0 ? 90 : 270 } : { kind: 'slot', room, x: d.x + k * (d.w / 2 + 0.36), z: k > 0 ? d.z1 : d.z0, turn: k > 0 ? 0 : 180 }
+  const west = d.axis === 'x' ? roomOf[d.a].x1 < roomOf[d.b].x1 : roomOf[d.a].z1 < roomOf[d.b].z1
+  return [side(west ? d.a : d.b, -1), side(west ? d.b : d.a, 1)]
 }
 function footprint(p) {
   const size = sizes[p.kind]

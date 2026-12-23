@@ -9,6 +9,7 @@ import bpy
 import numpy as np
 from mathutils import Vector, noise
 from shape import Model, cloth_over, ground, merged, rot, solid_cloth, turn
+import plant
 
 P = json.load(open(sys.argv[1]))
 HAVEN, work = sys.argv[2], sys.argv[3]
@@ -1098,7 +1099,8 @@ KINDS = {
     'door': (lambda: leaf(1.08, 2.08), None), 'swing': (lambda: leaf(0.94, 2.27, True), None), 'iron1': (lambda: plate(0.98, 1.98, True), None), 'iron15': (lambda: plate(1.48, 2.18), None), 'iron09': (lambda: plate(0.89, 2.28), None),
     'gateL': (lambda: bars(1.09, 2.3, 0), None), 'gateR': (lambda: bars(1.09, 2.3, 1), None), 'heap': (heap, None), 'plank': (plank, None), 'cage': (cage, None), 'lattice': (lattice, None), 'bulb': (bulb, None), 'operating': (operating, None),
 }
-FLOORLESS = {'plank', 'bulb', 'operating', 'door', 'swing', 'iron1', 'iron15', 'iron09', 'gateL', 'gateR', 'lattice', 'cage', 'papers'}
+KINDS.update(plant.KINDS)
+FLOORLESS = plant.FLOORLESS | {'plank', 'bulb', 'operating', 'door', 'swing', 'iron1', 'iron15', 'iron09', 'gateL', 'gateR', 'lattice', 'cage', 'papers'}
 
 
 def place():
@@ -1118,6 +1120,8 @@ def place():
             k += 'C'
         elif k == 'sinks' and b.get('short'):
             k = 'sinksS'
+        elif k == 'tonic':
+            k += '-' + b['what']
         out[k].append(dict(id=b['id'], room=b['room'], x=b['x'], z=b['z'], y=b.get('y') or 0, turn=b['turn'], scale=b.get('scale') or 1))
     for r in P['rooms']:
         out['runs-' + r['id']] = [dict(room=r['id'], x=0, z=0, y=0, turn=0, scale=1)]
