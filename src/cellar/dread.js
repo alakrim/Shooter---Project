@@ -1,13 +1,15 @@
 import { cage, call, each, engine, holes, machine, map, spots, ways } from './plan.js'
 import { ahead, cell, cellOf, centre, cols, doorOf, flow, limit, ray, reached, roomAt, rows, sees, shut, walkable } from './ground.js'
-import { bearing, clamp, distance, lampAt, lit, seen, step, tell, wrap } from './senses.js'
+import { bearing, clamp, distance, lampAt, lit, seen, step, tell, upright, wrap } from './senses.js'
 
 // What the house does to you while nobody is trying to kill you. Small sounds
 // all the time; now and then something that can be seen. None of it hurts.
 // All of it comes out of the seed, like everything else in the rules.
+// With two of them down there it is meant for one at a time. What walks, what
+// breathes and what leaves wet feet is there for him alone.
 const { PI, abs, cos, floor, hypot, max, min, sin } = Math
 
-export const calm = () => ({ next: 13, omen: 7, last: '', heard: '', used: {}, act: null, search: null })
+export const calm = () => ({ man: 0, next: 13, omen: 7, last: '', heard: '', used: {}, act: null, search: null })
 
 let doorways
 each(() => (doorways = ways.map((w, id) => ({ ...w, id }))))
@@ -382,7 +384,7 @@ const turns = {
     },
   },
 }
-const nobody = (s, w) => hypot(s.p.x - w.x, s.p.z - w.z) < 1.3 || s.dead.some((u) => u.hp > 0 && distance(u, w) < 1.3) || s.chairs.some((c) => distance(c, w) < 1)
+const nobody = (s, w) => s.men.some((p) => hypot(p.x - w.x, p.z - w.z) < 1.3) || s.dead.some((u) => u.hp > 0 && distance(u, w) < 1.3) || s.chairs.some((c) => distance(c, w) < 1)
 export const kinds = Object.keys(turns)
 
 // Small things that are not there when you look again.
@@ -398,6 +400,15 @@ function omens(s) {
   tell(s, 'omen', { what, x: s.p.x + sin(a) * 7, z: s.p.z - cos(a) * 7 })
 }
 
+// Whose turn it is to be frightened.
+export function victim(s) {
+  const f = s.fear
+  if (s.men.length > 1 && !s.nine && !f.act && !f.search && (s.time >= f.next || !upright(s.men[f.man]))) {
+    const list = s.men.filter(upright)
+    if (list.length) f.man = pick(s, list).id
+  }
+  return s.men[f.man]
+}
 // `force` makes one happen now, for the tests and for whoever takes pictures.
 export function haunt(s, force) {
   const f = s.fear

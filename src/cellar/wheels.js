@@ -1,6 +1,6 @@
 import { move } from './ground.js'
 import { each, props } from './plan.js'
-import { distance, step, tell, wrap } from './senses.js'
+import { distance, step, tell, upright, wrap } from './senses.js'
 
 // The wheelchairs are the only furniture that moves. Whoever walks into one
 // pushes it: you, one of them, or somebody you do not see.
@@ -37,7 +37,7 @@ function shove(s, c, who, mine) {
 export function wheels(s) {
   let noise = null
   for (const c of s.chairs) {
-    if (distance(c, s.p) < gap) shove(s, c, s.p, true)
+    for (const p of s.men) if (upright(p) && distance(c, p) < gap) shove(s, c, p, true)
     for (const u of s.dead) if (u.hp > 0 && u.high < 0.5 && u.state !== 'sleep' && Math.abs(u.x - c.x) < gap && Math.abs(u.z - c.z) < gap) shove(s, c, u, false)
     const v = hypot(c.vx, c.vz)
     if (v < 0.02 && Math.abs(c.spin) < 0.01) {

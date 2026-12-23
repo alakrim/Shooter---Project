@@ -2,15 +2,16 @@ import { cage, call, engine, gaps, holes, machine, map, props, rooms, spots, sta
 import { ahead, body, cellOf, cols, doorOf, flow, limit, move, open, ray, reached, roomAt, rows, sees, shut, walkable } from './ground.js'
 import { club, stats } from './arms.js'
 import { notes as papers } from './notes.js'
-import { clamp, distance, eye, lampAt, lit, seen, step, tell, wrap } from './senses.js'
-import { calm, haunt, sitting } from './dread.js'
+import { anyone, as, clamp, distance, eye, inside, lampAt, lit, seen, step, tell, upright, wrap } from './senses.js'
+import { calm, haunt, sitting, victim } from './dread.js'
 import { deal, earn, fresh, pay, purse, trade, wares } from './trade.js'
 import { standing, wheels } from './wheels.js'
 
 // Everything that happens in the cellar, sixty times a second and without a
-// screen. The view reads this state; it never changes it.
+// screen. The view reads this state; it never changes it. One man goes down,
+// or two: `s.men`, and `s.p` is the one the rules are about just now.
 const { PI, abs, atan2, cos, exp, floor, hypot, max, min, round, sin, sqrt } = Math
-export { distance, eye, lampAt, lit, step }
+export { as, distance, eye, lampAt, lit, step, upright }
 const far = { x: -200, z: -200 }
 
 function random(seed) {
@@ -38,7 +39,7 @@ export const part = { head: 1, armL: 2, armR: 4, legL: 8, legR: 16 }
 const limbs = ['head', 'armL', 'armR', 'legL', 'legR']
 
 // Who comes in a round, in order. The first ones teach you the new one.
-export function wave(n, rng = () => 0.5) {
+export function wave(n, rng = () => 0.5, men = 1) {
   const count = {
     walker: min(18, 3 + round(n * 1.7)),
     crawler: n < 2 ? 0 : min(9, 1 + floor((n - 2) * 0.9)),
@@ -47,7 +48,8 @@ export function wave(n, rng = () => 0.5) {
     stoker: n >= 5 && n % 3 === 2 ? 1 + floor(n / 9) : 0,
   }
   const rest = []
-  for (const [k, c] of Object.entries(count)) for (let i = 0; i < c; i++) rest.push(k)
+  // For two men more of them, but not twice as many.
+  for (const [k, c] of Object.entries(count)) for (let i = 0; i < (men > 1 && k !== 'stoker' ? round(c * 1.6) : c); i++) rest.push(k)
   for (let i = rest.length - 1; i > 0; i--) {
     const j = floor(rng() * (i + 1))
     ;[rest[i], rest[j]] = [rest[j], rest[i]]
@@ -61,7 +63,7 @@ export function wave(n, rng = () => 0.5) {
 }
 // How long it takes to get up.
 export const rising = 2.5
-export const together = (n) => min(10, 3 + n)
+export const together = (n, men = 1) => (men > 1 ? min(13, 5 + round(n * 1.2)) : min(10, 3 + n))
 
 // How somebody lies on a bed or a floor. On his back he looks at his own feet,
 // on his face the way his head points.
@@ -85,20 +87,36 @@ export function rise(s, kind, x, z, state, more = {}) {
 }
 
 // --- the game ----------------------------------------------------------------
-export function create(seed = floor(Math.random() * 2 ** 32)) {
+const newcomer = (id, at) => ({
+  id, ...at, pitch: 0, vx: 0, vz: 0, hp: 100, breath: 1, spent: false, lamp: true, cell: 1, cells: 0, dressings: 1, slot: 0, cd: 0, load: 0, swing: 0, swap: 0,
+  full: 100, money: pay.start, earned: 0, paid: 0, tonics: {}, guns: [{ ...fresh('revolver'), spare: 24 }], moving: 0, running: false, bob: 0, hurt: -9, spared: -9, by: null, dark: 0, act: null,
+  // Seconds left on the floor; the time he was lost; who is bent over him.
+  down: 0, out: 0, helped: -9, killed: 0, shots: 0, hits: 0, offer: null,
+})
+// The second one stands next to the first.
+function arrival(id) {
+  if (!id) return start
+  for (const d of [0.9, 1.2, 1.5, 0.7]) for (const a of [PI / 2, -PI / 2, PI, 2.4, -2.4, 0.8, -0.8, 0]) {
+    const x = start.x + sin(start.yaw + a) * d,
+      z = start.z - cos(start.yaw + a) * d
+    if (open(x, z) && ray(start.x, 0.5, start.z, x - start.x, 0, z - start.z, 1) >= 1) return { ...start, x, z }
+  }
+  return start
+}
+export function create(seed = floor(Math.random() * 2 ** 32), men = 1) {
   const rng = random(seed)
   serial = 0
   const s = {
     seed, rng, tick: 0, time: 0, round: 0, phase: 'quiet', until: 46, queue: [], next: 0, killed: 0, shots: 0, hits: 0, over: null,
-    p: {
-      ...start, pitch: 0, vx: 0, vz: 0, hp: 100, breath: 1, spent: false, lamp: true, cell: 1, cells: 0, dressings: 1, slot: 0, cd: 0, load: 0, swing: 0, swap: 0,
-      full: 100, money: pay.start, earned: 0, paid: 0, tonics: {}, guns: [{ ...fresh('revolver'), spare: 24 }], moving: 0, running: false, bob: 0, hurt: -9, spared: -9, by: null, dark: 0, act: null,
-    },
+    p: null, men: Array.from({ length: men }, (_, id) => newcomer(id, arrival(id))),
     doors: ways.map((d) => ({ open: d.kind === 'arch', broken: d.kind === 'arch', barred: d.barred ?? 0, locked: !!(d.power || d.cell || d.price), price: d.price ?? 0, hp: { iron: 320, gate: 240, double: 130, heap: 1 }[d.kind] ?? 100, swing: d.kind === 'arch' ? 1 : 0 })),
     holes: holes.map((h, i) => ({ boards: i < 3 ? 3 : 1 + floor(rng() * 4), busy: 0 })),
     spots: spots.map(() => ({ open: false, item: null, at: 0 })),
-    dead: [], events: [], fuses: 0, power: false, tone: true, lift: 'dead', liftAt: 0, notes: 0, field: new Uint16Array(cols * rows), sister: { next: 0 }, noise: 0, chairs: standing(), fear: calm(), nine: null, out: 0, cells: [], shop: purse(),
+    dead: [], events: [], fuses: 0, power: false, tone: true, lift: 'dead', liftAt: 0, notes: 0, field: null, fields: [], sister: { next: 0 }, noise: 0, chairs: standing(), fear: calm(), nine: null, out: 0, cells: [], shop: purse(),
   }
+  s.p = s.men[0]
+  s.fields = s.men.map(() => new Uint16Array(cols * rows))
+  s.field = s.fields[0]
   // Three fuses in three rooms. One of them is always behind something that
   // has to be paid for first.
   for (const from of map.fuses) {
@@ -113,11 +131,12 @@ export function create(seed = floor(Math.random() * 2 ** 32)) {
       rise(s, 'walker', b.x, b.z, 'sleep', { yaw: l.yaw, prone: l.prone, bed: l.y, y: l.y, prop: b.id })
     }
   }
-  flow(s.field, s.p.x, s.p.z, s.doors)
+  for (const m of s.men) flow(s.fields[m.id], m.x, m.z, s.doors)
   return s
 }
 
 function loud(s, x, z, r) {
+  if (s.guest) return
   s.noise = max(s.noise, r)
   for (const u of s.dead) if (u.state === 'sleep' && hypot(u.x - x, u.z - z) < r * 0.45 && comes(s, u)) wake(s, u)
 }
@@ -125,7 +144,7 @@ function loud(s, x, z, r) {
 // floor under a table is no place to walk, so look around it as well.
 function comes(s, u) {
   if (['dig', 'tear', 'climb', 'drop'].includes(u.state)) return true
-  for (let i = -5; i <= 5; i++) for (let j = -5; j <= 5; j++) if (reached(s.field, u.x + i * 0.25, u.z + j * 0.25)) return true
+  for (let i = -5; i <= 5; i++) for (let j = -5; j <= 5; j++) if (inside(s, u.x + i * 0.25, u.z + j * 0.25)) return true
   return false
 }
 function wake(s, u) {
@@ -170,10 +189,41 @@ export function hurt(s, amount, from) {
   }
   if (p.hp <= 0) {
     p.hp = 0
+    p.slain = from?.kind ?? null
+    if (s.men.some((m) => m !== p && upright(m))) return fall(s, p)
     s.over = 'dead'
-    s.by = from?.kind ?? null
+    s.by = p.slain
     tell(s, 'over', { how: 'dead' })
   }
+}
+
+// --- the other one -----------------------------------------------------------
+// Whoever goes down while the other still stands is not dead yet. He lies
+// there with his lamp and his pistol until somebody kneels next to him.
+export const bleeds = 45
+const mends = 3.4
+function fall(s, p) {
+  Object.assign(p, { down: bleeds, load: 0, swing: 0, vx: 0, vz: 0, running: false, moving: 0, helped: -9 })
+  const side = p.guns.findIndex((g) => stats(g).side)
+  if (side >= 0) p.slot = side
+  tell(s, 'down', { x: p.x, z: p.z, who: p.slain })
+}
+function lift(s, man) {
+  Object.assign(man, { down: 0, hp: 45, hurt: s.time, by: null, spared: s.time + 2, swap: 0.6 })
+  tell(s, 'up', { x: man.x, z: man.z, man: man.id, by: s.p.id })
+}
+// The Bureau pays for every tag. It does not ask whose.
+function lose(s, p) {
+  Object.assign(p, { down: 0, out: s.time, act: null, offer: null })
+  tell(s, 'lost', { x: p.x, z: p.z })
+  for (const m of s.men) if (upright(m)) as(s, m, () => earn(s, pay.kill, 'tag'))
+}
+// He wakes up where he came in. Nobody has told him how he got there.
+function wakes(s, p) {
+  const { id, money, earned, paid, killed, shots, hits } = p
+  Object.assign(p, newcomer(id, arrival(id)), { money: round(money / 100) * 50, earned, paid, killed, shots, hits, spared: s.time + 3 })
+  flow(s.fields[id], p.x, p.z, s.doors)
+  tell(s, 'back', { x: p.x, z: p.z })
 }
 
 // --- what a hand can reach ---------------------------------------------------
@@ -181,12 +231,12 @@ export function hurt(s, amount, from) {
 export function reachable(s) {
   const p = s.p,
     best = { score: 0.62, it: null }
-  const offer = (x, z, it, reach = 1.5, wide = 0.95) => {
+  const offer = (x, z, it, reach = 1.5, wide = 0.95, weight = 1) => {
     const d = hypot(x - p.x, z - p.z)
     if (d > reach) return
     const off = d < 0.35 ? 0 : abs(wrap(atan2(x - p.x, p.z - z) - p.yaw))
     if (off > wide) return
-    const score = d * 0.32 + off * 0.3
+    const score = (d * 0.32 + off * 0.3) * weight
     if (score < best.score) Object.assign(best, { score, it })
   }
   ways.forEach((w, id) => {
@@ -211,7 +261,12 @@ export function reachable(s) {
   })
   if (!s.power) offer(engine.x, engine.z, s.fuses < 3 ? { kind: 'none', need: 0, text: map.goal.lacks[s.fuses] } : { kind: 'start', need: 4, text: map.goal.start }, 1.8)
   else if (s.tone) offer(machine.x, machine.z, { kind: 'stop', need: 5, text: map.goal.stop }, 1.8)
-  if (s.power && s.lift === 'here') offer(cage.x, cage.z, { kind: 'leave', need: 1.6, text: map.goal.go }, 2)
+  for (const m of s.men) if (m !== p && m.down) offer(m.x, m.z, { kind: 'help', id: m.id, need: mends * (p.tonics.steady ? 0.62 : 1), text: 'Help your comrade up' }, 1.7, 1.3, 0.3)
+  if (s.power && s.lift === 'here') {
+    const others = s.men.filter((m) => m !== p)
+    if (others.some((m) => upright(m) && distance(m, cage) > 2.8)) offer(cage.x, cage.z, { kind: 'none', need: 0, text: 'Not without your comrade' }, 2)
+    else offer(cage.x, cage.z, others.some((m) => !upright(m)) ? { kind: 'leave', need: 4, text: 'Go without your comrade' } : { kind: 'leave', need: 1.6, text: map.goal.go }, 2)
+  }
   if (s.power && s.lift === 'dead') offer(call.x, call.z, { kind: 'call', need: map.call ? 0.6 : 0, text: map.goal.call }, 2)
   return best.it
 }
@@ -244,7 +299,10 @@ function loot(s, id) {
 function perform(s, it) {
   const p = s.p,
     d = s.doors[it.id]
+  // Whose hands are somewhere else only sees them move; see pair.js.
+  if (s.guest) return
   if (deal(s, it)) return
+  if (it.kind === 'help') return lift(s, s.men[it.id])
   if (it.kind === 'pry') {
     d.barred = 0
     d.open = true
@@ -273,7 +331,7 @@ function perform(s, it) {
     tell(s, 'power', { x: engine.x, z: engine.z })
     loud(s, p.x, p.z, 40)
     // It wakes the house.
-    s.queue.push(...wave(max(3, s.round), s.rng).slice(0, 7))
+    s.queue.push(...wave(max(3, s.round), s.rng, s.men.length).slice(0, s.men.length > 1 ? 11 : 7))
     s.phase = 'wave'
   }
   if (it.kind === 'stop') {
@@ -288,7 +346,7 @@ function perform(s, it) {
     s.lift = 'coming'
     s.liftAt = s.time + (s.tone ? 75 : 45)
     // However early you are, the way out is the worst of it.
-    s.queue.push(...wave(max(5, s.round + 1), s.rng).slice(0, 9 + max(3, s.round)))
+    s.queue.push(...wave(max(5, s.round + 1), s.rng, s.men.length).slice(0, (9 + max(3, s.round)) * (s.men.length > 1 ? 1.5 : 1)))
     if (s.phase === 'quiet') s.phase = 'wave'
     const who = ['runner', 'dodger', 'crawler', 'runner']
     s.cells = ways.flatMap((w, id) => (w.cell && s.doors[id].locked ? [{ id, kind: who.splice(floor(s.rng() * who.length), 1)[0] }] : []))
@@ -297,6 +355,7 @@ function perform(s, it) {
   }
   if (it.kind === 'leave') {
     s.over = s.tone ? 'out' : 'done'
+    s.gone = s.men.filter(upright).map((m) => m.id)
     tell(s, 'over', { how: s.over })
   }
 }
@@ -357,6 +416,10 @@ function trace(s, o, d, reach, magnet) {
 const worth = { head: 3.1, chest: 1, armL: 0.6, armR: 0.6, legL: 0.7, legR: 0.7 }
 export function wound(s, u, name, damage, d, how = 'shot', point = null) {
   if (u.hp <= 0) return
+  if (s.guest) return
+  u.by = s.p.id
+  // Whoever hurts him has him.
+  if (s.men.length > 1 && upright(s.p)) Object.assign(u, { of: s.p.id, grudge: s.time + 4 })
   const at = { id: u.id, x: u.x, z: u.z, part: name, dx: d[0], dy: d[1], dz: d[2], how, who: u.kind }
   if (point) Object.assign(at, { px: point[0], y: point[1], pz: point[2] })
   // Boiler plate, front and head. The back is only a man's back.
@@ -412,7 +475,10 @@ function die(s, u, dx, dz, how) {
   u.dx = dx
   u.dz = dz
   if (u.hole !== undefined) s.holes[u.hole].busy = max(0, s.holes[u.hole].busy - 1)
-  if (how !== 'tone') s.killed++
+  if (how !== 'tone') {
+    s.killed++
+    s.p.killed++
+  }
   tell(s, 'kill', { id: u.id, x: u.x, z: u.z, how, who: u.kind, part: how === 'tone' ? null : u.last, side: !!stats(s.p.guns[s.p.slot]).side })
 }
 function fire(s, input) {
@@ -421,11 +487,15 @@ function fire(s, input) {
     a = stats(g)
   g.ammo--
   s.shots++
+  p.shots++
   p.cd = a.every
-  const tight = input.aim ? 0.35 : 1 + p.moving * 0.8
-  const o = [p.x, eye, p.z]
+  // What has been fired once is not fired again when his steps are gone over.
+  if (s.again) return
+  const tight = p.down ? 1.5 : input.aim ? 0.35 : 1 + p.moving * 0.8
+  const o = [p.x, p.down ? low : eye, p.z]
   tell(s, 'shot', { gun: g.id, x: p.x, z: p.z })
   loud(s, p.x, p.z, a.flame ? 9 : a.horn ? 40 : 22)
+  if (s.guest && (a.flame || a.horn)) return
   if (a.flame) return burn(s, a)
   if (a.horn) return blow(s, a)
   const struck = new Map()
@@ -447,10 +517,25 @@ function fire(s, input) {
     }
     if (left > 0 && stop < 40) tell(s, 'spark', { x: o[0] + d[0] * stop, y: o[1] + d[1] * stop, z: o[2] + d[2] * stop, dx: d[0], dy: d[1], dz: d[2] })
   }
-  if (any) s.hits++
-  for (const v of struck.values()) wound(s, v.u, v.name, v.damage, v.d, 'shot', [0, 1, 2].map((i) => o[i] + v.d[i] * max(0, v.t - 0.1)))
+  let marks = [...struck.values()].map((v) => ({ ...v, at: [0, 1, 2].map((i) => o[i] + v.d[i] * max(0, v.t - 0.1)) }))
+  // On his own screen he has hit them where he saw them. That is what counts.
+  if (s.guest) {
+    input.struck = marks.map(({ u, name, damage, d, at }) => ({ id: u.id, name, damage, d, at }))
+    for (const { u, name, d, at } of marks) tell(s, 'flesh', { id: u.id, x: u.x, z: u.z, part: name, dx: d[0], dy: d[1], dz: d[2], how: 'shot', who: u.kind, px: at[0], y: at[1], pz: at[2], plate: u.kind === 'stoker' && ['chest', 'head'].includes(name) && d[0] * sin(u.yaw) - d[2] * cos(u.yaw) <= 0.25 })
+    return
+  }
+  if (input.struck) {
+    marks = input.struck.map((v) => ({ ...v, u: s.dead.find((u) => u.id === v.id) })).filter((v) => v.u)
+    any = marks.length > 0
+  }
+  if (any) hits(s)
+  for (const v of marks) wound(s, v.u, v.name, v.damage, v.d, 'shot', v.at)
   // Those who saw the flash and were not hit get out of the way.
   for (const u of s.dead) if (u.kind === 'dodger' && u.state === 'hunt' && u.calm <= 0 && distance(u, p) < 12 && s.rng() < 0.5) sidestep(s, u)
+}
+function hits(s) {
+  s.hits++
+  s.p.hits++
 }
 // Everybody in front of you as far as `reach`, and how far out of the middle.
 function before(s, reach) {
@@ -470,11 +555,11 @@ function burn(s, a) {
     u.fire = s.time + 3.2
     wound(s, u, 'chest', a.damage * clamp(1.3 - d / a.flame, 0.35, 1), from(s.p, u, d), 'burn', [u.x, 1.2, u.z])
   }
-  if (any) s.hits++
+  if (any) hits(s)
 }
 function smoulder(s, u) {
   if (!(u.fire > s.time) || s.tick % 15) return
-  wound(s, u, 'chest', 6 + u.full * 0.035, [0, 0, 0], 'burn', [u.x, 1.1, u.z])
+  as(s, s.men[u.by ?? 0], () => wound(s, u, 'chest', 6 + u.full * 0.035, [0, 0, 0], 'burn', [u.x, 1.1, u.z]))
 }
 // The note, turned inside out. Whatever hears it from the front comes apart.
 function blow(s, a) {
@@ -486,30 +571,33 @@ function blow(s, a) {
     wound(s, u, 'chest', a.damage * clamp(1.4 - d / a.horn, 0.35, 1), way, 'horn', [u.x, 1.25, u.z])
     if (u.hp > 0 && u.kind !== 'matron') Object.assign(u, { state: 'reel', t: -0.5, y: 0, kx: way[0] * 20, kz: way[2] * 20 })
   }
-  if (any) s.hits++
+  if (any) hits(s)
 }
 const beside = (s) =>
   s.dead.filter((u) => u.hp > 0 && !['dig', 'sleep'].includes(u.state) && u.high < 0.5 && distance(u, s.p) < club.reach && abs(wrap(atan2(u.x - s.p.x, s.p.z - u.z) - s.p.yaw)) < 0.8)
 export const inReach = (s) => beside(s).length > 0
 
 // --- one step ----------------------------------------------------------------
+// With two men `input` is a list: what each of them does. The second may have
+// done several things since the last step, or nothing yet.
 export function advance(s, input = {}) {
   s.events.length = 0
   if (s.over) return
   s.tick++
   s.time += step
   s.noise *= 0.97
-  player(s, input)
+  const orders = Array.isArray(input) ? input : [input]
+  for (const m of s.men) for (const one of [orders[m.id] ?? {}].flat()) if (!s.over) as(s, m, () => (m.out ? absent(s) : player(s, one)))
   if (s.over) return
-  if (s.tick % 12 === 0) flow(s.field, s.p.x, s.p.z, s.doors)
+  for (const m of s.men) if (!m.out && (s.tick + m.id * 6) % 12 === 0) flow(s.fields[m.id], m.x, m.z, s.doors)
   director(s)
-  haunt(s)
+  as(s, victim(s), () => haunt(s))
   for (const u of s.dead) {
     u.t += step
     u.cd = max(0, u.cd - step)
     u.calm = max(0, u.calm - step)
     if (u.hp > 0 && u.fire) smoulder(s, u)
-    if (u.hp > 0) think(s, u)
+    if (u.hp > 0) as(s, prey(s, u), () => think(s, u))
   }
   crowd(s)
   const rolled = wheels(s)
@@ -524,11 +612,35 @@ export function advance(s, input = {}) {
   // Bodies stay a while, then only while somebody is looking.
   if (s.tick % 60 === 0) {
     const cold = s.dead.filter((u) => u.hp <= 0)
-    s.dead = s.dead.filter((u) => u.hp > 0 || u.t < 3 || (cold.length < 12 && u.t < 60) || seen(s, u))
+    s.dead = s.dead.filter((u) => u.hp > 0 || u.t < 3 || (cold.length < 12 && u.t < 60) || anyone(s, () => seen(s, u)))
   }
 }
-function player(s, input) {
+// Which of the two he wants: the one with the shorter way, and not the one who
+// lies there already. He does not change his mind at every step.
+function prey(s, u) {
+  if (s.men.length === 1) return s.p
+  const now = s.men[u.of]
+  if (now && upright(now) && (u.grudge > s.time || (s.tick + u.id * 7) % 40 || !['hunt', 'sleep', 'dig', 'rise'].includes(u.state))) return now
+  let best = null
+  for (const m of s.men) {
+    if (!upright(m)) continue
+    const way = s.fields[m.id][cellOf(u.x, u.z)] ?? limit
+    const d = (u.state === 'hunt' && way < limit ? way / 40 : distance(u, m)) * (m === now ? 0.75 : 1)
+    if (!best || d < best.d) best = { m, d }
+  }
+  const m = best?.m ?? s.p
+  u.of = m.id
+  return m
+}
+// Somewhere else. It takes until the others have lain down, or a good minute.
+function absent(s) {
   const p = s.p
+  if (s.phase !== 'wave' ? s.time - p.out > 6 : s.time - p.out > 70) wakes(s, p)
+}
+const low = 0.42
+export function player(s, input) {
+  const p = s.p,
+    flat = p.down > 0
   p.yaw = wrap(input.yaw ?? p.yaw)
   p.pitch = clamp(input.pitch ?? p.pitch, -1.25, 1.1)
   p.cd = max(0, p.cd - step)
@@ -540,8 +652,14 @@ function player(s, input) {
     march = !!p.tonics.march
 
   // Hands first: whatever takes both of them stops the rest.
-  const it = reachable(s)
-  s.offer = it
+  const it = flat ? null : reachable(s)
+  p.offer = it
+  if (p === s.men[s.me ?? 0]) s.offer = it
+  if (flat) {
+    if (s.time - p.helped > 0.1) p.down -= step
+    if (p.down <= 0 && !s.guest) return lose(s, p)
+    p.down = max(0.01, p.down)
+  }
   // Whoever has paid lets go before he pays again.
   if (!input.act) p.paying = false
   if (input.act && it && it.kind !== 'none' && p.swing <= 0 && !(it.price && p.paying)) {
@@ -553,13 +671,15 @@ function player(s, input) {
         tell(s, 'work', { what: it.kind, x: p.x, z: p.z })
       }
       p.act.t += step
+      if (it.kind === 'help') s.men[it.id].helped = s.time
       if (it.kind === 'pry' && s.tick % 45 === 0) {
         tell(s, 'work', { what: 'pry', x: p.x, z: p.z })
         loud(s, p.x, p.z, 9)
       }
       // What has been broken stays broken.
-      if (it.kind === 'pry') s.doors[it.id].barred = max(0.01, s.doors[it.id].barred - step)
-      if (it.kind === 'pry' ? s.doors[it.id].barred <= 0.02 : p.act.t >= it.need) {
+      if (it.kind === 'pry' && !s.guest) s.doors[it.id].barred = max(0.01, s.doors[it.id].barred - step)
+      if (s.guest) p.act.t = min(p.act.t, it.need)
+      else if (it.kind === 'pry' ? s.doors[it.id].barred <= 0.02 : p.act.t >= it.need) {
         p.act = null
         p.paying = !!it.price
         perform(s, it)
@@ -573,12 +693,12 @@ function player(s, input) {
   const mx = clamp(input.x ?? 0, -1, 1),
     mz = clamp(input.z ?? 0, -1, 1),
     m = hypot(mx, mz)
-  const run = !!input.run && mz > 0.5 && !p.spent && !busy && !input.aim
+  const run = !!input.run && mz > 0.5 && !p.spent && !busy && !input.aim && !flat
   p.breath = clamp(p.breath + (run && m > 0.1 ? -step / (march ? 11 : 5.5) : step / (march ? 4.5 : 7)), 0, 1)
   if (p.breath <= 0) p.spent = true
   if (p.breath > 0.35) p.spent = false
   p.running = run && m > 0.1
-  const speed = (p.running ? 3.95 : input.aim ? 1.35 : 2.35) * (march ? 1.08 : 1) * (a.heavy ?? 1) * (busy ? 0.15 : 1) * (s.time - p.hurt < 0.5 ? 0.72 : 1) / max(1, m)
+  const speed = (flat ? 0.38 : p.running ? 3.95 : input.aim ? 1.35 : 2.35) * (march ? 1.08 : 1) * (a.heavy ?? 1) * (busy ? 0.15 : 1) * (s.time - p.hurt < 0.5 ? 0.72 : 1) / max(1, m)
   const wx = (mx * cos(p.yaw) + mz * sin(p.yaw)) * speed,
     wz = (mx * sin(p.yaw) - mz * cos(p.yaw)) * speed
   const k = 1 - exp(-step * (m > 0.05 ? 11 : 14))
@@ -614,14 +734,14 @@ function player(s, input) {
     p.cell = 1
     tell(s, 'cell', {})
   }
-  if (input.dress && p.dressings && p.hp < p.full - 5) {
+  if (input.dress && p.dressings && p.hp < p.full - 5 && !flat) {
     p.dressings--
     p.hp = min(p.full, p.hp + 55)
     p.swap = 0.9
     tell(s, 'dress', {})
   }
   // A scratch heals. Half a man does not.
-  if (s.time - p.hurt > 7 && p.hp < p.full / 2) p.hp = min(p.full / 2, p.hp + step * 4)
+  if (s.time - p.hurt > 7 && p.hp < p.full / 2 && !flat) p.hp = min(p.full / 2, p.hp + step * 4)
 
   // Arms.
   if (input.other && p.guns[1] && p.swap <= 0) {
@@ -636,7 +756,7 @@ function player(s, input) {
     if (p.swing <= club.every - club.lands && !p.landed) {
       p.landed = true
       const near = beside(s).sort((u, v) => distance(u, p) - distance(v, p))[0]
-      if (near) {
+      if (near && !s.guest) {
         const high = s.rng() < 0.4
         wound(s, near, high ? 'head' : 'chest', club.damage, [sin(p.yaw), 0, -cos(p.yaw)], 'club', [near.x - sin(p.yaw) * 0.13, near.low || near.kind === 'crawler' ? 0.4 : high ? 1.6 : 1.3, near.z + cos(p.yaw) * 0.13])
         if (near.kind !== 'stoker' && near.hp > 0) {
@@ -669,7 +789,7 @@ function player(s, input) {
   if (!pull || !free) return
   // Too close to aim: hit him with what you are holding.
   const close = beside(s).some((u) => distance(u, p) < 0.95 && u.kind !== 'matron')
-  if ((close && a.heavy) || (!g.ammo && !g.spare)) {
+  if (!flat && ((close && a.heavy) || (!g.ammo && !g.spare))) {
     p.swing = club.every
     p.landed = false
     p.load = 0
@@ -689,7 +809,7 @@ function player(s, input) {
 
 // --- who comes, and when ------------------------------------------------------
 function director(s) {
-  const p = s.p
+  const men = s.men.length
   const living = s.dead.filter((u) => u.hp > 0 && u.state !== 'sleep' && u.kind !== 'matron')
   if (s.lift === 'coming' && s.time >= s.liftAt) {
     s.lift = 'here'
@@ -707,17 +827,17 @@ function director(s) {
       }
       s.round++
       s.phase = 'wave'
-      s.queue = wave(s.round, s.rng)
+      s.queue = wave(s.round, s.rng, men)
       s.next = 0
       tell(s, 'round', { n: s.round })
     }
   } else if (s.queue.length) {
     s.next -= step
     const level = s.lift === 'coming' ? max(5, s.round) : s.round
-    if (s.next <= 0 && living.length < together(level)) {
+    if (s.next <= 0 && living.length < together(level, men)) {
       if (arrive(s, s.queue[0])) {
         s.queue.shift()
-        s.next = max(0.9, 4.6 - level * 0.5) * (0.7 + 0.6 * s.rng())
+        s.next = max(0.9, 4.6 - level * 0.5) * (0.7 + 0.6 * s.rng()) * (men > 1 ? 0.7 : 1)
       } else s.next = 0.5
     }
   } else if (!living.some((u) => comes(s, u))) {
@@ -725,7 +845,7 @@ function director(s) {
     s.until = 24
     // Some of what was empty has something in it again. Nobody saw who.
     s.spots.forEach((v, i) => {
-      if (v.open && s.round - v.at >= 2 && s.rng() < 0.55 && !seen(s, spots[i])) v.open = false
+      if (v.open && s.round - v.at >= 2 && s.rng() < 0.55 && !anyone(s, () => seen(s, spots[i]))) v.open = false
     })
     tell(s, 'quiet', { n: s.round })
   }
@@ -740,16 +860,17 @@ function director(s) {
     tell(s, 'scream', { id: u.id, x: u.x, z: u.z, who: kind })
   }
 }
+// How far they walk to a place: the one who is nearer to it.
+const way = (s, x, z) => min(...s.fields.filter((f, i) => !s.men[i].out).map((f) => f[cellOf(x, z)])) / 40
 function arrive(s, kind) {
-  const p = s.p
   const doors = []
   const place = (x, z, it) => {
-    if (!reached(s.field, x, z)) return
-    const d = s.field[cellOf(x, z)] / 40
+    if (!inside(s, x, z)) return
+    const d = way(s, x, z)
     if (d < 5 || (it.gap !== undefined && d < 6)) return
     // Near enough to matter, out of sight if there is a choice.
     let w = 1 / (6 + d)
-    if (seen(s, { x, z })) w *= it.gap !== undefined ? 0.02 : 0.5
+    if (anyone(s, () => seen(s, { x, z }))) w *= it.gap !== undefined ? 0.02 : 0.5
     if (it.hole !== undefined) w *= 1 / (1 + 1.6 * s.holes[it.hole].busy)
     doors.push({ ...it, w })
   }
@@ -772,8 +893,7 @@ function arrive(s, kind) {
 }
 // Sister Agathe. She stands still for as long as somebody looks at her.
 function sister(s) {
-  const p = s.p,
-    u = s.dead.find((v) => v.kind === 'matron' && v.hp > 0)
+  const u = s.dead.find((v) => v.kind === 'matron' && v.hp > 0)
   if (u || s.time < s.sister.next) return
   if (!s.sister.next && s.tone) {
     s.sister.next = s.time + 18
@@ -782,7 +902,7 @@ function sister(s) {
   const far = rooms.filter((r) => {
     const x = (r.x0 + r.x1) / 2,
       z = (r.z0 + r.z1) / 2
-    return reached(s.field, x, z) && !seen(s, { x, z }) && s.field[cellOf(x, z)] / 40 > 9
+    return inside(s, x, z) && !anyone(s, () => seen(s, { x, z })) && way(s, x, z) > 9
   })
   if (!far.length) {
     s.sister.next = s.time + 4
@@ -973,7 +1093,7 @@ function think(s, u) {
       turn(u, u.yaw + sin(u.t * 3 + u.seed * 9) * 2, 2)
       u.pace = 0.7
       move(u, sin(u.yaw) * 0.7 * step, -cos(u.yaw) * 0.7 * step, 0.23, s.doors)
-      if (u.t > u.wait) die(s, u, 0, 0, 'late')
+      if (u.t > u.wait) as(s, s.men[u.by ?? 0], () => die(s, u, 0, 0, 'late'))
       return
     case 'dodge': {
       const v = 6.6 * max(0, 1 - u.t / 0.3)
@@ -1062,12 +1182,14 @@ function think(s, u) {
         s.doors[door].broken = true
         tell(s, 'door', { x: ways[door].x, z: ways[door].z, id: door, how: 'break' })
       }
-      if (!u.struck && d < 1.05) {
-        u.struck = true
-        hurt(s, k.hurt * 1.15, u)
-        p.vx += sin(u.yaw) * 6
-        p.vz -= cos(u.yaw) * 6
-      }
+      // Whoever is in the way, not only the one he meant.
+      for (const m of s.men)
+        if (!u.struck && upright(m) && distance(u, m) < 1.05) {
+          u.struck = true
+          as(s, m, () => hurt(s, k.hurt * 1.15, u))
+          m.vx += sin(u.yaw) * 6
+          m.vz -= cos(u.yaw) * 6
+        }
       if (hypot(u.x - x, u.z - z) < 5.2 * step * 0.35 || u.t > 2.6) {
         u.state = hypot(u.x - x, u.z - z) < 5.2 * step * 0.35 ? 'daze' : 'hunt'
         u.t = 0
@@ -1085,7 +1207,8 @@ function think(s, u) {
   // --- hunting
   if (u.kind === 'matron') {
     u.stays -= step
-    const held = lit(s, u, 0.36) && d < 13
+    // Two can take turns at looking.
+    const held = anyone(s, (m) => lit(s, u, 0.36) && distance(u, m) < 13)
     if (held !== u.held) {
       u.held = held
       if (held) tell(s, 'caught', { id: u.id, x: u.x, z: u.z, d })
@@ -1097,7 +1220,7 @@ function think(s, u) {
       if (u.watched > 7 && s.tone) vanish(s, u, 30)
       return
     }
-    if (u.stays <= 0 && !seen(s, u)) return vanish(s, u, 35)
+    if (u.stays <= 0 && !anyone(s, () => seen(s, u))) return vanish(s, u, 35)
     if (d < k.reach && open) return strike(s, u)
     if (d < 5 && free) return walk(s, u, p.x, p.z, u.speed)
     const door = blocking(s, u)
@@ -1192,9 +1315,8 @@ function blocking(s, u) {
   for (const k of [i, j]) if (k >= 0 && shut(s.doors[k]) && hypot(ways[k].x - u.x, ways[k].z - u.z) < 1.15) return k
   return -1
 }
-// Nobody stands inside anybody else, the player included.
+// Nobody stands inside anybody else, the men included.
 function crowd(s) {
-  const p = s.p
   const up = s.dead.filter((u) => u.hp > 0 && !['dig', 'tear', 'climb', 'sleep', 'rise', 'drop'].includes(u.state) && u.high < 0.5)
   for (let i = 0; i < up.length; i++) {
     const a = up[i]
@@ -1209,13 +1331,27 @@ function crowd(s) {
       move(a, -dx * k, -dz * k, 0.23, s.doors)
       move(b, dx * k, dz * k, 0.23, s.doors)
     }
-    const dx = p.x - a.x,
-      dz = p.z - a.z,
+    for (const p of s.men) {
+      if (!upright(p)) continue
+      const dx = p.x - a.x,
+        dz = p.z - a.z,
+        l = hypot(dx, dz)
+      if (l < 0.5 && l > 1e-5 && a.state !== 'leap') {
+        const k = ((0.5 - l) / l) * 0.4
+        move(a, -dx * k, -dz * k, 0.23, s.doors)
+        move(p, dx * k * 0.4, dz * k * 0.4, body, s.doors)
+      }
+    }
+  }
+  const [a, b] = s.men
+  if (b && upright(a) && upright(b)) {
+    const dx = b.x - a.x,
+      dz = b.z - a.z,
       l = hypot(dx, dz)
-    if (l < 0.5 && l > 1e-5 && a.state !== 'leap') {
-      const k = ((0.5 - l) / l) * 0.4
-      move(a, -dx * k, -dz * k, 0.23, s.doors)
-      move(p, dx * k * 0.4, dz * k * 0.4, body, s.doors)
+    if (l < 0.46 && l > 1e-5) {
+      const k = ((0.46 - l) / l) * 0.12
+      move(a, -dx * k, -dz * k, body, s.doors)
+      move(b, dx * k, dz * k, body, s.doors)
     }
   }
 }
