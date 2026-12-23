@@ -5,6 +5,8 @@ import { notes } from './notes.js'
 import { createView } from './view.js'
 import { createControls, touch } from './controls.js'
 import { createHud, tally } from './hud.js'
+import { createSound } from './sound.js'
+import { audio } from '../sound.js'
 
 // The cellar from the title screen to the last lamp cell: loads it, runs the
 // rules sixty times a second and hands what happened to everybody who shows it.
@@ -40,6 +42,7 @@ export async function cellar({ leave }) {
     clock = 0,
     from = null
   const look = { yaw: 0, pitch: 0, x: 0, z: 0, bob: 0 }
+  const sound = createSound()
   const page = el('section')
   page.id = 'below'
   const veil = el('div')
@@ -77,6 +80,11 @@ export async function cellar({ leave }) {
   }
   const first = above()
   dark(false)
+  // The tap that opened this page is what allows it to make a noise.
+  sound.begin()
+  sound.tread = (d) => (view.jolt.vy -= 0.5 / (1 + d * d * 0.12))
+  const unseen = () => sound.hold(document.hidden || $('#modal').open)
+  document.addEventListener('visibilitychange', unseen)
   // A room to look at behind the words.
   function idle() {
     s = create(11)
@@ -117,6 +125,7 @@ export async function cellar({ leave }) {
         s.time += dt
         look.yaw = s.p.yaw + Math.sin(clock * 0.21) * 0.35
         look.pitch = -0.06 + Math.sin(clock * 0.33) * 0.05
+        sound.update(s, dt, look.yaw, true)
         draw(dt)
         return true
       }
@@ -133,6 +142,7 @@ export async function cellar({ leave }) {
           controls.drag = drag()
           advance(s, controls.read())
           view.hear(s.events, s)
+          sound.hear(s.events, s)
           for (const e of s.events) happen(e)
         } else advance(s, { yaw: s.p.yaw, pitch: s.p.pitch })
       }
@@ -147,6 +157,7 @@ export async function cellar({ leave }) {
       look.z = from ? from.z + (s.p.z - from.z) * k : s.p.z
       look.bob = from ? from.bob + (s.p.bob - from.bob) * k : s.p.bob
       view.aim += ((controls.aim && phase === 'live' && !s.p.act && s.p.load <= 0 ? 1 : 0) - view.aim) * (1 - Math.exp(-dt * 11))
+      sound.update(s, dt, look.yaw)
       draw(dt)
       if (phase === 'live') hud.show(s, controls, clock)
       return true
@@ -267,14 +278,23 @@ export async function cellar({ leave }) {
   function pause() {
     if (phase !== 'live') return
     hold()
+    sound.hold(true)
     const speed = el('input')
     Object.assign(speed, { type: 'range', min: 0.4, max: 2, step: 0.05, value: settings.look })
     speed.oninput = () => remember({ look: Number(speed.value) })
     const label = el('label', 'Look speed')
     label.append(speed)
+    const noise = button('', () => {
+      audio.toggle()
+      sound.level()
+      state.textContent = audio.enabled ? 'On' : 'Off'
+    }, { kind: 'switch' })
+    const state = el('b', audio.enabled ? 'On' : 'Off')
+    noise.append(el('span', 'Sound'), state)
     dialog(
       el('h2', 'Round ' + s.round),
       label,
+      noise,
       el('p', touch ? 'Push the stick all the way to run. Hold the word in the middle to work on something.' : 'WASD to walk, Shift to run, E to work, F lamp, R reload, Q change weapon, H dressing.', 'soft'),
       button('Go on', () => $('#modal').close(), { kind: 'primary' }),
       sure('Give up', 'Tap again to leave the cellar', () => {
@@ -284,6 +304,7 @@ export async function cellar({ leave }) {
       }),
     ).onclose = () => {
       $('#modal').onclose = null
+      sound.hold(false)
       if (phase === 'held') resume()
     }
   }
@@ -292,6 +313,7 @@ export async function cellar({ leave }) {
     setTimeout(() => {
       s = create()
       view.clear()
+      sound.clear()
       s.anatomy = (u) => view.dead.anatomy(u)
       Object.assign(controls, { yaw: s.p.yaw, pitch: 0 })
       controls.let()
@@ -348,10 +370,13 @@ export async function cellar({ leave }) {
   }
   function home() {
     hud.root.hidden = true
+    sound.clear()
     idle()
     above()
   }
   function out() {
+    document.removeEventListener('visibilitychange', unseen)
+    sound.dispose()
     controls?.dispose()
     hud?.dispose()
     page.remove()
@@ -363,7 +388,7 @@ export async function cellar({ leave }) {
   world.resize()
   // For tests: the state, and time that passes without a picture.
   window.cellarGame = {
-    controls, look, world, begin, hud,
+    controls, look, world, begin, hud, sound,
     get s() { return s },
     get view() { return view },
     get phase() { return phase },
