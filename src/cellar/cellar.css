@@ -126,7 +126,7 @@
   position: absolute;
   left: var(--left);
   top: 52px;
-  max-width: 34vw;
+  max-width: calc(29vw - var(--left));
   pointer-events: none;
 }
 #cellar .job {
@@ -208,6 +208,7 @@
   left: 50%;
   top: 17%;
   transform: translateX(-50%);
+  width: max-content;
   max-width: 40vw;
   text-align: center;
   font: 700 18px/1.25 Besley, serif;
