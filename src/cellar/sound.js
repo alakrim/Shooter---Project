@@ -826,6 +826,7 @@ export function createSound() {
     const stress = s.over ? 0 : max(hurt, threat * 0.8)
     if (clock > heart && stress > 0.4) {
       play('beat', { own: true, gain: 0.15 + stress * 0.95, rate: 0.95 + stress * 0.15, wet: 0, vary: 0.02, vital: true })
+      sound.beat?.(stress)
       heart = clock + 60 / (58 + 74 * stress)
     }
     if (!breath && bank) breath = play('pant', { own: true, loop: true, gain: 0.001, wet: 0.08, vary: 0, vital: true })

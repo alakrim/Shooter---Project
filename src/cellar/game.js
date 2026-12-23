@@ -7,7 +7,8 @@ import { map as here, phones, roomOf, use } from './plan.js'
 import { t } from '../words.js'
 import { bottles } from './trade.js'
 import { createView } from './view.js'
-import { createControls, touch } from './controls.js'
+import { createControls } from './controls.js'
+import { by, pad, plays } from '../pad.js'
 import { createHud, phrase, tally } from './hud.js'
 import { createSound } from './sound.js'
 import { audio } from '../sound.js'
@@ -108,7 +109,15 @@ export async function cellar({ leave, map = 'mill', pair = null }) {
   dark(false)
   // The tap that opened this page is what allows it to make a noise.
   sound.begin()
-  sound.tread = (d) => (view.jolt.vy -= 0.5 / (1 + d * d * 0.12))
+  sound.tread = (d) => {
+    view.jolt.vy -= 0.5 / (1 + d * d * 0.12)
+    pad.shake(0.8 / (1 + d * d * 0.05), 0, 110)
+  }
+  // Your heart is in your hands.
+  sound.beat = (k) => {
+    pad.shake(0.12 + 0.3 * k, 0, 60)
+    setTimeout(() => phase === 'live' && pad.shake(0.06 + 0.2 * k, 0, 70), 190)
+  }
   const unseen = () => sound.hold(document.hidden || $('#modal').open)
   document.addEventListener('visibilitychange', unseen)
   // A room to look at behind the words.
@@ -295,7 +304,7 @@ export async function cellar({ leave, map = 'mill', pair = null }) {
   }
   // A thumb slides less when the mark is on somebody.
   function drag() {
-    if (!touch) return 1
+    if (!by.touch && !by.pad) return 1
     for (const u of s.dead) {
       if (u.hp <= 0 || u.state === 'dig' || u.state === 'sleep') continue
       const d = distance(u, s.p)
@@ -315,7 +324,10 @@ export async function cellar({ leave, map = 'mill', pair = null }) {
     switch (e.kind) {
       case 'down':
         hud.say(t(mine ? 'You are down. Your comrade can help you up.' : 'Your comrade is down.'), 4)
-        if (mine) controls.aim = false
+        if (mine) {
+          controls.aim = false
+          pad.shake(1, 0.8, 600)
+        }
         break
       case 'up':
         if (mine) hud.say(t('On your feet.'))
@@ -366,6 +378,7 @@ export async function cellar({ leave, map = 'mill', pair = null }) {
         if (e.how === 'hand') {
           view.jolt.vx += 1.6
           navigator.vibrate?.(120)
+          pad.shake(0.7, 1, 220)
           hud.say(t('Somebody down there wanted to know if you are real.'), 3.5)
         }
         if (e.how === 'moves') hud.tell(['', 1], [t('A bell, further away. The lantern burns {room} now.', { room: t(roomOf[e.room].at) }), 4])
@@ -394,6 +407,7 @@ export async function cellar({ leave, map = 'mill', pair = null }) {
       case 'shot': {
         const kick = { revolver: 1, trenchgun: 2.1, berthier: 1.8, mauser: 0.8, mp18: 0.42, chauchat: 0.9, lewis: 0.55, flame: 0.05, horn: 2.4 }[e.gun]
         view.jolt.vy += 0.62 * kick
+        pad.kick(0.2 + 0.36 * kick, 40 + 40 * kick)
         view.jolt.vx += (Math.random() - 0.5) * 0.5 * kick
         // Some of it stays: the hand has to bring the muzzle back.
         controls.pitch = Math.min(1.05, controls.pitch + 0.011 * kick)
@@ -405,6 +419,7 @@ export async function cellar({ leave, map = 'mill', pair = null }) {
         view.jolt.vx += a * 1.5 + (Math.random() - 0.5) * 0.6
         view.jolt.vy -= 0.9 * Math.min(1.6, e.amount / 20)
         navigator.vibrate?.(Math.min(90, 25 + e.amount * 2))
+        pad.shake(0.35 + e.amount / 50, 0.5, 90 + e.amount * 4)
         break
       }
       case 'door':
@@ -413,6 +428,7 @@ export async function cellar({ leave, map = 'mill', pair = null }) {
         break
       case 'nine':
         if (e.how === 'face') view.jolt.vy += 0.7
+        if (e.how === 'face' || e.how === 'dark') pad.shake(0.1, 0.6, 500)
         break
       case 'power':
         hud.say(t(here.goal.started), 4)
@@ -431,7 +447,9 @@ export async function cellar({ leave, map = 'mill', pair = null }) {
         break
     }
   }
+  const letters = () => Object.fromEntries(['a', 'x', 'y', 'lb', 'rb'].map((n) => [n, pad.letter(n)]))
   let reading = null
+  const unplug = plays({ live: () => false, away: () => reading && (reading(), true) })
   function paper(text) {
     // Two of you: one reads, and the other had better keep his lamp on the door.
     if (duo) {
@@ -459,13 +477,17 @@ export async function cellar({ leave, map = 'mill', pair = null }) {
     controls.let()
     document.exitPointerLock?.()
   }
+  // The mouse, if that is what is used.
+  function grab() {
+    if (!by.touch && !by.pad) hud.root.querySelector('.field').requestPointerLock?.()?.catch?.(() => {})
+  }
   function resume() {
     if (held.theirs) return moment()
     phase = 'live'
     since = 0
     controls.live = true
     left = 0
-    if (!touch) hud.root.querySelector('.field').requestPointerLock?.()?.catch?.(() => {})
+    grab()
   }
   function pause() {
     if (phase !== 'live') return
@@ -493,7 +515,7 @@ export async function cellar({ leave, map = 'mill', pair = null }) {
       ...(Object.keys(s.p.tonics).length ? [el('p', Object.keys(s.p.tonics).map((k) => t(bottles[k].name) + ': ' + t(bottles[k].does)).join('. ') + '.', 'soft')] : []),
       label,
       noise,
-      el('p', t(touch ? 'Push the stick all the way to run. Hold the word in the middle to work on something.' : 'WASD to walk, Shift to run, E to work, F lamp, R reload, Q change weapon, H dressing.'), 'soft'),
+      el('p', by.pad ? t('Left stick walks, press it to run. {a} works, {x} reloads, {y} changes the weapon, {lb} dresses a wound, {rb} is the lamp.', letters()) : t(by.touch ? 'Push the stick all the way to run. Hold the word in the middle to work on something.' : 'WASD to walk, Shift to run, E to work, F lamp, R reload, Q change weapon, H dressing.'), 'soft'),
       button(t('Go on'), () => $('#modal').close(), { kind: 'primary' }),
       sure(t('Give up'), t('Tap again to leave the cellar'), () => {
         phase = 'above'
@@ -589,13 +611,15 @@ export async function cellar({ leave, map = 'mill', pair = null }) {
       if (!kept.told) {
         hud.tell(
           ['', 2.5],
-          ...(touch
+          ...(by.pad
+            ? [['Left stick walks, press it to run. Right stick looks.', 4.5], ['{a} opens, searches, buys and nails shut. {rb} is the lamp.', 5]]
+            : by.touch
             ? [['Left thumb walks. Push it all the way to run.', 4.5], ['Right thumb looks around.', 4], ['The lamp eats its cell. Turn it off when you can stand it.', 5]]
             : [['WASD walks, Shift runs, the mouse looks.', 4.5], ['E opens, searches, buys and nails shut. F is the lamp.', 5]]
-          ).map(([v, n]) => [t(v), n]),
+          ).map(([v, n]) => [t(v, letters()), n]),
         )
       }
-      if (!touch) hud.root.querySelector('.field').requestPointerLock?.()?.catch?.(() => {})
+      grab()
     }, 380)
   }
   function finish(how) {
@@ -660,6 +684,7 @@ export async function cellar({ leave, map = 'mill', pair = null }) {
     }
     sound.dispose()
     controls?.dispose()
+    unplug()
     hud?.dispose()
     page.remove()
     veil.remove()

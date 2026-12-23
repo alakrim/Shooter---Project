@@ -444,6 +444,48 @@ body:not(.touch) #cellar .act:not(.mere) span::before {
   content: 'E  ';
   opacity: 0.6;
 }
+/* A controller in the hands: the few buttons that matter say which one it is. */
+body.gamepad #cellar .act:not(.mere) span::before {
+  content: var(--pad-a) '  ';
+  color: var(--brass);
+  opacity: 1;
+}
+body.gamepad #cellar :is(.other, .dress):not([hidden]) {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  bottom: 18px;
+  right: calc(var(--right) + 118px);
+}
+body.gamepad #cellar .dress:not([hidden]) {
+  right: calc(var(--right) + 176px);
+}
+body.gamepad #cellar :is(.lamp, .reload, .other, .dress)::after {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 5px);
+  transform: translateX(-50%);
+  font: 600 14px/1 'Libre Franklin', sans-serif;
+  color: var(--brass);
+}
+body.gamepad #cellar .lamp::after {
+  content: var(--pad-rb);
+}
+body.gamepad #cellar .reload::after {
+  content: var(--pad-x);
+}
+body.gamepad #cellar .other::after {
+  content: var(--pad-y);
+}
+body.gamepad #cellar .dress::after {
+  content: var(--pad-lb);
+}
+body.gamepad #cellar .pause {
+  display: none;
+}
+body.gamepad #cellar .purse {
+  right: var(--right);
+}
 body.touch #cellar .act {
   left: auto;
   right: calc(var(--right) + 200px);

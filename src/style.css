@@ -919,6 +919,71 @@ td:first-child {
 body:not(.touch) :is(#stick, .pad) {
   display: none;
 }
+/* A controller in the hands. What can be thrown stays in sight, with the letter
+   that throws it; in a menu the brass frame shows where you stand. */
+body.gamepad {
+  cursor: none;
+}
+body.gamepad :is(button, input, select):focus {
+  outline: 3px solid var(--brass);
+  outline-offset: 2px;
+}
+body.gamepad #menu button:focus {
+  outline-offset: -3px;
+}
+body.gamepad #live :is(#smoke, #frag) {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  bottom: 18px;
+  right: calc(var(--right) + 118px);
+}
+body.gamepad #live #smoke {
+  right: calc(var(--right) + 176px);
+}
+body.gamepad #live :is(#smoke, #frag, #reload)::after {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 5px);
+  transform: translateX(-50%);
+  font: 600 14px/1 'Libre Franklin', sans-serif;
+  color: var(--brass);
+}
+body.gamepad #live #smoke::after {
+  content: var(--pad-lb);
+}
+body.gamepad #live #frag::after {
+  content: var(--pad-rb);
+}
+body.gamepad #live #reload::after {
+  content: var(--pad-x);
+}
+body.gamepad #live :is(#swap, #chart, #blow, #pause)::before {
+  margin-right: 8px;
+  font: 600 14px/1 'Libre Franklin', sans-serif;
+  color: var(--brass);
+}
+body.gamepad #live #swap::before {
+  content: var(--pad-y);
+}
+body.gamepad #live #pause {
+  display: none;
+}
+#cursor {
+  position: fixed;
+  left: -13px;
+  top: -13px;
+  z-index: 8;
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--chalk);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #0008, inset 0 0 0 1px #0008;
+  pointer-events: none;
+}
+#cursor[hidden] {
+  display: none;
+}
 #live.reading > :not(#overlay) {
   display: none;
 }

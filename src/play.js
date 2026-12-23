@@ -42,6 +42,7 @@ import {
 import { footfall } from './stride.js'
 import { height } from './ground.js'
 import { audio } from './sound.js'
+import { by, pad, plays } from './pad.js'
 import { Mud } from './mud.js'
 
 const $ = (q) => document.querySelector(q),
@@ -92,7 +93,6 @@ let left,
   trigger,
   stickX = 0,
   stickZ = 0
-const touch = matchMedia('(pointer:coarse)').matches
 function resize() {
   const pixel = Math.min(1.5, devicePixelRatio)
   overlay.width = innerWidth * pixel
@@ -115,7 +115,7 @@ addEventListener('resize', resize)
 function clear() {
   keys.clear()
   left = right = trigger = null
-  stickRun = false
+  stickRun = dash = false
   stickX = stickZ = 0
   input.frag = input.smoke = input.fire = input.reload = input.whistle = false
   $('#stick i').style.transform = ''
@@ -200,7 +200,9 @@ function pause() {
     el('h2', net ? t('The battle goes on') : t('Paused')),
     el(
       'p',
-      touch
+      by.pad
+        ? t('Left stick walks, press it to run. {rt} fires, {lt} aims, {x} reloads, {b} crouches, {y} changes the soldier. {rb} throws a grenade, {lb} smoke. {back} opens the map.', Object.fromEntries(['rt', 'lt', 'x', 'b', 'y', 'rb', 'lb', 'back'].map((n) => [n, pad.letter(n)])))
+        : by.touch
         ? t('Left thumb walks, push it all the way up to run. Right thumb looks. Hold the red button to fire and slide on it to follow a target.')
         : t('W A S D to walk, Shift to run, mouse to look and fire, right click to aim. C crouches, R reloads, F throws a grenade, G smoke, M opens the map.'),
     ),
@@ -286,11 +288,12 @@ press('#reload', () => {
   input.reload = true
 })
 function look(dx, dy) {
-  const k = settings.look * (input.zoom ? 0.56 : 1) * (touch ? 3.1 / innerHeight : 0.0034)
+  const k = settings.look * (input.zoom ? 0.56 : 1) * (by.touch ? 3.1 / innerHeight : 0.0034)
   input.yaw += dx * k
   input.pitch = clamp(input.pitch - dy * k, -0.73, 0.63)
 }
-let stickRun = false
+let stickRun = false,
+  dash = false
 const field = $('#input')
 field.oncontextmenu = (e) => e.preventDefault()
 field.onpointerdown = (e) => {
@@ -390,10 +393,31 @@ document.addEventListener('visibilitychange', () => {
 })
 window.addEventListener('blur', pause)
 
+// The controller. In the pause menu and on the map it moves the menus instead.
+plays({
+  live: () => active && !paused && !reading && s.winner === -1,
+  // The map is put away with the button that took it out.
+  away: () => reading && (closeMap(), true),
+  turn(yaw, pitch) {
+    const k = input.zoom ? 0.42 : 1
+    input.yaw += yaw * k
+    input.pitch = clamp(input.pitch + pitch * k, -0.73, 0.63)
+  },
+  press(n, down) {
+    if (n === 'rt') input.fire = down
+    if (n === 'lt' && input.zoom !== down) toggle('zoom', '#aim')
+    if (!down) return
+    if (n === 'ls' || n === 'a') dash = !dash
+    const way = { x: '#reload', b: '#duck', y: '#swap', lb: '#smoke', rb: '#frag', up: '#blow', back: '#chart', start: '#pause' }[n]
+    if (way && !(way === '#blow' && $('#blow').hidden)) $(way).click()
+  },
+})
+
 function tick() {
-  input.sprint = stickRun || keys.has('ShiftLeft') || keys.has('ShiftRight')
-  input.x = stickX + Number(keys.has('KeyD')) - Number(keys.has('KeyA'))
-  input.z = stickZ + Number(keys.has('KeyW')) - Number(keys.has('KeyS'))
+  if (pad.ly < 0.55) dash = false
+  input.sprint = stickRun || dash || keys.has('ShiftLeft') || keys.has('ShiftRight')
+  input.x = stickX + Number(keys.has('KeyD')) - Number(keys.has('KeyA')) + pad.lx
+  input.z = stickZ + Number(keys.has('KeyW')) - Number(keys.has('KeyS')) + pad.ly
   if (keys.has('ArrowRight')) look(17, 0)
   if (keys.has('ArrowLeft')) look(-17, 0)
   if (keys.has('ArrowUp')) look(0, -12)
@@ -478,6 +502,7 @@ function events(list) {
       }
       if (e.id === p.id) {
         hurt = 1
+        pad.shake(e.dead ? 1 : 0.7, 0.6, e.dead ? 500 : 180)
         const src = s.units[e.by] ?? list.find((v) => v.kind === 'shell')
         if (src) {
           threat = 1
@@ -488,12 +513,15 @@ function events(list) {
     if (e.kind === 'shell') {
       flash = Math.max(flash, clamp(1 - distance(e, p) / (e.frag ? 11 : 22), 0, 1) * (e.frag ? 0.37 : 0.7))
       splash(e)
+      const near = 1 - distance(e, p) / (e.frag ? 14 : 30)
+      if (near > 0) pad.shake(near, near * 0.6, 120 + 260 * near)
     }
     if (e.kind === 'shot' && e.id === p.id) {
       const kick =
         [0.014, 0.007, 0.012, 0.026, 0.011][weapons[p.weapon].model] *
         (weapons[p.weapon].pellets ? 1.9 : 1) *
         (input.crouch ? 0.65 : 1)
+      pad.kick(0.25 + kick * 18, 70)
       const next = Math.min(0.62, input.pitch + kick)
       aimReturn += (next - input.pitch) * 0.77
       input.pitch = next

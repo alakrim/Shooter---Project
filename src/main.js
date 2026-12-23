@@ -14,6 +14,7 @@ import { icon } from './icons.js'
 import { manNames, muster, observed, planFor, resize, squadNames } from './orders.js'
 import { Planner } from './planner.js'
 import { onLeave, prepareWorld, quit, start } from './play.js'
+import { by, watch } from './pad.js'
 import { Relief } from './relief.js'
 import { enable, friend, knock } from './room.js'
 import { Bench } from './bench.js'
@@ -50,7 +51,6 @@ onLanguage(() => {
   if (!$('#title').hidden) title()
   if ($('#modal').open && $('#modal').classList.contains('settings')) options()
 })
-document.body.classList.toggle('touch', matchMedia('(pointer:coarse)').matches)
 
 // --- what a menu can stand in front of: a painting, a gun, or the map -------
 let guns, planner, scene
@@ -445,6 +445,7 @@ function options() {
     flip(t('Mark the enemies your men can see'), () => settings.mark, () => remember({ mark: !settings.mark })),
     flip(t('Show who is about to notice you'), () => settings.glance, () => remember({ glance: !settings.glance })),
     speed,
+    flip(t('The controller shakes'), () => settings.rumble, () => remember({ rumble: !settings.rumble })),
     row(
       button(t('Speed test'), async () => {
         if (!(await bench())) return
@@ -503,9 +504,16 @@ if (location.origin === 'https://appassets.androidplatform.net') {
 // Somebody typed in the address their friend read out. The first touch is also
 // what lets a browser make a noise and use the whole screen.
 function guest() {
+  // A handheld in its desktop mode hides the controller from the page. Say so
+  // here, and not once he stands in the dark.
+  const hint = el('p', '', 'soft'),
+    say = () => (hint.textContent = by.pad ? t('Your controller is ready.') : t('With a controller, press one of its buttons now. If nothing changes here, the device is in desktop mode: switch it to gamepad mode.')),
+    off = watch(() => (hint.isConnected ? say() : off()))
+  say()
   dialog(
     el('h2', t('Your friend is behind this door')),
     el('p', t('Knock, and wait until you are let in. A controller works, and so do a mouse and keys, or your thumbs.')),
+    hint,
     button(t('Knock'), () => {
       document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })?.catch?.(() => {})
       audio.init()

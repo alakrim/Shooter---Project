@@ -417,7 +417,7 @@ export class Planner {
     if (this.drag) return
     const [x, y] = this.at(e),
       hit = this.hit(x, y)
-    this.touch.setPointerCapture?.(e.pointerId)
+    if (e.isTrusted) this.touch.setPointerCapture?.(e.pointerId)
     this.start = { x, y, hit, id: e.pointerId, moved: false, ground: this.relief.ground(x, y) }
   }
   moved(e) {

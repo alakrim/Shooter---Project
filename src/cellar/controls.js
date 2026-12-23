@@ -1,8 +1,8 @@
+import { by, pad, plays } from '../pad.js'
 import { settings } from '../ui.js'
 
-// Thumbs, or a mouse and keys. `read()` gives the rules one step of input;
-// a tap counts once however long the frame was.
-export const touch = matchMedia('(pointer:coarse)').matches
+// Thumbs, a mouse and keys, or a controller. `read()` gives the rules one step
+// of input; a tap counts once however long the frame was.
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
 
 export function createControls(root, { pause }) {
@@ -16,12 +16,13 @@ export function createControls(root, { pause }) {
   let left = null,
     right = null,
     trigger = null,
+    dash = false,
     sx = 0,
     sz = 0,
     run = false
 
   c.look = (dx, dy) => {
-    const k = settings.look * (c.aim ? 0.5 : 1) * (touch ? 3.3 / innerHeight : 0.0032) * c.drag
+    const k = settings.look * (c.aim ? 0.5 : 1) * (by.touch ? 3.3 / innerHeight : 0.0032) * c.drag
     c.yaw += dx * k
     c.pitch = clamp(c.pitch - dy * k, -1.2, 1.05)
   }
@@ -150,16 +151,40 @@ export function createControls(root, { pause }) {
   on(window, 'blur', pause)
   // Leaving the mouse free on purpose is a pause as well.
   on(document, 'pointerlockchange', () => {
-    if (!document.pointerLockElement && c.live && !touch) pause()
+    if (!document.pointerLockElement && c.live && !by.touch && !by.pad) pause()
+  })
+
+  // The controller. Left walks, right looks, the triggers aim and fire.
+  const unplug = plays({
+    live: () => c.live,
+    turn(yaw, pitch) {
+      const k = (c.aim ? 0.45 : 1) * c.drag
+      c.yaw += yaw * k
+      c.pitch = clamp(c.pitch + pitch * k, -1.2, 1.05)
+    },
+    press(n, down) {
+      if (n === 'rt') c.fire = down
+      if (n === 'lt') c.aim = down
+      if (n === 'a') c.act = down
+      if (!down) return
+      if (n === 'x') taps.reload = true
+      if (n === 'y') taps.other = true
+      if (n === 'lb') taps.dress = true
+      if (n === 'rb' || n === 'up') taps.lamp = true
+      if (n === 'ls') dash = !dash
+      if (n === 'start') pause()
+    },
   })
 
   c.read = () => {
+    // Running ends when the stick comes back.
+    if (pad.ly < 0.55) dash = false
     const input = {
-      x: sx + Number(keys.has('KeyD')) - Number(keys.has('KeyA')),
-      z: sz + Number(keys.has('KeyW')) - Number(keys.has('KeyS')),
-      run: run || keys.has('ShiftLeft') || keys.has('ShiftRight'),
+      x: sx + Number(keys.has('KeyD')) - Number(keys.has('KeyA')) + pad.lx,
+      z: sz + Number(keys.has('KeyW')) - Number(keys.has('KeyS')) + pad.ly,
+      run: run || dash || keys.has('ShiftLeft') || keys.has('ShiftRight'),
       yaw: c.yaw, pitch: c.pitch, aim: c.aim, fire: c.fire, act: c.act,
-      magnet: touch ? 0.1 : 0,
+      magnet: by.touch || by.pad ? 0.1 : 0,
       ...taps,
     }
     for (const k in taps) taps[k] = false
@@ -175,13 +200,16 @@ export function createControls(root, { pause }) {
   c.let = () => {
     left = right = trigger = null
     sx = sz = 0
-    run = false
+    run = dash = false
     c.fire = c.act = c.aim = false
     act.pointer = null
     for (const k in taps) taps[k] = false
     keys.clear()
     knob.style.transform = ''
   }
-  c.dispose = () => off.abort()
+  c.dispose = () => {
+    off.abort()
+    unplug()
+  }
   return c
 }
