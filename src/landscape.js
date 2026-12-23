@@ -3,7 +3,7 @@ import { fires } from './fires.js'
 import * as T from 'three'
 import { random, cover, objectives, clamp } from './battle.js'
 import { height, craters, gridZ, reserveLine, linkX, links } from './ground.js'
-import { field, raidPost } from './navigation.js'
+import { field, homePost, raidPost } from './navigation.js'
 import { wire } from './bases.js'
 import { Model, rounded, shard } from './models.js'
 import { aftermath, patchWall } from './aftermath.js'
@@ -387,6 +387,12 @@ function woods(tile, r, pick) {
       const x = i * 14 + 3,
         z = s * 51,
         y = height(x, z)
+      // No poles inside the command posts.
+      const post = s > 0 ? homePost : raidPost
+      if (Math.abs(x - post.x) < 14) {
+        prev = undefined
+        continue
+      }
       const top = y + 5.5 + r()
       const m = tile(x, z)
       m.bar(x, y - 0.2, z, x + 0.35, top, z, 0.118, 0x43332a, 0.72)
@@ -514,9 +520,15 @@ function barriers(scene, material, r, pick) {
             0.62,
           )
         } else {
-          m.box(x, mid, z, w + 0.033, dy - 0.009, c.d, pick(rock), 0.036 * r(), 0.054 * r(), r() * 0.048)
-          if (j === rows - 1)
-            m.add(gravel, x, mid + dy * 0.44, z, w * 0.5, 0.096 * r(), c.d * 0.5, pick(rock), 0, 0.05)
+          // A wall that runs away from us is laid in blocks along its length.
+          const blocks = Math.max(1, Math.round(c.d / 1.12)),
+            deep = c.d / blocks
+          for (let b = 0; b < blocks; b++) {
+            const at = blocks > 1 ? c.z - c.d * 0.5 + (b + 0.5) * deep + (r() - 0.5) * 0.05 : z
+            m.box(blocks > 1 ? c.x + (r() - 0.5) * 0.07 : x, mid, at, w + 0.033, dy - 0.009, deep + (blocks > 1 ? 0.02 : 0), pick(rock), 0.036 * r(), 0.054 * r(), r() * 0.048)
+            if (j === rows - 1)
+              m.add(gravel, x, mid + dy * 0.44, at, w * 0.5, 0.096 * r(), deep * 0.5, pick(rock), 0, 0.05)
+          }
         }
       }
     }
@@ -608,19 +620,20 @@ export function landscape(scene, material) {
   const surface = surfaces()
   soil(tiles, tile, r, surface)
   woods(tile, r, pick)
-  for (const f of [...objectives, raidPost])
+  for (const f of [...objectives, homePost, raidPost])
     tile(f.x, f.z).bar(f.x, height(f.x, f.z) - 0.5, f.z, f.x, height(f.x, f.z) + 5, f.z, 0.052, iron)
-  // Brass alarm and its striker hang from the rear post. Pack both into
+  // Brass alarm and its striker hang from both flagpoles. Pack both into
   // the existing ground mesh, with no animated parts or extra render pass.
-  const { x: px, z: pz } = raidPost
-  const post = tile(px, pz)
-  const py = height(px, pz)
-  post.box(px - 0.19, py + 2.29, pz, 0.61, 0.075, 0.082, wood[1])
-  post.bar(px - 0.4, py + 2.3, pz, px - 0.4, py + 2.05, pz, 0.014, iron)
-  post.bar(px - 0.4, py + 2.07, pz, px - 0.4, py + 1.71, pz, 0.081, 0x99713e, 1, 8)
-  post.bar(px - 0.4, py + 2.09, pz, px - 0.4, py + 2.05, pz, 0.094, 0xc49953, 1, 8)
-  post.bar(px - 0.14, py + 2.29, pz, px - 0.26, py + 1.66, pz, 0.016, iron)
-  post.box(px - 0.26, py + 1.71, pz, 0.054, 0.13, 0.061, iron, 0, 0, -0.2)
+  for (const { x: px, z: pz } of [homePost, raidPost]) {
+    const post = tile(px, pz)
+    const py = height(px, pz)
+    post.box(px - 0.19, py + 2.29, pz, 0.61, 0.075, 0.082, wood[1])
+    post.bar(px - 0.4, py + 2.3, pz, px - 0.4, py + 2.05, pz, 0.014, iron)
+    post.bar(px - 0.4, py + 2.07, pz, px - 0.4, py + 1.71, pz, 0.081, 0x99713e, 1, 8)
+    post.bar(px - 0.4, py + 2.09, pz, px - 0.4, py + 2.05, pz, 0.094, 0xc49953, 1, 8)
+    post.bar(px - 0.14, py + 2.29, pz, px - 0.26, py + 1.66, pz, 0.016, iron)
+    post.box(px - 0.26, py + 1.71, pz, 0.054, 0.13, 0.061, iron, 0, 0, -0.2)
+  }
   for (const m of tiles.values()) m.timber = m.p.length / 3
   const repairs = timber(tile, r, pick, surface)
   for (const m of tiles.values()) m.timberEnd = m.p.length / 3
