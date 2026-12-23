@@ -1,0 +1,244 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { advance, create, distance, kinds, reachable, wave } from '../src/cellar/sim.js'
+import { cage, engine, holes, machine, racks, rooms, spots, ways } from '../src/cellar/plan.js'
+import { cellOf, cols, flow, limit, move, rows, walkable } from '../src/cellar/ground.js'
+import { haunt, kinds as turns } from '../src/cellar/dread.js'
+import { bearing } from '../src/cellar/senses.js'
+
+const run = (s, seconds, input = {}, each) => {
+  for (let i = 0; i < seconds * 60 && !s.over; i++) {
+    advance(s, typeof input === 'function' ? input(s, i) : input)
+    if (each?.(s) === false) return
+  }
+}
+// Nobody comes and nothing stirs, unless the test asks for it.
+const still = (seed) => {
+  const s = create(seed)
+  s.until = 1e9
+  s.dead.length = 0
+  s.fear.next = s.fear.omen = 1e9
+  return s
+}
+const lowest = (field, v) => {
+  let best = limit
+  for (let a = -5; a <= 5; a++) for (let b = -5; b <= 5; b++) best = Math.min(best, field[cellOf(v.x + a * 0.25, v.z + b * 0.25)] ?? limit)
+  return best
+}
+// Stand before a thing and look at it.
+const face = (s, v) => {
+  let best = null
+  for (let a = -6; a <= 6; a++)
+    for (let b = -6; b <= 6; b++) {
+      const at = { x: v.x + a * 0.2, z: v.z + b * 0.2 },
+        d = distance(at, v)
+      if (d > 0.75 && d < 1.3 && walkable(at.x, at.z) && (!best || d < best.d)) best = { ...at, d }
+    }
+  Object.assign(s.p, { x: best.x, z: best.z, vx: 0, vz: 0, yaw: bearing(best, v) })
+}
+const digest = (s) => JSON.stringify([s.p, s.dead.map((u) => [u.kind, u.x, u.z, u.state, u.hp]), s.doors, s.chairs, s.fear.last, s.nine && [s.nine.x, s.nine.z]])
+
+test('The same night twice is the same night', () => {
+  const night = () => {
+    const s = create(4242)
+    run(s, 70, (s, i) => ({ yaw: i * 0.004, z: 1, fire: i % 90 < 2, run: i % 400 > 300 }))
+    return digest(s)
+  }
+  assert.equal(night(), night())
+})
+
+test('Every night can be finished: fuses, engine, machine and lift can all be reached', () => {
+  const field = new Uint16Array(cols * rows)
+  for (let k = 0; k < 60; k++) {
+    const s = create(k * 7919 + 3)
+    // Barricades can be broken; what the engine unlocks stays shut until it runs.
+    const doors = s.doors.map((d) => ({ ...d, barred: 0 }))
+    flow(field, s.p.x, s.p.z, doors)
+    const fuses = spots.filter((v, i) => s.spots[i].item === 'fuse')
+    assert.equal(fuses.length, 3)
+    assert.equal(new Set(fuses.map((v) => v.room)).size, 3, 'three rooms')
+    for (const v of [...fuses, engine, racks[0]]) assert.ok(lowest(field, v) < limit, 'seed ' + k + ' reaches ' + JSON.stringify(v))
+    flow(field, s.p.x, s.p.z, doors.map((d, i) => ({ ...d, locked: d.locked && !ways[i].power })))
+    for (const v of [machine, cage]) assert.ok(lowest(field, v) < limit)
+  }
+})
+
+test('Rounds grow, and each new kind is met on its own terms', () => {
+  assert.deepEqual([...new Set(wave(1))], ['walker'])
+  assert.ok(wave(2).includes('crawler') && !wave(2).includes('runner'))
+  assert.ok(wave(4).includes('dodger') && wave(5).includes('stoker'))
+  for (let n = 1; n < 14; n++) assert.ok(wave(n + 1).length >= wave(n).length - 1 && wave(n).length > 0)
+  assert.ok(wave(12).length > wave(3).length * 2)
+})
+
+test('From every room the dead find their way to you', () => {
+  for (const r of rooms) {
+    if (ways.some((w) => w.cell && [w.a, w.b].includes(r.id) && r.id !== 'west')) continue
+    const s = still(11)
+    for (const d of s.doors) Object.assign(d, { barred: 0, locked: false, open: true, swing: 1 })
+    let at = null
+    for (let i = 0; i < 400 && !at; i++) {
+      const x = r.x0 + 0.5 + ((i * 7) % 20) * ((r.x1 - r.x0 - 1) / 20),
+        z = r.z0 + 0.5 + Math.floor(i / 20) * ((r.z1 - r.z0 - 1) / 20)
+      if (walkable(x, z)) at = { x, z }
+    }
+    const u = { id: 900, kind: 'walker', ...at, y: 0, yaw: 0, hp: 100, full: 100, state: 'hunt', t: 0, gone: 0, low: false, high: 0, speed: 1.1, pace: 0, seed: 0.4, look: 0, cd: 0, calm: 0, wait: 0, vx: 0, vz: 0, limb: {} }
+    s.dead.push(u)
+    let near = 99
+    run(s, 90, {}, () => {
+      s.p.hp = 100
+      near = Math.min(near, distance(u, s.p))
+      return near > 1.2
+    })
+    assert.ok(near <= 1.2, `${r.id}: stops ${near.toFixed(1)} m away at ${u.x.toFixed(1)}, ${u.z.toFixed(1)}`)
+  }
+})
+
+test('What the house does to frighten you never hurts you or shuts you in', () => {
+  const met = {}
+  for (const kind of turns)
+    for (let k = 0; k < 14; k++) {
+      const s = still(k * 104729 + 17)
+      for (const d of s.doors) d.barred = 0
+      if (k % 2) for (const d of s.doors) if (!d.locked) Object.assign(d, { open: true, swing: 1 })
+      s.round = 2
+      const r = rooms[(k * 5) % rooms.length]
+      Object.assign(s.p, { x: (r.x0 + r.x1) / 2, z: (r.z0 + r.z1) / 2, yaw: k })
+      if (!walkable(s.p.x, s.p.z)) continue
+      let answer = null
+      for (let n = 0; n < 30 && answer === null; n++) answer = haunt(s, kind)
+      if (!answer) continue
+      met[kind] = (met[kind] ?? 0) + 1
+      const locked = s.doors.map((d) => [d.locked, d.barred, d.broken])
+      run(s, 80, (s) => ({ yaw: s.p.yaw + 0.01 }))
+      assert.equal(s.p.hp, 100, kind)
+      assert.equal(s.killed, 0)
+      assert.equal(s.nine, null, kind + ' is over at some point')
+      assert.deepEqual(s.doors.map((d) => [d.locked, d.barred, d.broken]), locked, kind)
+      assert.equal(s.p.dark, 0)
+    }
+  for (const kind of ['nine', 'dark', 'slam', 'above', 'prints', 'roll']) assert.ok(met[kind], kind + ' happens somewhere')
+})
+
+test('Number nine goes to what is missing, and is not there to be shot', () => {
+  let led = 0
+  for (let k = 0; k < 40; k++) {
+    const s = still(k * 6151 + 9)
+    for (const d of s.doors) if (!d.locked) Object.assign(d, { barred: 0, open: true, swing: 1 })
+    const r = rooms[(k * 3) % rooms.length]
+    Object.assign(s.p, { x: (r.x0 + r.x1) / 2, z: (r.z0 + r.z1) / 2, yaw: k * 0.7 })
+    if (!walkable(s.p.x, s.p.z)) continue
+    let answer = null
+    for (let n = 0; n < 30 && answer === null; n++) answer = haunt(s, 'nine')
+    if (!answer) continue
+    led++
+    assert.ok(spots.some((v, i) => s.spots[i].item === 'fuse' && v.x === s.nine.to.x && v.z === s.nine.to.z), 'he is on his way to a fuse')
+    assert.ok(!s.dead.includes(s.nine))
+    s.fuses = 3
+    // Shoot at him: he is gone and nobody has died.
+    const u = s.nine
+    Object.assign(u, { state: 'stand', x: s.p.x + Math.sin(s.p.yaw) * 3, z: s.p.z - Math.cos(s.p.yaw) * 3 })
+    advance(s, { fire: true })
+    if (s.nine) continue
+    assert.equal(s.killed, 0)
+  }
+  assert.ok(led > 8, 'he finds a way in ' + led + ' of 40 places')
+})
+
+const throughTheNight = (silence) => {
+  const s = still(5)
+  // The engine: three fuses, four seconds of work.
+  face(s, engine)
+  advance(s)
+  assert.equal(reachable(s).kind, 'none', 'nothing without fuses')
+  s.fuses = 3
+  run(s, 5, { act: true })
+  assert.ok(s.power)
+  assert.ok(s.doors.every((d, i) => !ways[i].power || !d.locked), 'the power doors are free')
+  s.queue.length = 0
+  s.phase = 'quiet'
+  s.until = 1e9
+  if (silence) {
+    s.dead.push({ ...structuredClone({ id: 901, kind: 'runner', x: 0, z: 0, y: 0, yaw: 0, hp: 50, full: 50, state: 'hunt', t: 0, gone: 0, low: false, high: 0, speed: 0, pace: 0, seed: 0.4, look: 0, cd: 9, calm: 9, wait: 0, vx: 0, vz: 0, limb: {} }) })
+    face(s, machine)
+    run(s, 0.1)
+    run(s, 6, { act: true }, () => s.tone)
+    assert.equal(s.tone, false)
+    assert.equal(s.dead.find((u) => u.id === 901).hp, 0, 'when it is quiet they fall')
+    s.until = 1e9
+    s.dead.length = 0
+  }
+  face(s, cage)
+  run(s, 0.1)
+  run(s, 0.2, { act: true })
+  assert.equal(s.lift, 'coming')
+  s.queue.length = 0
+  const opened = new Set()
+  run(s, silence ? 46 : 76, {}, () => {
+    s.p.hp = 100
+    s.dead = s.dead.filter((u) => u.kind === 'matron')
+    if (s.dead.length) s.dead.length = 0
+    for (const e of s.events) if (e.kind === 'door' && e.how === 'cell') opened.add(e.id)
+  })
+  assert.equal(s.lift, 'here')
+  assert.equal(opened.size, ways.filter((w) => w.cell).length, 'the lift opens the cells')
+  face(s, cage)
+  run(s, 3, { act: true })
+  return s.over
+}
+test('Two ways out: with the machine still running, or in silence', () => {
+  assert.equal(throughTheNight(false), 'out')
+  assert.equal(throughTheNight(true), 'done')
+})
+
+test('A wheelchair rolls away from you and never stands in your way for good', () => {
+  const s = still(8)
+  const c = s.chairs[0]
+  assert.ok(c)
+  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    const from = { x: c.x - dx * 1.1, z: c.z - dz * 1.1 }
+    if (!walkable(from.x, from.z)) continue
+    Object.assign(s.p, { ...from, vx: 0, vz: 0, yaw: Math.atan2(dx, -dz) })
+    const was = { x: c.x, z: c.z }
+    run(s, 2.5, { z: 1, yaw: s.p.yaw })
+    assert.ok(distance(c, was) > 0.15 || distance(s.p, from) > 0.8, 'something gives')
+    const out = move({ x: c.x, z: c.z }, 0, 0, 0.3)
+    assert.ok(distance(out, c) < 0.02, 'the chair stands in nothing')
+    assert.ok(distance(c, s.p) > 0.4)
+  }
+})
+
+test('Some of them step out of the way of a shot', () => {
+  let dodged = 0,
+    shots = 0
+  for (let k = 0; k < 24; k++) {
+    const s = still(k * 31 + 1)
+    Object.assign(s.p, { x: -8, z: 7, yaw: Math.PI / 2, lamp: true })
+    s.dead.push({ id: 950, kind: 'dodger', x: -1, z: 7, y: 0, yaw: -Math.PI / 2, hp: 400, full: 400, state: 'hunt', t: 0, gone: 0, low: false, high: 0, speed: 2.5, pace: 0, seed: 0.4, look: 0, cd: 0, calm: 0, wait: 0, vx: 0, vz: 0, limb: { head: 400, armL: 400, armR: 400, legL: 400, legR: 400 } })
+    run(s, 1.2, (s, i) => ({ yaw: Math.PI / 2 + 0.02, fire: i % 30 === 3 }), (s) => {
+      for (const e of s.events) {
+        if (e.kind === 'shot') shots++
+        if (e.kind === 'dodge') dodged++
+      }
+    })
+  }
+  assert.ok(dodged >= 8, dodged + ' of ' + shots)
+})
+
+test('A door holds them for a while, a nailed hole as well', () => {
+  const s = still(21)
+  const h = holes[0]
+  s.holes[0].boards = 5
+  s.round = 1
+  s.dead.push({ id: 960, kind: 'walker', x: h.x - h.nx * 1.5, z: h.z - h.nz * 1.5, y: 0, yaw: 0, hp: 100, full: 100, state: 'dig', t: 0, gone: 0, low: false, high: 0, speed: 1, pace: 0, seed: 0.4, look: 0, cd: 0, calm: 0, wait: 0, vx: 0, vz: 0, limb: {}, hole: 0, side: 0 })
+  s.holes[0].busy = 1
+  let through = null
+  run(s, 30, {}, (s) => {
+    if (s.dead[0].hole === undefined) {
+      through = s.time
+      return false
+    }
+  })
+  assert.ok(through > 6 && through < 20, 'five boards take ' + through + ' s')
+  assert.ok(Object.values(kinds).every((k) => k.hurt > 0 && k.wind > 0))
+})

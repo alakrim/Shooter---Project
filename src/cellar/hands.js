@@ -16,16 +16,25 @@ const smooth = (a, b, v) => {
 const bump = (a, b, c, d, v) => smooth(a, b, v) * (1 - smooth(c, d, v))
 const SMALL = 0.32
 shared.uSpill = { value: new T.Color(0, 0, 0) }
+shared.uLens = { value: new T.Vector3() }
 
-// Light that comes back round the lamp onto the man who holds it.
+// What little light finds its way back to the man who holds the lamp: from the
+// lens itself, off the lit wall in front of him, and off everything else.
 const spill = /* glsl */ `
 {
-  vec3 L = normalize(vec3(-0.62, 0.42, 0.3));
-  float w = max(0.0, (dot(normal, L) + 0.4) / 1.4);
-  vec3 h = normalize(L + normalize(vViewPosition));
-  float sp = pow(max(dot(normal, h), 0.0), mix(90.0, 6.0, sqrt(roughnessFactor))) * (1.0 - roughnessFactor);
-  float rim = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 4.0);
-  outgoingLight += uSpill * (diffuseColor.rgb * w * w * AO3 + sp * 0.3 + rim * (0.05 + 0.10 * (1.0 - roughnessFactor)));
+  vec3 V = normalize(vViewPosition), P = -vViewPosition;
+  float right = smoothstep(-0.05, 0.03, P.x), wool = smoothstep(0.75, 0.95, roughnessFactor);
+  vec3 L = normalize(vec3(mix(0.55, -0.72, right), 0.40, 0.26));
+  float key = max(0.0, (dot(normal, L) + 0.32) / 1.32);
+  float wall = max(0.0, (dot(normal, vec3(0.0, 0.17, -0.985)) + 0.42) / 1.42);
+  vec3 to = uLens - P;
+  float near = dot(to, to);
+  float lens = max(0.0, dot(normal, to * inversesqrt(near)) * 0.8 + 0.2) * smoothstep(-0.03, 0.05, to.z) / (1.0 + near * 160.0);
+  vec3 h = normalize(L + V);
+  float shine = 1.0 - roughnessFactor;
+  float sp = pow(max(dot(normal, h), 0.0), mix(120.0, 9.0, roughnessFactor)) * shine * shine;
+  float edge = pow(1.0 - abs(dot(normal, V)), 3.0) * (0.02 + 0.16 * shine) * (0.3 + 0.7 * wall);
+  outgoingLight += uSpill * (diffuseColor.rgb * (key * key * 0.95 + wall * 0.75 + lens * 1.6 + 0.045) + sp * 0.55 + edge);
 }`
 
 // Where each thing is held: hip and eye, x y z and a turn about x, y, z.
@@ -81,7 +90,7 @@ export async function createHands() {
     index = new T.BufferAttribute(cut(Uint16Array, head.index), 1)
   const skin = treat(new T.MeshStandardMaterial({ map, normalMap, normalScale: new T.Vector2(1.1, -1.1), roughness: 1 }), {
     key: 'hands',
-    extra: { head: 'uniform vec3 uSpill;\n', finish: spill.replace('AO3', '1.0') },
+    extra: { head: 'uniform vec3 uSpill, uLens;\n', finish: spill },
   })
   const steel = treat(new T.MeshStandardMaterial({ roughness: 0.5 }), {
     packed: false,
@@ -89,7 +98,7 @@ export async function createHands() {
     extra: {
       vertexHead: 'attribute vec4 tint; varying vec4 vTint; varying vec3 vRest;\n',
       vertex: (v) => v.replace('#include <begin_vertex>', '#include <begin_vertex>\nvTint = tint; vRest = position * ' + 2 / 32767 + ';'),
-      head: 'varying vec4 vTint; varying vec3 vRest; uniform vec3 uSpill; float worn3;\n',
+      head: 'varying vec4 vTint; varying vec3 vRest; uniform vec3 uSpill, uLens; float worn3;\n',
       fragment: (f) =>
         f
           .replace(
@@ -105,7 +114,7 @@ export async function createHands() {
             diffuseColor.rgb *= tone;`,
           )
           .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = (vTint.a < 0.3 ? 0.5 : vTint.a > 0.8 ? 0.95 : 0.36) + 0.16 * (n2.g - 0.5) + (vTint.a < 0.3 ? -0.1 : -0.08) * worn3;'),
-      finish: spill.replace('AO3', '1.0'),
+      finish: spill,
     },
   })
 
@@ -382,6 +391,8 @@ export async function createHands() {
       // With a long gun the lamp hangs on the chest.
       if (hands.long) hands.lens.lerp(v.set(-0.05, -0.27, -0.12), 1 - exp(-dt * 6))
       else hands.lens.lerp(v.set(l[0], l[1] - 0.045, l[2] - 0.05), 1 - exp(-dt * 20))
+
+      shared.uLens.value.copy(hands.lens).multiplyScalar(SMALL)
 
       const len = was.id === 'revolver' ? 0.205 : long[was.id]?.muzzle ?? 0.7,
         up = was.id === 'revolver' ? 0.0785 : 0.052

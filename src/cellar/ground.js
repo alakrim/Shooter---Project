@@ -220,17 +220,22 @@ export function ahead(field, x, z, reach = 3) {
   let i = at(x, z)
   if (field[i] === undefined) return null
   if (field[i] >= limit) {
-    let best = limit
+    // Closer to a wall than the grid allows. The nearest free cell, not the
+    // best one: that may be on the other side of the wall.
+    let best = 1e9,
+      to = null
     for (let a = -3; a <= 3; a++)
       for (let b = -3; b <= 3; b++) {
         const k = i + a + b * cols
-        if (field[k] < best) {
-          best = field[k]
-          i = k
+        if (!(field[k] < limit)) continue
+        const c = centre(k),
+          d = Math.hypot(c.x - x, c.z - z)
+        if (d < best) {
+          best = d
+          to = c
         }
       }
-    if (best >= limit) return null
-    return centre(i)
+    return to
   }
   for (let n = 0; n < reach; n++) {
     let best = field[i],

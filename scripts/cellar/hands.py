@@ -1,4 +1,4 @@
-"""What you see of yourself: python hands.py <work> [size] [look]
+"""What you see of yourself: python hands.py <work> [size]
 
 The right hand round a grip, the left hand round a pocket lamp or a fore-end,
 the ordnance revolver and the lamp. Game space straight away: muzzle to -Z,
@@ -12,7 +12,6 @@ import atlas
 
 work = sys.argv[1]
 size = int(sys.argv[2]) if len(sys.argv) > 2 else 1024
-look = len(sys.argv) > 3
 t0 = time.time()
 kit.clear()
 parts = []
@@ -62,107 +61,204 @@ def arm(name, side, ahead, palm, at, elbow, thumb, bends, most=None, held=None, 
     return m, ends, bones, R
 
 
-def living(m, joints, tips, side, seed):
-    """Skin that is cold, dirty and still in use."""
-    m = m.finer().finer().finer()
-    p = m.v
-    s = side.lower()
-    big, mid, fine = fbm(p, 14, 3, seed=seed), fbm(p, 55, 4, seed=seed + 1), fbm(p, 330, 2, seed=seed + 2)
-    paint = Paint(len(p), 0xb27f63, 0.58)
-    paint.lay(0.5 * step(-0.2, 0.5, big), 0x9a604a)
-    paint.lay(0.4 * step(0.0, 0.6, mid), 0xc6957a)
-    back = step(0.004, -0.012, p[:, 1])
-    knuckle = np.zeros(len(p))
-    folds = np.zeros(len(p))
-    for q in ('index', 'middle', 'ring', 'pinky'):
-        for k in '123':
-            at = joints[f'{q}_0{k}_{s}']
-            d = np.linalg.norm(p - at, axis=1)
-            knuckle += bell(d, 0.006, 0.0095) * (1.0 if k == '1' else 0.8)
-            a = unit((tips[q] if k == '3' else joints[f'{q}_0{int(k) + 1}_{s}']) - at)
-            t = (p - at) @ a
-            if k != '1':
-                b_ = unit(at - joints[f'{q}_0{int(k) - 1}_{s}'])
-                rear = unit(b_ - a * (b_ @ a) + 1e-6)
-                over = step(-0.001, 0.004, (p - at) @ rear)
-                folds += over * np.exp(-(t / 0.0042) ** 2) * (d < 0.016) * np.exp(-((((t + 0.0009 * mid) / 0.0026) % 1 - 0.5) / 0.15) ** 2)
-    knuckle = np.clip(knuckle, 0, 1)
-    paint.lay(0.6 * knuckle, 0x8a4638)
-    nails = np.zeros(len(p))
-    n = m.normals()
-    for q, tip in tips.items():
-        end = joints[f'{q}_03_{s}']
-        a = unit(tip - end)
-        l = np.linalg.norm(tip - end)
-        t = (p - end) @ a / l
-        c = end + np.outer((p - end) @ a, a)
-        # The back of a finger: away from where it bends to.
-        prev = unit(end - joints[f'{q}_02_{s}'])
-        up = unit(prev - a * (prev @ a)) if np.linalg.norm(np.cross(prev, a)) > 0.12 else np.array([0, -1.0, 0])
-        w = np.cross(a, up)
-        r = p - c
-        side_ = np.abs(r @ w)
-        ok = (np.linalg.norm(r, axis=1) < 0.014) & (r @ up > 0.001)
-        k = ok * step(0.0068, 0.0055, side_) * step(0.42, 0.50, t) * step(1.18, 1.10, t)
-        rim = ok * bell(side_, 0.0068, 0.0009) * step(0.42, 0.5, t) + ok * bell(t, 0.44, 0.05) * step(0.0075, 0.006, side_)
-        nails = np.maximum(nails, k)
-        m.push(0.0006 * k - 0.0009 * np.clip(rim, 0, 1))
-        paint.lay(0.9 * np.clip(rim, 0, 1), 0x2d1a14)
-    vein_ = vein(p, 34, seed + 9, 0.05) * back * step(0.05, 0.02, np.abs(p[:, 0] + 0.045))
-    m.push(0.0006 * mid + 0.00022 * fine + 0.0013 * vein_ + 0.0011 * knuckle * mid - 0.00075 * np.clip(folds, 0, 1))
-    paint.lay(0.3 * vein_, 0x6d5a62)
-    crease = np.exp(-(fbm(p * [1, 1, 1.4], 120, 3, seed=seed + 14) / 0.08) ** 2)
-    m.push(-0.0004 * crease)
-    grime = np.clip(np.clip(folds, 0, 1) * 0.8 + 0.5 * crease, 0, 1)
-    paint.lay(0.75 * grime * step(-0.5, 0.3, big + mid), 0x35231a, 0.75)
-    paint.lay(0.6 * step(0.1, 0.5, fbm(p, 24, 5, 0.6, seed=seed + 12)), 0x3a281d, 0.8)
-    paint.lay(0.5 * step(0.28, 0.5, fbm(p, 60, 3, seed=seed + 31)), 0x26190f, 0.8)
-    paint.lay(0.92 * nails, 0xb08a74, 0.35).lay(0.6 * nails * step(-0.2, 0.4, mid), 0x5b4230)
-    # A graze that has not closed.
-    at = joints['middle_01_' + s] + np.array([-0.018, -0.006, 0.006])
-    d = np.linalg.norm((p - at) * [0.6, 1, 1.6], axis=1) + 0.004 * mid
-    paint.lay(0.9 * step(0.013, 0.007, d) * back, 0x5a1510, 0.35)
-    paint.r += 0.07 * fine
+REST = L.lv[3]
+KNOW = dict(nail=L.nails(), crease=L.relief(6), form=L.relief(80), arm=L.share('fore'), digit=L.share(*[f'{q}{k}' for q in ('thumb',) + QS for k in '123']))
+
+
+def lines(p, ways):
+    """Distance to the nearest of some wandering lines on the back of the hand."""
+    d = np.full(len(p), 1.0)
+    for way in ways:
+        c = np.asarray(way, float) / 1000
+        s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(c, axis=0), axis=1))])
+        t = np.arange(0, s[-1], 0.0015)
+        c = np.stack([np.interp(t, s, c[:, k]) for k in (0, 1)], 1)
+        for _ in range(6):
+            c[1:-1] = (c[:-2] + 2 * c[1:-1] + c[2:]) / 4
+        for q in c:
+            d = np.minimum(d, np.hypot(p[:, 0] - q[0], p[:, 2] - q[1]))
+    return d
+
+
+def living(m, seed, soot=0.0, blood=0.0):
+    """Skin that is cold, dirty and still in use. Painted where it lay before it was bent."""
+    m = Mesh(m.v, m.f, rest=REST[0], up=Mesh(*REST).normals(), **KNOW).finer(False)
+    p, up, a = m.a['rest'], m.a['up'], m.a
+    J = L.J
+    back = step(0.05, -0.45, up[:, 1])
+    palm = step(0.1, 0.6, up[:, 1])
+    big, mid, small, fine = fbm(p, 16, 3, seed=seed), fbm(p, 75, 4, seed=seed + 1), fbm(p, 260, 3, seed=seed + 2), fbm(p, 820, 2, seed=seed + 3)
+    paint = Paint(len(p), 0xb08d78, 0.5)
+    # Blood under it: warmer where it is thin, paler over the bone and in the palm.
+    paint.lay(0.45 * step(-0.45, 0.5, big), 0xa3796a)
+    paint.lay(0.3 * step(0.0, 0.6, -big), 0xbda28c)
+    paint.lay(0.4 * palm, 0xbf9682)
+    red = np.zeros(len(p))
+    for q in ('thumb',) + QS:
+        for k in (1, 2) if q != 'thumb' else (1, 2):
+            red += np.exp(-(np.linalg.norm(p - J[q][k], axis=1) / 0.0125) ** 4) * back
+        if q != 'thumb':
+            red += 0.8 * np.exp(-(np.linalg.norm(p - J[q][0], axis=1) / 0.0165) ** 4) * back
+        red += 0.75 * np.exp(-(np.linalg.norm(p - J[q][3], axis=1) / 0.017) ** 4) * (1 - a['nail'])
+    paint.lay(0.52 * np.clip(red, 0, 1) * (0.8 + 0.4 * mid), 0x99594b)
+    paint.lay(0.22 * step(0.05, 0.45, small + 0.5 * mid), 0x935d4d)
+    paint.lay(0.16 * step(0.05, 0.5, -small), 0xc6ab95)
+    # Veins over the back of the hand and up the arm.
+    d = lines(p + 0.0016 * np.stack([fbm(p, 90, 2, seed=5), 0 * mid, fbm(p, 90, 2, seed=6)], 1), [[(24, -23), (6, -21), (-16, -13), (-42, -12), (-78, -20), (-130, -24)], [(28, 0), (10, 1), (-8, -5), (-16, -13)], [(28, 23), (8, 24), (-14, 17), (-40, 6), (-60, -4), (-78, -20)], [(-14, 17), (-34, 24), (-62, 17), (-95, 14), (-140, 10)], [(-42, -12), (-50, -2), (-60, -4)]])
+    vein_ = np.exp(-(d / 0.00155) ** 2) * back * (0.55 + 0.45 * step(-0.4, 0.3, big))
+    paint.lay(0.34 * np.exp(-(d / 0.0024) ** 2) * back, 0x7d7a76)
+    # What the sculptor cut, a net of the finest lines, and pores.
+    crease = step(-0.00002, -0.00010, a['crease'])
+    u1, u2 = (p[:, 0] * 0.80 + p[:, 2] * 0.60) / 0.00175 + 0.55 * small + 0.8 * mid, (p[:, 0] * 0.80 - p[:, 2] * 0.60) / 0.00175 + 0.55 * small - 0.8 * mid
+    ridge = lambda u, w: np.exp(-(((u % 1) - 0.5) / w) ** 2)
+    net = np.maximum(ridge(u1, 0.16), ridge(u2, 0.16)) * back * (1 - a['nail'])
+    # Wrinkles over the middle joints, across the finger.
+    fold = np.zeros(len(p))
+    for q in ('thumb',) + QS:
+        for k, w in ((1, 0.006), (2, 0.0042)) if q != 'thumb' else ((2, 0.0055),):
+            ax = unit(J[q][k + 1] - J[q][k - 1])
+            t_ = (p - J[q][k]) @ ax
+            near = np.exp(-(np.linalg.norm(p - J[q][k], axis=1) / 0.013) ** 6) * back
+            fold = np.maximum(fold, near * np.exp(-(t_ / w) ** 2) * ridge((t_ + 0.0007 * mid) / 0.0019, 0.17))
+    lying = 1 - a['nail']
+    m.push(0.00062 * vein_ - 0.00016 * net * (0.6 + 0.8 * step(-0.3, 0.4, mid)) - 0.00042 * fold + lying * (0.00016 * mid + 0.00006 * fine) - 0.00025 * crease)
+    # Dirt goes where water does not reach; soot where the powder does.
+    dirt = np.clip(0.85 * crease + 0.5 * fold + 0.28 * net * step(-0.2, 0.4, big + mid), 0, 1)
+    paint.lay(0.62 * dirt, 0x38281e, 0.75)
+    # Ragged: a thin film, rubbed off where the hand touches things, grains in it.
+    rough_ = 0.6 * fbm(p, 210, 4, 0.72, seed=seed + 14) + 0.45 * fbm(p * [0.5, 1, 1.6], 90, 3, 0.7, seed=seed + 15)
+    grime = step(-0.15, 0.75, fbm(p, 26, 3, seed=seed + 12) + rough_ + 0.35 * np.clip(-a['form'] / 0.0007, -1, 1))
+    paint.lay(0.5 * grime * lying, 0x57453a, 0.68)
+    paint.lay(0.55 * step(0.42, 0.62, 0.6 * fbm(p, 60, 2, seed=seed + 31) + rough_) * lying, 0x33261d, 0.8)
+    if soot:
+        t_ = np.minimum(np.linalg.norm(p - (J['thumb'][2] + J['thumb'][1]) / 2, axis=1), np.linalg.norm(p - (J['index'][0] + J['index'][1]) / 2, axis=1))
+        paint.lay(soot * step(0.034, 0.008, t_ + 0.012 * mid) * (0.6 + 0.4 * step(-0.3, 0.3, small)), 0x1d1b1a, 0.85)
+    # The nails, chipped and black at the edges.
+    n = a['nail']
+    rim = bell(n, 0.5, 0.42) * step(-0.35, 0.2, mid + 0.3)
+    end = np.zeros(len(p))
+    for q in ('thumb',) + QS:
+        ax = unit(J[q][3] - J[q][2])
+        end = np.maximum(end, step(-0.0034, -0.0012, (p - J[q][3]) @ ax) * (np.linalg.norm(p - J[q][3], axis=1) < 0.012))
+    paint.lay(0.85 * step(0.4, 0.9, n), 0xb0887a, 0.34).lay(0.5 * step(0.4, 0.9, n) * step(-0.1, 0.4, mid), 0x6d5140, 0.5)
+    paint.lay(0.7 * step(0.4, 0.9, n) * end, 0x9c8d78, 0.45).lay(0.9 * rim, 0x1f1510, 0.8)
+    # Scratches that have not closed.
+    for x, z, ang, long in ((-0.006, 0.012, 0.5, 0.012), (-0.013, 0.0150, 0.75, 0.007), (0.034, 0.045, 1.1, 0.007)):
+        q = p - [x, 0, z]
+        s, w = q[:, 0] * np.cos(ang) + q[:, 2] * np.sin(ang), -q[:, 0] * np.sin(ang) + q[:, 2] * np.cos(ang)
+        w = w + 0.0011 * fbm(p, 150, 3, seed=seed + 50) + 0.03 * s * s / long
+        taper = step(long, long * 0.2, np.abs(s)) * back
+        paint.lay(0.3 * np.exp(-(w / 0.0024) ** 2) * taper, 0x96584a)
+        paint.lay(0.85 * np.exp(-(w / (0.00025 + 0.00045 * taper)) ** 2) * taper * step(-0.35, 0.1, small + mid), 0x35120e, 0.45)
+    if blood:
+        q = step(0.12, 0.4, fbm(p * [0.55, 1, 1], 46, 4, 0.55, seed=seed + 60)) * step(-0.09, -0.02, p[:, 0])
+        paint.lay(blood * q, 0x3c0e0b, 0.42)
+    paint.c *= (1 + 0.07 * small + 0.05 * fine)[:, None]
+    paint.r += 0.06 * fine + 0.05 * mid - 0.05 * np.clip(red, 0, 1)
     return m, paint
 
 
-def sleeve(m, joints, side, seed, start=0.055, radius=0.044):
-    """The end of a greatcoat sleeve: horizon blue, a turned-back cuff."""
-    s = side.lower()
-    W, E = joints['hand_' + s], joints['elbow']
+def cloth(seed, folds=0.05):
+    """A sleeve pushed up an arm until it folds by itself; the arm lies along +X.
+    Slow, so it is kept."""
+    path = f'{work}/sleeve{seed}.npz'
+    long, n, rows = 0.25, 44, 46
+    if os.path.exists(path):
+        return np.load(path)['v'], n, rows, np.linspace(0, long + folds, rows)
+    l = np.linspace(0, long + folds, rows)
+    turn = np.arange(n) / n * 2 * np.pi
+    ring = np.stack([0 * turn, np.cos(turn) * 1.08, np.sin(turn) * 0.95], 1)
+    k = np.random.default_rng(seed).normal(size=8)
+    uneven = 0.0014 * np.interp(turn, np.linspace(0, 2 * np.pi, 9), np.append(k, k[0]))
+    v = np.concatenate([[q, 0, 0] + ring * (0.0405 + 0.052 * q + uneven * np.sin(q * 40 + seed))[:, None] for q in l])
+    f = [(j * n + i, j * n + (i + 1) % n, (j + 1) * n + (i + 1) % n, (j + 1) * n + i) for j in range(rows - 1) for i in range(n)]
+    # The arm inside it.
+    arm_, faces = [], []
+    for j, q in enumerate(np.linspace(-0.03, long + 0.09, 14)):
+        r = np.interp(q, [-0.03, 0.03, 0.12, 0.3], [0.026, 0.030, 0.039, 0.046])
+        arm_ += [[q, 0, 0] + d * r for d in ring[::2]]
+        if j:
+            faces += [((j - 1) * 22 + i, (j - 1) * 22 + (i + 1) % 22, j * 22 + (i + 1) % 22, j * 22 + i) for i in range(22)]
+    hidden = [o for o in bpy.data.objects if not o.hide_viewport]
+    for o in hidden:
+        o.hide_viewport = True
+    scene = bpy.context.scene
+    body = kit.make('arm', np.array(arm_), faces)
+    body.modifiers.new('c', 'COLLISION')
+    body.collision.thickness_outer, body.collision.cloth_friction = 0.004, 14
+    ob = kit.make('sleeve', v, f)
+    g = ob.vertex_groups.new(name='pin')
+    g.add(list(range((rows - 3) * n, rows * n)), 1.0, 'REPLACE')
+    g.add(list(range(0, 4 * n)), 0.35, 'REPLACE')
+    ob.shape_key_add(name='rest')
+    key = ob.shape_key_add(name='push')
+    moved = v.copy()
+    moved[(rows - 3) * n:, 0] -= folds
+    key.data.foreach_set('co', moved.ravel())
+    for fr, x in ((1, 0.0), (30, 1.0)):
+        key.value = x
+        key.keyframe_insert('value', frame=fr)
+    m = ob.modifiers.new('cloth', 'CLOTH')
+    s = m.settings
+    s.quality, s.mass = 5, 0.5
+    s.tension_stiffness = s.compression_stiffness = 30
+    s.shear_stiffness, s.bending_stiffness = 12, 22
+    s.tension_damping = s.compression_damping = 10
+    s.vertex_group_mass, s.pin_stiffness = 'pin', 1
+    s.effector_weights.gravity = 0.2
+    m.collision_settings.distance_min, m.collision_settings.collision_quality = 0.003, 2
+    m.point_cache.frame_end = 38
+    scene.frame_start, scene.frame_end = 1, 38
+    for fr in range(1, 39):
+        scene.frame_set(fr)
+    got = np.asarray(kit.data(ob)[0])
+    for o in (ob, body):
+        bpy.data.objects.remove(o)
+    for o in hidden:
+        o.hide_viewport = False
+    scene.frame_set(1)
+    got = kit.smooth(got, f, 2, 0.4)
+    np.savez(path, v=got)
+    print('cloth', seed, round(time.time() - t0, 1), flush=True)
+    return got, n, rows, l
+
+
+def sleeve(ends, seed, start=0.012):
+    """The end of a greatcoat sleeve: horizon blue, with a turned-back cuff."""
+    W, E = ends['wrist'], ends['elbow']
+    got, n, rows, long = cloth(seed)
     a = unit(E - W)
     u = unit(np.cross(a, [0.3, 1, 0.2]))
     w = np.cross(a, u)
-    cuff = 0.105
-    prof = [(start + 0.016, radius - 0.006), (start + 0.004, radius - 0.003), (start, radius + 0.002), (start + 0.004, radius + 0.0065), (start + 0.02, radius + 0.0085), (start + cuff * 0.5, radius + 0.0098), (start + cuff - 0.012, radius + 0.0105), (start + cuff, radius + 0.0085), (start + cuff + 0.001, radius + 0.002), (start + cuff + 0.02, radius + 0.0022)]
-    prof += [(start + cuff + 0.02 + 0.03 * k, radius + 0.003 + 0.0012 * k) for k in range(1, 7)]
-    n = 40
-    v = []
-    for l, r in prof:
-        for i in range(n):
-            t = i / n * 2 * np.pi
-            v.append(W + a * l + (u * np.cos(t) * 1.06 + w * np.sin(t) * 0.94) * r)
-    f = [(j * n + i, (j + 1) * n + i, (j + 1) * n + (i + 1) % n, j * n + (i + 1) % n) for j in range(len(prof) - 1) for i in range(n)]
-    c = Mesh(np.array(v), f).finer().finer()
-    p = c.v
-    l = (p - W) @ a
-    out = p - W - np.outer(l, a)
-    turn = np.arctan2(out @ w, out @ u)
-    # Folds run round the arm and wander.
-    z = l + 0.012 * np.sin(turn * 2 + seed) + 0.006 * np.sin(turn * 3 + 2 * seed)
-    fold = np.sin(z * 150 + 2.2 * fbm(p, 9, 2, seed=seed)) * step(start + cuff, start + cuff + 0.03, l)
-    mid, fine = fbm(p, 38, 4, seed=seed + 1), fbm(p, 420, 2, seed=seed + 2)
-    c.push(0.0042 * fold + 0.0022 * mid + 0.0004 * fine)
-    tone = 0x5f6d78
-    paint = Paint(len(p), tone, 0.95)
-    paint.lay(0.6 * step(-0.1, 0.5, fbm(p, 11, 4, seed=seed + 3)), 0x4a5660)
-    paint.lay(0.35 * step(0, 0.5, -mid), 0x77848c)
-    seam = bell(l, start + cuff - 0.008, 0.0011) + bell(l, start + 0.009, 0.0011)
-    paint.lay(0.8 * seam, 0x2b333a)
-    mud = step(0.0, 0.5, fbm(p, 16, 5, 0.62, seed=seed + 7)) * 0.85 + 0.5 * step(start + 0.05, start, l)
-    paint.lay(mud, 0x3b3226, 0.9)
-    paint.lay(0.75 * step(0.3, 0.45, fbm(p, 26, 4, seed=seed + 9)) * step(start + 0.09, start + 0.02, l), 0x34120d, 0.6)
-    paint.c *= (1 + 0.2 * fine)[:, None]
+    f = np.array([(j * n + i, j * n + (i + 1) % n, (j + 1) * n + (i + 1) % n, (j + 1) * n + i) for j in range(rows - 1) for i in range(n)])
+    v = W + a * start + got @ np.stack([a, u, w])
+    at = np.repeat(long, n)
+    c = Mesh(v, f)
+    # The lining goes back inside; the cuff, nearly a hand high, lies over the end.
+    c.v = np.concatenate([v] + [v[:n] - c.normals()[:n] * 0.0045 + a * k for k in (0.0, 0.014, 0.034)])
+    lip = [list(range(n))] + [list(range(len(v) + j * n, len(v) + (j + 1) * n)) for j in range(3)]
+    c.f = np.concatenate([f, [(x[(i + 1) % n], x[i], y[i], y[(i + 1) % n]) for x, y in zip(lip, lip[1:]) for i in range(n)]])
+    c.a['l'] = np.concatenate([at] + [np.full(n, -k) for k in (0.001, 0.01, 0.02)])[:, None]
+    c = c.finer().finer().finer(False)
+    top = 0.088
+    p, l = c.v, c.a['l'][:, 0]
+    mid, small, fine = fbm(p, 42, 4, seed=seed + 1), fbm(p, 190, 3, seed=seed + 4), fbm(p, 640, 2, seed=seed + 2)
+    round_ = np.arctan2((p - W) @ w, (p - W) @ u) * 0.043
+    over = step(top + 0.0012, top - 0.0004, l) * step(-0.004, 0.0, l)
+    twill = np.sin((l + round_) / 0.0021 * 2 * np.pi)
+    stitch = bell(l, top - 0.0085, 0.0007) + bell(l, 0.0062, 0.0007)
+    c.push(0.0036 * over + 0.0006 * mid + 0.0002 * small + 0.00011 * fine + 0.00012 * twill - 0.0008 * np.clip(stitch, 0, 1))
+    paint = Paint(len(p), 0x56636e, 0.95)
+    paint.lay(0.5 * step(-0.2, 0.5, fbm(p, 13, 4, seed=seed + 3)), 0x46525c)
+    paint.lay(0.4 * step(0, 0.5, -mid), 0x6a7780)
+    paint.lay(0.16 * (0.5 + 0.5 * twill), 0x7f8b93)
+    paint.lay(0.6 * np.clip(stitch, 0, 1), 0x2b333a)
+    paint.lay(0.55 * step(top + 0.005, top, l) * step(top - 0.001, top + 0.0006, l), 0x20262b)
+    rough_ = 0.55 * fbm(p, 150, 4, 0.72, seed=seed + 14)
+    paint.lay(0.75 * step(-0.1, 0.6, fbm(p, 15, 3, seed=seed + 7) + rough_ + 0.5 * step(0.05, 0.0, l)), 0x443a2d, 0.92)
+    paint.lay(0.8 * step(0.35, 0.55, fbm(p, 22, 2, seed=seed + 9) + rough_) * step(0.12, 0.02, l), 0x2e120e, 0.6)
+    paint.lay(0.9 * step(-0.004, -0.012, l), 0x15181a)
+    paint.c *= (1 + 0.12 * small + 0.16 * fine)[:, None]
     return c, paint
 
 
@@ -373,3 +469,32 @@ def rod(r, length, squash=1.0):
 
 
 # --- all of it -----------------------------------------------------------------------
+def worn(name, group, got, seed, start=0.012, tris=3000, **kw):
+    """Paint an arm and dress it; nothing further up the sleeve than anyone can see."""
+    m, ends, _, _ = got
+    skin, paint = living(m, seed, **kw)
+    up = (skin.v - ends['wrist']) @ unit(ends['elbow'] - ends['wrist'])
+    skin = skin.keep(up[skin.f].max(1) < start + 0.035)
+    paint.c, paint.r, paint.a = paint.c[skin.of], paint.r[skin.of], paint.a[skin.of]
+    add(name, skin, paint, tris, 1.3, keep=0.75 * skin.a['digit'], group=group, cage=0.003)
+    c, cp = sleeve(ends, seed, start)
+    add(name + '-sleeve', c, cp, 1000, 0.62, group=group, cage=0.006)
+    print(name, 'painted', round(time.time() - t0, 1), flush=True)
+
+
+revolver()
+lamp()
+by = {p['name']: p['m'] for p in parts}
+# Fist round the grip, one finger at the trigger.
+worn('right', 'revolver', arm('right', 'R', ahead=(0.0, -0.40, -0.915), palm=(-1, 0, -0.06), at=(0.0270, -0.0085, 0.016), elbow=(0.30, -0.36, 0.88),
+    thumb=((0.62, 0.62, 0.48), (-0.35, -0.35, 0.87), 24, 20), bends=[(14, 42, 22), (30, 40, 20), (30, 40, 20), (30, 40, 20)], most=[(14, 42, 22), (82, 104, 55), (84, 100, 55), (84, 96, 55)],
+    held=solid_of(glue(by['grip'], by['revolver'])), spread=(0, 0, 2, 6), touch=dict(index=(0.002, 0.0235, -0.0485))), 1, soot=0.5)
+# Thumb over the top of the lamp, fingers round its front, clear of the lens.
+worn('left', 'lamp', arm('left', 'L', ahead=(0.10, 0.02, -0.99), palm=(1, 0, 0.1), at=(-0.050, 0.012, 0.006), elbow=(-0.30, -0.40, 0.86),
+    thumb=((0.50, 0.62, 0.60), (-0.1, -0.35, 0.93), 10, 10), bends=[(20, 20, 10)] * 4, most=[(80, 72, 42)] * 4, held=solid_of(by['lamp']), spread=(-6, 0, 2, 6)), 2)
+# Under a fore-end: the wood lies in the palm, the thumb along its near side.
+worn('under', 'under', arm('under', 'L', ahead=(0.62, 0.38, -0.68), palm=(-0.05, 1, 0.05), at=(-0.004, -0.032, 0.012), elbow=(-0.34, -0.52, 0.78),
+    thumb=((0.62, 0.42, 0.66), (-0.45, 0.1, 0.88), 8, 10), bends=[(15, 15, 8)] * 4, most=[(60, 75, 45)] * 4, held=rod(0.0175, 0.5), spread=(0, 0, 2, 4)), 3)
+print('sculpted', round(time.time() - t0, 1), [(p['name'], len(p['m'].f)) for p in parts], flush=True)
+atlas.finish(parts, size, f'{work}/hands', None, None, cage=0.008, reach=0.012, margin=8, ao=0.05)
+pickle.dump([dict(name=p['name'], group=p['group'], v=p['v'], f=p['f'], uv=p['uv'], n=p['n']) for p in parts], open(f'{work}/hands.pkl', 'wb'))
