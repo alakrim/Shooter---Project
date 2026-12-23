@@ -29,7 +29,7 @@ def sandbag(m, at, yaw, r, l=0.6, w=0.33, h=0.19, tilt=0, tint=SACK, n=9, k=5):
         b = len(v)
         v = np.concatenate([v, v[j * n:(j + 1) * n].mean(0)[None] * [1, 1, 1.03]])
         f += [(j * n + i, b, j * n + (i + 1) % n) if j else (j * n + (i + 1) % n, b, j * n + i) for i in range(n)]
-    m.mesh('linen', v, f, tint=np.array(tint) * r.uniform(0.7, 1.12), at=(at[0], at[1] + h / 2, at[2]), m=turn(('z', tilt), ('y', yaw)))
+    m.mesh('linen', v, [q[::-1] for q in f], tint=np.array(tint) * r.uniform(0.7, 1.12), at=(at[0], at[1] + h / 2, at[2]), m=turn(('z', tilt), ('y', yaw)))
 
 
 def bags(wide=2.1, high=8, seed='bags', gone=0.0):
@@ -357,6 +357,15 @@ def rope():
     return m
 
 
+def skin(m, rings, tint=(1.0, 1.0, 1.0)):
+    """An open sheet that shows its front to the room."""
+    m.loft('chalk', rings, tint, closed=False)
+    p = m.parts[-1]
+    if p['n'][:, 2].sum() < 0:
+        p['n'] = -p['n']
+        p['f'] = np.asarray(p['f'])[:, ::-1].copy()
+
+
 # --- cut into the chalk ----------------------------------------------------------------------
 def carved(m, at, size, helmet=True, blank=False, turned=0.0, seed=0, flat=0.42, fine=1500):
     """A face out of the wall. `size` is from chin to crown."""
@@ -401,8 +410,8 @@ def carved(m, at, size, helmet=True, blank=False, turned=0.0, seed=0, flat=0.42,
         rings = []
         for t, rr, zz in ((0.0, 0.5, 0.3), (0.02, 0.62, 0.4), (0.05, 0.6, 0.38), (0.07, 0.46, 0.29), (0.25, 0.44, 0.27), (0.4, 0.35, 0.2), (0.5, 0.2, 0.1), (0.53, 0.0, 0.0)):
             rings.append([c + top * np.array((math.cos(q) * rr, t, math.sin(q) * zz * flat / 0.42)) for q in a])
-        m.loft('chalk', rings, (0.98, 0.97, 0.95), closed=False)
-        m.loft('chalk', [[c + top * np.array((s * 0.035, 0.12 + 0.44 * math.sin(q), (0.3 * math.cos(q) + 0.05) * flat / 0.42)) for q in np.linspace(0, math.pi / 2, 8)] for s in (-1, 1)], closed=False)
+        skin(m, rings, (0.98, 0.97, 0.95))
+        skin(m, [[c + top * np.array((s * 0.035, 0.12 + 0.44 * math.sin(q), (0.3 * math.cos(q) + 0.05) * flat / 0.42)) for q in np.linspace(0, math.pi / 2, 8)] for s in (-1, 1)])
 
 
 def relief0():
@@ -426,13 +435,13 @@ def relief2():
     rings = []
     for y, w, d in ((1.0, 0.5, 0.16), (1.3, 0.46, 0.17), (1.8, 0.4, 0.17), (2.3, 0.36, 0.17), (2.72, 0.37, 0.17), (2.95, 0.33, 0.15), (3.05, 0.22, 0.14), (3.12, 0.19, 0.14)):
         rings.append([(math.cos(q) * w, y, math.sin(q) * d * (1 + 0.24 * math.sin(q * 13 + y * 1.6) * (1 if y < 2.8 else 0.25)) - 0.01) for q in a])
-    m.loft('chalk', rings, closed=False)
+    skin(m, rings)
     carved(m, (0, 3.13, 0.05), 0.34, helmet=False, blank=True, seed=4, flat=0.5)
     # The veil stands off the head all round.
     hood = []
     for t, w, z in ((0.0, 0.24, 0.05), (0.02, 0.25, 0.2), (0.05, 0.19, 0.215), (0.1, 0.17, 0.12)):
         hood.append([(math.cos(q) * w, 3.02 + math.sin(q) * (0.56 - t * 0.6) if 0 < q < math.pi else 3.02, z) for q in np.linspace(-0.08, math.pi + 0.08, 19)])
-    m.loft('chalk', hood, closed=False)
+    skin(m, hood)
     for s in (-1, 1):
         m.tube('chalk', [(s * 0.32, 2.7, 0.1), (s * 0.42, 2.35, 0.17), (s * 0.4, 2.1, 0.3), (s * 0.36, 2.02, 0.42)], 0.055, 8, soft=1)
         m.lathe('chalk', [(0, 0), (0.045, 0.02), (0.04, 0.08), (0.015, 0.15), (0, 0.16)], 8, at=(s * 0.35, 2.0, 0.44), m=turn(('x', 62)), squash=(1, 0.5))
@@ -441,7 +450,7 @@ def relief2():
     path = [(0.86, 1.0)] + ring + [(-0.86, 1.0)]
     for w, z in ((0.0, 0.07),):
         rows = [[(x * k, 1.0 + (y - 1.0) * (1 + (k - 1) * 0.6), zz) for x, y in path] for k, zz in ((1.0, 0.0), (1.0, z), (1.1, z), (1.1, 0.0))]
-        m.loft('chalk', rows, closed=False)
+        skin(m, rows)
     return m
 
 

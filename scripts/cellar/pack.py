@@ -57,7 +57,7 @@ for (room, surf), cs in sorted(groups.items()):
         lo, hi = np.minimum(lo, c['v'].min(0)), np.maximum(hi, c['v'].max(0))
     meshes.append(dict(room=room, surf=surf, from_=[int(x) for x in start], first=first, count=ni - first, lo=[round(float(x), 2) for x in lo], hi=[round(float(x), 2) for x in hi]))
 # What was written and spilled, cut to the shape of the wall it lies on.
-ON = {'plaster', 'blue', 'glaze', 'white', 'brick', 'concrete', 'concrete2', 'paper', 'panel', 'tiles', 'boards', 'square', 'flags', 'stone'}
+ON = {'plaster', 'blue', 'glaze', 'white', 'brick', 'concrete', 'concrete2', 'paper', 'panel', 'tiles', 'boards', 'square', 'flags', 'stone', 'chalk', 'chalk2', 'trodden', 'timber'}
 
 
 def clip(poly, k, limit, sign):

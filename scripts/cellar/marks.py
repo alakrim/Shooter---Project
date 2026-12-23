@@ -861,6 +861,8 @@ MARK, SHEET, placed = {}, {}, []
 
 def wall(room, side, at, y, name, w, h=None, roll=0.0, flip=False, deep=0.14):
     r = ROOM[room]
+    if r['skin'] == 'chalk':
+        deep = 0.36  # dug walls are never where the plan says
     c, u, n = {
         'n': ((at, y, r['z0']), (1, 0, 0), (0, 0, 1)),
         's': ((at, y, r['z1']), (-1, 0, 0), (0, 0, -1)),
@@ -1300,6 +1302,198 @@ def mill():
     ground('char', 53.4, -15.2, 95, 'feet', 0.56)
 
 
+def quarry():
+    k = 330
+    say = lambda n, t, high, seed, **kw: MARK.__setitem__(n, scrawl(t, high * k, kw.pop('tool', 'finger'), seed, **kw))
+    tin = lambda n, text, high=0.17, arrow=0, worn=0.6, **kw: MARK.__setitem__(n, stencil(text, high * k, len(MARK) + 3, arrow=arrow, worn=worn, **kw))
+    ours = lambda r: r['z0'] >= 0
+    theirs = lambda r: r['z1'] < -4
+
+    def unknown(d, at):
+        # Nobody measured what lies in between.
+        for i in range(9):
+            a, b = at(-19 + i * 4.8, -0.9), at(-17 + i * 4.8, -3.4)
+            d.line([a, b], fill=120, width=3)
+        x, y = at(2, -8.4)
+        centred(d, x, y, '?', serif(150, 400), 70)
+    SHEET['plan'] = floor_plan(59, -26, -11, 56, 32.5, ours, {'well': 'PUITS', 'gal0': 'GALERIE', 'kitchen': 'CUISINE', 'aid': 'SECOURS', 'bunks': 'ABRI', 'nave': 'CHAPELLE', 'road': 'ROUTE'}, 'CARRIÈRE', 'secteur sud', (22, 13.4), None, 17.0, unknown)
+    SHEET['plan2'] = floor_plan(63, -24, -28.6, 52, 28, theirs, {'gal1': 'STOLLEN', 'post': 'KDTR.', 'dorm': 'SCHLAFRAUM', 'gen': 'MASCH.', 'mag': 'MUNITION', 'deep': 'HORCHPOSTEN'}, 'KREIDESTOLLEN', 'Nord, 1916', (20.5, -25.6), 'count')
+    tin('abri', 'ABRI 120 HOMMES', 0.17)
+    tin('secours', 'POSTE DE SECOURS', 0.13, 1)
+    tin('cuisine', 'CUISINE', 0.14, -1)
+    tin('feu', 'DÉFENSE DE FUMER', 0.12)
+    tin('route', 'ROUTE BARRÉE', 0.17)
+    tin('munition', 'MUNITION', 0.19)
+    tin('rauchen', 'RAUCHEN VERBOTEN', 0.12)
+    tin('feind', 'FEIND HÖRT MIT', 0.17)
+    tin('kdtr', 'KOMMANDANTUR', 0.13, -1)
+    tin('masch', 'MASCHINENRAUM', 0.12, 1)
+    tin('strom', 'NICHT ABSTELLEN', 0.13, colour=(0.42, 0.06, 0.04))
+    tin('halt', 'HALT', 0.34)
+    say('rope', 'THEY PULLED UP THE ROPE\nBEFORE WE CALLED', 0.13, 151, dry=0.85, fat=0.09)
+    say('both', 'WE BUILT THE WALL\nFROM BOTH SIDES', 0.2, 153, wet=0.2)
+    say('nogerm', 'THEY ARE NOT GERMANS', 0.24, 155, wet=0.5, colour=BLOOD)
+    say('nofran', 'DAS SIND KEINE FRANZOSEN', 0.2, 157, wet=0.35)
+    say('ninth', 'WE STOPPED FIGHTING\nON THE NINTH DAY', 0.15, 159, dry=0.85)
+    say('knock', 'IF IT KNOCKS\nDO NOT KNOCK BACK', 0.15, 161, wet=0.15)
+    say('names', 'YVES\nLE GRAND JULES\nCORENTIN\nMARCEL ET SON FRERE', 0.075, 163, tool='nail', fat=0.034, lines=1.6)
+    say('namen', 'KARL  OTTO  WILLI\nDER KLEINE HANS\nUND NOCH EINER', 0.075, 165, tool='nail', fat=0.034, lines=1.6)
+    say('faces', '41\n47\n53', 0.12, 167, tool='nail', fat=0.036)
+    say('here', 'WE ARE ALL HERE', 0.12, 169, dry=0.8)
+    say('sleep', 'DO NOT SLEEP\nFACING THE WALL', 0.14, 171, wet=0.15)
+    say('ilcompte', 'IL COMPTE', 0.2, 173, wet=0.3)
+    say('erzahlt', 'ER HAT MEINEN NAMEN\nRICHTIG GESCHRIEBEN', 0.055, 175, tool='nail', fat=0.04)
+    say('horch', 'HORCH', 0.32, 177, wet=0.4)
+    say('outside', 'WE HEARD DIGGING.\nNOT FROM INSIDE.', 0.13, 179, dry=0.85)
+    say('sister', 'SHE IS NOT\nFROM THE RED TENT', 0.1, 181, wet=0.2)
+    say('spoons', '120 SPOONS\n134 MOUTHS', 0.12, 183, dry=0.85)
+    say('push', 'WHO PUSHES', 0.09, 185, tool='nail', fat=0.036)
+
+    # The well.
+    pinned('well', 'w', 18.05, 1.7, 'plan', 1.2, -1.4)
+    wall('well', 's', -1.0, 1.95, 'rope', 2.0, roll=-1.0)
+    wall('well', 'e', 16.85, 2.05, 'secours', 1.15)
+    wall('well', 'w', 14.05, 2.2, 'cuisine', 0.8)
+    pinned('well', 'e', 18.35, 1.75, 'rates', 0.46, 1.6)
+    wall('well', 'w', 13.1, 1.35, 'push', 0.7)
+    wall('well', 'n', -2.8, 1.5, 'handsup', 1.0)
+    wall('well', 'n', 2.7, 2.6, 'seep', 1.6)
+    wall('well', 's', 0.6, 3.4, 'wet2', 2.4)
+    ground('well', -0.4, 15.2, 30, 'wet', 2.4)
+    ground('well', 0.4, 13.0, 4, 'feet', 0.56)
+    # Our gallery.
+    wall('gal0', 'n', -6.3, 1.9, 'both', 2.7, roll=1.2)
+    wall('gal0', 'n', -11.6, 1.7, 'handsdoor', 1.2)
+    wall('gal0', 'n', 3.2, 2.85, 'halt', 0.85)
+    wall('gal0', 'w', 2.4, 2.1, 'abri', 1.45)
+    wall('gal0', 's', -5.6, 1.75, 'names', 1.3)
+    wall('gal0', 's', 3.7, 1.8, 'tally', 0.95)
+    wall('gal0', 's', -12.9, 1.8, 'soot', 1.1)
+    wall('gal0', 'e', 5.9, 1.95, 'slid1', 0.24)
+    wall('gal0', 'w', 9.9, 2.3, 'soot', 1.2)
+    wall('gal0', 'e', 0.7, 1.7, 'crack1', 1.4)
+    above('gal0', -8, 6.1, 20, 'wet', 2.8)
+    above('gal0', 0.4, 7.6, 100, 'crack0', 2.4)
+    above('gal0', 0.6, 8.4, 10, 'soot', 1.3)
+    ground('gal0', -7.2, 4.4, 5, 'drag', 0.85, 3.3)
+    ground('gal0', -1, 9.6, 180, 'feet', 0.56)
+    ground('gal0', -7.4, 9.6, 0, 'pool', 1.3)
+    ground('gal0', 1.7, 10.3, 60, 'pool2', 0.9)
+    # Kitchen, aid post.
+    wall('kitchen', 'n', -7.1, 1.75, 'spoons', 1.15)
+    wall('kitchen', 'w', 14.6, 2.0, 'soot', 1.9)
+    wall('kitchen', 's', -7.9, 2.2, 'feu', 1.2)
+    wall('kitchen', 'e', 16.6, 1.6, 'handsup', 0.9)
+    above('kitchen', -12.6, 14.3, 0, 'soot', 1.9)
+    ground('kitchen', -11.2, 16.9, 60, 'pool', 1.2)
+    wall('aid', 'n', 8.4, 1.8, 'sister', 1.35, roll=-1.0)
+    wall('aid', 's', 5.2, 1.7, 'spray', 1.3)
+    pinned('aid', 'n', 11.4, 1.8, 'chart', 0.42, -1.8)
+    pinned('aid', 'n', 11.95, 1.78, 'chart2', 0.42, 1.2)
+    wall('aid', 'w', 13.1, 1.6, 'slid0', 0.24)
+    ground('aid', 7.4, 15.3, 90, 'pool', 1.5)
+    ground('aid', 9.9, 14.9, 80, 'drag', 0.8, 3.0)
+    ground('aid', 5.7, 15.4, 100, 'feet', 0.56)
+    # Where a hundred and twenty slept.
+    wall('bunks', 'e', 8.0, 1.75, 'sleep', 1.7, roll=1.3)
+    wall('bunks', 'w', 5.4, 2.0, 'soot', 1.2)
+    wall('bunks', 'n', 10, 2.25, 'names', 1.2, flip=False)
+    wall('bunks', 's', 12.0, 1.9, 'tally81', 1.9)
+    wall('bunks', 's', 7.6, 1.8, 'hands', 1.4)
+    wall('bunks', 'n', 16, 1.6, 'handsup', 1.0)
+    wall('bunks', 'e', 1.0, 2.35, 'crack2', 1.3)
+    above('bunks', 9.6, 7.4, 40, 'wet2', 2.6)
+    above('bunks', 16.2, 3.4, 0, 'crack0', 2.2)
+    ground('bunks', 16.0, 6.6, 20, 'drag', 0.85, 3.4)
+    ground('bunks', 11, 8.2, 90, 'pool', 1.3)
+    ground('bunks', 9, 3.4, 80, 'feet', 0.56)
+    # The chapel they cut for themselves.
+    wall('nave', 's', 23.1, 1.5, 'faces', 0.3)
+    wall('nave', 'n', 22.0, 1.7, 'here', 1.6, roll=0.8)
+    wall('nave', 'e', 2.9, 1.9, 'handsup', 1.1)
+    wall('nave', 'w', 8.6, 1.9, 'hush', 1.0)
+    above('nave', 24.6, 5.4, 90, 'soot', 2.6)
+    above('nave', 21.8, 7.6, 30, 'wet', 2.4)
+    ground('nave', 25.8, 5.5, 90, 'drag', 0.8, 2.8)
+    ground('nave', 26, 6.9, 0, 'pool2', 1.0)
+    # The cart road.
+    wall('road', 'w', 8.7, 1.95, 'route', 1.5)
+    wall('road', 's', -16.4, 1.75, 'outside', 1.7, roll=-1.4)
+    wall('road', 'e', 10.0, 1.7, 'knock', 1.9)
+    wall('road', 's', -22.9, 1.7, 'hands', 1.5)
+    wall('road', 'n', -19.8, 1.7, 'crack1', 1.8)
+    wall('road', 'e', 2.4, 1.8, 'seep', 1.4)
+    above('road', -19.4, 6, 10, 'wet', 3.0)
+    above('road', -21, 12.4, 70, 'crack0', 2.4)
+    ground('road', -17.3, 14.5, 40, 'pool', 1.3)
+    ground('road', -20.6, 5.4, 0, 'drag', 0.85, 3.4)
+    ground('road', -18.4, 12.2, 175, 'feet', 0.56)
+    # In between. Both sides wrote on it.
+    wall('strip', 'n', 9.7, 1.35, 'nogerm', 3.4, roll=-1.0)
+    wall('strip', 's', -7.0, 1.4, 'nofran', 3.0, roll=0.8)
+    wall('strip', 'n', -14.4, 1.45, 'hands', 1.5)
+    wall('strip', 's', 9.6, 1.5, 'handsdoor', 1.5)
+    wall('strip', 's', -11.6, 1.3, 'handsup', 1.1)
+    wall('strip', 'n', 0.7, 1.55, 'slid2', 0.24)
+    wall('strip', 'n', 16.6, 1.5, 'trail', 0.26, roll=-88)
+    wall('strip', 's', 18.4, 1.5, 'nine', 1.0)
+    wall('strip', 'n', -9.6, 1.3, 'spray2', 1.3)
+    above('strip', -4, -2.2, 90, 'wet', 2.6)
+    above('strip', 12, -2.2, 60, 'wet2', 2.4)
+    for x, a in ((-15.6, 88), (-2, 92), (7.4, 86), (15.2, 94)):
+        ground('strip', x, -2.2, a, 'drag', 0.85, 3.4)
+    ground('strip', 2.6, -2.0, 92, 'feet', 0.56)
+    ground('strip', 10.6, -1.3, 0, 'pool', 1.2)
+    ground('strip', -6.6, -3.0, 40, 'pool2', 1.0)
+    # Theirs.
+    wall('gal1', 's', 0.2, 1.8, 'ninth', 2.1, roll=1.0)
+    wall('gal1', 'n', 3.2, 2.2, 'feind', 1.6)
+    wall('gal1', 'w', -9.9, 2.0, 'kdtr', 1.15)
+    wall('gal1', 'e', -5.4, 2.1, 'masch', 1.15)
+    wall('gal1', 'n', -7.4, 1.6, 'hands', 1.5)
+    wall('gal1', 's', -10.2, 1.8, 'namen', 1.2)
+    wall('gal1', 'e', -15.9, 1.5, 'ilcompte', 0.85)
+    pinned('gal1', 'w', -6.0, 1.7, 'orders', 0.46, 1.8)
+    above('gal1', -5, -10, 0, 'wet', 2.8)
+    above('gal1', 6, -13, 40, 'crack0', 2.4)
+    ground('gal1', -2.4, -12.4, 70, 'pool', 1.4)
+    ground('gal1', 0.3, -9.6, 5, 'drag', 0.85, 3.4)
+    ground('gal1', 6.4, -13.6, 0, 'feet', 0.56)
+    pinned('post', 's', -18.3, 1.62, 'plan2', 1.5, 0.8)
+    pinned('post', 'w', -8.6 + 1.7, 1.6, 'strip', 0.5, -1.2)
+    wall('post', 'n', -17, 1.5, 'spray', 1.2)
+    ground('post', -16.2, -8.8, 30, 'pool', 1.3)
+    ground('post', -14.6, -9.3, 90, 'drag', 0.8, 2.6)
+    wall('dorm', 's', -14.6, 1.6, 'handsup', 1.0)
+    pinned('dorm', 'e', -18.9, 1.65, 'roll', 0.46, 1.0)
+    wall('dorm', 'w', -14.2, 1.6, 'tally', 0.95)
+    ground('dorm', -15.2, -14.4, 70, 'drag', 0.85, 3.0)
+    ground('dorm', -17.6, -17.6, 10, 'feet', 0.56)
+    wall('gen', 'n', 10.2, 2.1, 'strom', 1.2)
+    wall('gen', 's', 9.4, 1.9, 'soot', 1.3)
+    wall('gen', 'e', -10.6, 1.6, 'crack2', 1.2)
+    above('gen', 12.6, -7.9, 0, 'soot', 2.6)
+    ground('gen', 13.8, -9.4, 60, 'pool2', 1.4)
+    wall('mag', 'n', 20.4, 2.1, 'munition', 1.1)
+    wall('mag', 'w', -6.2, 1.9, 'rauchen', 1.25)
+    wall('mag', 's', 22.6 + 0.9, 2.25, 'slid0', 0.22)
+    ground('mag', 23.2, -7.6, 40, 'pool', 1.2)
+    # Not a mark on the wall in the counting room, but for one, low down.
+    wall('count', 'e', -14.9, 0.62, 'erzahlt', 0.62)
+    pinned('count', 'n', 10.4, 1.72, 'rates', 0.46, 0.0)
+    # The deep gallery.
+    wall('deep', 'w', -24.8, 1.8, 'wave0', 2.4)
+    wall('deep', 'e', -25.2, 1.9, 'wave1', 2.4)
+    wall('deep', 's', -3.6, 1.8, 'horch', 1.5, roll=-1.2)
+    wall('deep', 's', 3.7, 1.7, 'handsup', 1.2)
+    wall('deep', 'n', 0, 3.1, 'wave2', 2.6)
+    wall('deep', 'w', -18.4, 1.6, 'hands', 1.4)
+    above('deep', 0, -22, 0, 'wet', 3.0)
+    ground('deep', -0.3, -23.8, 4, 'drag', 0.85, 3.4)
+    ground('deep', 1.9, -20.6, 60, 'pool', 1.3)
+    ground('deep', -1.4, -19.4, 172, 'feet', 0.56)
+
+
 # --- one sheet each ---------------------------------------------------------------------
 def shelves(items, W, pad=4):
     """Every picture as far down in the box as it goes: the lowest gap that is wide enough."""
@@ -1315,7 +1509,7 @@ def shelves(items, W, pad=4):
 
 
 draw_all()
-{'mill': mill}[P['map']]()
+{'mill': mill, 'quarry': quarry}[P['map']]()
 used = {q['name'] for q in placed}
 W = 2048
 sizes = {n: (t.box()[2] - t.box()[0], t.box()[3] - t.box()[1]) for n, t in MARK.items() if n in used}

@@ -194,7 +194,7 @@ export async function createView(renderer, progress) {
       for (const id in house.byRoom) house.byRoom[id].visible = seen.has(id)
       for (const w of ways) house.byRoom['way:' + w.id].visible = seen.has(w.a) || seen.has(w.b)
       view.rooms = seen
-      if (sky) sky.visible = [...seen].some((id) => roomOf[id].sky || roomOf[id].windows || roomOf[id].open || (map.fall && id === map.shaft.room))
+      if (sky) sky.visible = [...seen].some((id) => roomOf[id].sky || roomOf[id].windows || roomOf[id].open || (map.fall && s.lift !== 'dead' && id === map.shaft.room))
       room.show(s, seen, camera)
     },
     hear(events, s) {
