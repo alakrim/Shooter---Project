@@ -35,9 +35,10 @@ def turned(ahead, palm, side):
     return np.stack([x, y, np.cross(x, y) * (1 if side == 'R' else -1)], 1)
 
 
-def arm(name, side, ahead, palm, at, elbow, thumb, bends, most=None, held=None, spread=(0, 0, 0, 0), touch=None):
+def arm(name, side, ahead, palm, at, elbow, thumb, bends, most=None, held=None, spread=(0, 0, 0, 0), touch=None, rest=None):
     """ahead, palm: where the fingers and the palm look; elbow: the way the arm
-    goes from the wrist; held: a solid for the fingers to close on."""
+    goes from the wrist; held: a solid for the fingers to close on; touch, rest:
+    where the pad of a finger or of the thumb lies on it."""
     R, at = turned(ahead, palm, side), np.asarray(at, float)
     flip = np.linalg.det(R) < 0
     bends = deg(bends)
@@ -52,6 +53,9 @@ def arm(name, side, ahead, palm, at, elbow, thumb, bends, most=None, held=None, 
             bends[i], spread[i] = tuple(x[:3]), x[3] / D
             print(name, q, 'reaches to', round(float(left) ** 0.5, 2), 'mm, spread', round(spread[i]), flush=True)
         print(name, 'closed at', [tuple(int(round(a / D)) for a in q) for q in bends], flush=True)
+        if rest is not None:
+            thumb, left = L.lay(held, (np.asarray(rest, float) - at) @ R, thumb)
+            print(name, 'thumb rests to', round(float(left) ** 0.5, 2), 'mm', [np.round(q, 2).tolist() for q in thumb], flush=True)
     way, nail, t2, t3 = thumb
     bones, ends = L.bones(bends, (np.asarray(way, float), np.asarray(nail, float), t2 * D, t3 * D), np.asarray(elbow, float) @ R, np.array(spread) * D)
     v, f = L.pose(bones)
@@ -343,8 +347,8 @@ by = {p['name']: p['m'] for p in parts}
 gun = pistol.cast(pistol.glue([pistol.frame(0), pistol.grip(0)]), 0.0011)
 # Fist round the grip, one finger at the trigger.
 worn('right', 'revolver', arm('right', 'R', ahead=(0.0, -0.40, -0.915), palm=(-1, 0, -0.06), at=(0.0270, -0.0085, 0.016), elbow=(0.30, -0.36, 0.88),
-    thumb=((0.62, 0.62, 0.48), (-0.35, -0.35, 0.87), 24, 20), bends=[(14, 42, 22), (30, 40, 20), (30, 40, 20), (30, 40, 20)], most=[(14, 42, 22), (82, 104, 55), (84, 100, 55), (84, 96, 55)],
-    held=solid_of(gun), spread=(0, 0, 2, 6), touch=dict(index=(0.002, 0.0235, -0.0485))), 1, soot=0.5)
+    thumb=((0.55, 0.68, 0.48), (-0.45, 0.45, 0.77), 14, 16), bends=[(14, 42, 22), (30, 40, 20), (30, 40, 20), (30, 40, 20)], most=[(14, 42, 22), (82, 104, 55), (84, 100, 55), (84, 96, 55)],
+    held=solid_of(gun), spread=(0, 0, 2, 6), touch=dict(index=(0.002, 0.0235, -0.0485)), rest=(-0.0198, 0.0445, -0.0120)), 1, soot=0.5)
 # Thumb over the top of the lamp, fingers round its front, clear of the lens.
 worn('left', 'lamp', arm('left', 'L', ahead=(0.10, 0.02, -0.99), palm=(1, 0, 0.1), at=(-0.050, 0.012, 0.006), elbow=(-0.30, -0.40, 0.86),
     thumb=((0.50, 0.62, 0.60), (-0.1, -0.35, 0.93), 10, 10), bends=[(20, 20, 10)] * 4, most=[(80, 72, 42)] * 4, held=solid_of(by['lamp']), spread=(-6, 0, 2, 6)), 2)

@@ -69,7 +69,7 @@ export function lying(b) {
   return { yaw: wrap(PI - (b.turn * PI) / 180), y: b.dead ? 0.6 : 0, prone: !b.dead && h - floor(h) < 0.4 }
 }
 let serial = 0
-function rise(s, kind, x, z, state, more = {}) {
+export function rise(s, kind, x, z, state, more = {}) {
   const k = kinds[kind],
     hp = k.hp(s.round)
   const u = {

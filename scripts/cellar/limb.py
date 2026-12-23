@@ -305,6 +305,45 @@ class Limb:
             h *= 1 if some else 0.5
         return x, best
 
+    def lay(self, solid, to, start, squeeze=0.0012):
+        """Put the pad of the thumb on `to`, with the thumb along the solid and not
+        in it. start: way, nail, two bends in degrees; so comes the answer."""
+        gap, arm, thick = self.gap(solid), self.E - self.W, np.array([0.0135, 0.0112, 0.0092]) * SCALE
+        w0, n0 = unit(np.asarray(start[0], float)), unit(np.asarray(start[1], float))
+        u = unit(np.cross(w0, n0))
+        v = np.cross(u, w0)
+
+        def read(x):
+            way = unit(w0 + x[0] * u + x[1] * v)
+            n = unit(n0 - way * (n0 @ way))
+            return way, n * np.cos(x[2]) + np.cross(way, n) * np.sin(x[2]), x[3], x[4]
+
+        def cost(x):
+            _, e = self.bones([(0, 0, 0)] * 4, read(x), arm)
+            e = e['thumb']
+            c = np.sum((e[2] + (e[3] - e[2]) * 0.6 - to) ** 2) * 1e6
+            for k, some in enumerate(((0.6, 0.85), (0.15, 0.5, 0.85), (0.2, 0.55, 0.85))):
+                for s in some:
+                    c += (max(0, thick[k] - squeeze - gap(e[k] + (e[k + 1] - e[k]) * s)) * 1000) ** 2 * 2
+            lo, hi = np.array([-0.05, -0.05]), np.array([0.9, 1.0])
+            b = np.array(x[3:])
+            return c + 60 * (x[0] ** 2 + x[1] ** 2) + 12 * x[2] ** 2 + 500 * (np.maximum(0, lo - b) ** 2 + np.maximum(0, b - hi) ** 2).sum() + 8 * (b ** 2).sum()
+
+        x = np.array([0, 0, 0, np.radians(start[2]), np.radians(start[3])])
+        best, h = cost(x), 0.3
+        while h > 0.003:
+            some = False
+            for k in range(5):
+                for s in (h, -h):
+                    y = x.copy()
+                    y[k] += s
+                    c = cost(y)
+                    if c < best - 1e-9:
+                        x, best, some = y, c, True
+            h *= 1 if some else 0.5
+        way, nail, a, b = read(x)
+        return (way, nail, np.degrees(a), np.degrees(b)), best
+
     def pose(self, bones):
         """The finest arm in that pose: turned as solid joints, then eased."""
         v, f = self.lv[2]

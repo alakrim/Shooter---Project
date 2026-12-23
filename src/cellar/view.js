@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { eye, lampAt } from './sim.js'
+import { eye, kinds, lampAt, rise } from './sim.js'
 import { hit, ray } from './ground.js'
 import { ways } from './plan.js'
 import { blotches, cookie, shared, treat } from './look.js'
@@ -208,6 +208,38 @@ export async function createView(renderer, progress) {
       r.render(scene, camera)
       r.setRenderTarget(null)
       r.render(flat, still)
+    },
+    // Everything and everybody once, very small, while the page still says what
+    // is down there. Nothing has to be made when he stands in the doorway.
+    async warm(r, s) {
+      const p = s.p,
+        look = { yaw: p.yaw, pitch: 0, x: p.x, z: p.z, bob: 0 }
+      s.dead.length = 0
+      Object.keys(kinds).forEach((k, i) => rise(s, k, p.x - 1.5 + i * 0.6, p.z - 3, 'hunt', { yaw: Math.PI }))
+      s.nine = { ...s.dead[0], id: -9, kind: 'nine', state: 'stand', z: p.z - 4 }
+      view.place(s, 0.016, look)
+      view.light(s, 0.016)
+      view.cull(s, look)
+      view.update(s, 0.016)
+      r.setRenderTarget(target)
+      await r.compileAsync(scene, camera)
+      r.setRenderTarget(null)
+      const was = []
+      scene.traverse((o) => {
+        if (o.isLight || o === scene) return
+        was.push([o, o.visible, o.frustumCulled, o.count])
+        o.visible = true
+        o.frustumCulled = false
+        if (o.isInstancedMesh && !o.count) o.count = 1
+      })
+      target.setSize(64, 36)
+      view.draw(r, s)
+      for (const [o, v, f, n] of was) {
+        o.visible = v
+        o.frustumCulled = f
+        if (o.isInstancedMesh) o.count = n
+      }
+      view.clear()
     },
     dispose() {
       target.dispose()

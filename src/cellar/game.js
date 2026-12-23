@@ -94,7 +94,10 @@ export async function cellar({ leave }) {
   }
 
   try {
-    loading ??= createView(stageRenderer(), (k) => (bar.style.transform = 'scaleX(' + k + ')'))
+    loading ??= createView(stageRenderer(), (k) => (bar.style.transform = 'scaleX(' + k * 0.92 + ')')).then(async (v) => {
+      await v.warm(stageRenderer(), create(3))
+      return v
+    })
     view = await loading
   } catch (error) {
     loading = null
