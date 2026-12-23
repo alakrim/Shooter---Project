@@ -62,7 +62,7 @@ export async function createView(renderer, progress) {
   scene.add(fx.group)
 
   // --- the lamp
-  const lamp = new T.SpotLight(0xffe2b8, 0, 30, 0.56, 0.35, 2)
+  const lamp = new T.SpotLight(0xffe6c2, 0, 32, 0.56, 0.35, 1.4)
   lamp.castShadow = true
   lamp.shadow.mapSize.set(1024, 1024)
   lamp.shadow.camera.near = 0.12
@@ -152,10 +152,10 @@ export async function createView(renderer, progress) {
         const dx = u.x - s.p.x,
           dz = u.z - s.p.z,
           d = Math.hypot(dx, dz)
-        if (d < 7 && (dx * dir.x + dz * dir.z) / Math.max(d, 0.1) > 0.93) want = Math.min(want, 0.2 + d * 0.13)
+        if (d < 7 && (dx * dir.x + dz * dir.z) / Math.max(d, 0.1) > 0.93) want = Math.min(want, 0.09 + d * 0.105)
       }
       view.wide += (want - view.wide) * (1 - Math.exp(-dt * 3.4))
-      lamp.intensity = 120 * on * view.wide
+      lamp.intensity = 62 * on * view.wide
       const far = ray(lamp.position.x, lamp.position.y, lamp.position.z, dir.x, dir.y, dir.z, 14, s.doors, true)
       const box = hit.box
       view.far = far
@@ -169,7 +169,7 @@ export async function createView(renderer, progress) {
         bounce.intensity = 26 * hands.flash
         bounce.color.setHex(0xffb060)
       }
-      shared.uHaze.value.copy(lamp.color).multiplyScalar(0.0055 * on)
+      shared.uHaze.value.copy(lamp.color).multiplyScalar(0.0062 * on)
       shared.uTime.value = now
       shared.uGlow.value.set(0.014, s.power ? 1 : 0, 0.8 + 0.12 * Math.sin(now * 9) + 0.08 * Math.sin(now * 23.7), s.power ? (Math.sin(now * 17) + Math.sin(now * 5.3) > -0.6 ? 0.9 : 0.12) : 0)
     },

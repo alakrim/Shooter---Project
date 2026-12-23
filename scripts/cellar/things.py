@@ -283,7 +283,7 @@ def trolley(n=0):
         m.box('steel', (l, 0.004, 0.011), (x, 0.884, z), w, 0.001, (2, 2, 2))
         m.box('steel', (l * 0.4, 0.007, 0.014), np.array([x, 0.885, z]) + w @ [l * 0.3, 0, 0], w, 0.002, (1.6, 1.6, 1.6))
     m.take(borrow('rusted_hacksaw', 260, (0.42, 0.012, 0.1) if n else (0.42, 0.1, 0.02), tile=128), (0.2, 0.876, -0.13), turn(('x', 90), ('y', 12)) if not n else turn(('y', 12)))
-    m.take(borrow('metal_jug', 260, (0.17, 0.25, 0.17), tile=128), (0.34, 0.87, 0.1))
+    m.take(borrow('metal_jug', 260, (0.17, 0.25, 0.17), tile=128), (0.34, 0.87, 0.1), tint=(0.44, 0.4, 0.34))
     m.lathe('plain', [(0.0, 0.004), (0.05, 0.004), (0.085, 0.03), (0.1, 0.055), (0.105, 0.055), (0.088, 0.024), (0.05, 0.0)], 14, at=(0.18, 0.868, 0.1), tint=(0.95, 0.93, 0.85))
     m.lathe('glass', [(0.0, 0.034), (0.086, 0.034)], 14, at=(0.18, 0.868, 0.1), tint=(0.16, 0.012, 0.01))
     if n:
@@ -491,8 +491,9 @@ def boiler():
 
 def engine():
     m = Model()
-    m.box('concrete2', (2.5, 0.22, 1.2), (0, 0.11, 0), bevel=0.02)
-    m.take(borrow('old_military_compressor', 3400, (0.62, 1.12, 1.62), tile=512), (0.35, 0.22, 0), turn(('y', 90)))
+    # Forty years of oil and coal dust on it.
+    m.box('concrete2', (2.5, 0.22, 1.2), (0, 0.11, 0), bevel=0.02, tint=(0.4, 0.36, 0.31))
+    m.take(borrow('old_military_compressor', 3400, (0.62, 1.12, 1.62), tile=512), (0.35, 0.22, 0), turn(('y', 90)), tint=(0.3, 0.29, 0.26))
     # Flywheel and belt to the dynamo.
     c = np.array([-0.62, 0.86, 0.34])
     w = turn(('x', 90))
@@ -507,7 +508,7 @@ def engine():
     m.cyl('iron', (-0.95, 0.5, 0.1), (-0.95, 0.5, 0.42), 0.05, n=10)
     for s in (-1, 1):
         m.box('leather', (0.66, 0.012, 0.07), (-0.78, 0.7 + s * 0.2 + (0.2 if s > 0 else -0.02), 0.34), turn(('z', 14 if s > 0 else 62)), 0.002)
-    m.take(borrow('metal_jug', 260, (0.17, 0.25, 0.17), tile=128), (1.05, 0.22, 0.42), tint=(0.6, 0.55, 0.5))
+    m.take(borrow('metal_jug', 260, (0.17, 0.25, 0.17), tile=128), (1.05, 0.22, 0.42), tint=(0.36, 0.32, 0.28))
     m.tube('iron', [(1.1, 1.0, 0), (1.18, 1.25, 0), (1.2, 1.6, 0), (1.2, 4.3, 0)], 0.055, 9)
     return m
 
@@ -556,7 +557,7 @@ def bench2():
     m.cyl('steel', (-0.83, 0.93, 0.47), (-0.61, 0.93, 0.47), 0.007, n=5, tint=(1.6, 1.6, 1.6))
     m.take(borrow('crowbar_01', 180, None, tile=128), (0.2, 0.9, 0.05), turn(('x', 90), ('y', 70)))
     m.take(borrow('hatchet', 220, None, tile=128), (0.55, 0.905, 0.1), turn(('z', 90), ('x', 90), ('y', 20)), 1.3)
-    m.take(borrow('metal_jug', 260, (0.17, 0.25, 0.17), tile=128), (0.86, 0.888, -0.12))
+    m.take(borrow('metal_jug', 260, (0.17, 0.25, 0.17), tile=128), (0.86, 0.888, -0.12), tint=(0.44, 0.4, 0.34))
     m.take(borrow('wooden_bucket_01', 420, (0.32, 0.45, 0.32), tile=256), (0.5, 0.265, 0))
     return m
 
@@ -1084,7 +1085,7 @@ KINDS = {
     'stool': (lambda: borrow('painted_wooden_stool', 500, (0.38, 0.6, 0.4), tile=256), 'stool'), 'bench': (lambda: borrow('painted_wooden_bench', 630, (1.24, 0.9, 0.48), tile=512), 'bench'),
     'cabinet': (lambda: borrow('painted_wooden_cabinet', 1300, (1.12, 1.02, 0.54), tile=512), 'cabinet'), 'dresser': (lambda: borrow('painted_wooden_cabinet_02', 966, (0.68, 1.95, 0.5), tile=512), 'dresser'),
     'index': (lambda: borrow('vintage_wooden_drawer_01', 1100, (0.95, 0.92, 0.5), tile=512), 'index'), 'shelf': (lambda: borrow('wooden_bookshelf_worn', 1400, (1.02, 2.0, 0.4), tile=512).take(borrow('book_encyclopedia_set_01', 520, None, keep='book0', tile=128), (-0.4, 0.92, 0.02), scale=1.2).take(borrow('wicker_basket_01', 380, (0.4, 0.14, 0.3), tile=256), (0.15, 1.36, 0.0)), 'shelf'),
-    'rack': (lambda: borrow('worn_metal_rack', 1100, (0.95, 1.85, 0.48), tile=512).take(borrow('wooden_military_crate', 420, (0.62, 0.24, 0.32), tile=512), (-0.08, 0.98, 0)).take(borrow('metal_jug', 260, (0.17, 0.25, 0.17), tile=128), (0.3, 0.54, 0)), 'rack'),
+    'rack': (lambda: borrow('worn_metal_rack', 1100, (0.95, 1.85, 0.48), tile=512).take(borrow('wooden_military_crate', 420, (0.62, 0.24, 0.32), tile=512), (-0.08, 0.98, 0)).take(borrow('metal_jug', 260, (0.17, 0.25, 0.17), tile=128), (0.3, 0.54, 0), tint=(0.44, 0.4, 0.34)), 'rack'),
     'crate': (crate, 'crate'), 'arms': (lambda: borrow('wooden_military_crate', 1300, (1.2, 0.54, 0.52), tile=512), 'arms'), 'barrel': (lambda: borrow('wine_barrel_01', 760, (0.68, 0.95, 0.68), tile=512), 'barrel'),
     'clock': (lambda: borrow('vintage_grandfather_clock_01', 1300, (0.56, 2.1, 0.38), tile=512), 'clock'), 'trolley0': (lambda: trolley(0), 'trolley'), 'trolley1': (lambda: trolley(1), 'trolley'),
     'wheelchair': (lambda: borrow('wheelchair_01', 3400, (0.7, 1.0, 1.02), tile=512), 'wheelchair'), 'desk': (desk, 'desk'), 'opchair': (opchair, 'opchair'), 'slab': (slab, 'slab'), 'slabC': (lambda: slab(True), 'slab'),

@@ -18,19 +18,25 @@ const at = (x, y, z, turn = 0, scale = 1) => m4.compose(p3.set(x, y, z), q.setFr
 const leaves = { door: [['door', 0, 1]], double: [['swing', 0, 1], ['swing', 1, -1]], gate: [['gateL', 0, 1], ['gateR', 1, -1]] }
 const plate = (w) => (w.w > 1.6 ? [['iron09', 0, 1], ['iron09', 1, -1]] : [[w.w > 1.2 ? 'iron15' : 'iron1', 0, 1]])
 
+// The tips of the candles in the holder and of those that stand round it.
+const wicks = [[0, 0.585, 0, 0.13], [0.079, 0.53, -0.046, 0.12], [-0.062, 0.546, 0.06, 0.12], [0.028, 0.222, 0.144, 0.1], [0.164, 0.19, 0.097, 0.1], [-0.175, 0.185, 0.113, 0.1], [-0.217, 0.18, 0.042, 0.1], [0.109, 0.14, 0.228, 0.09], [-0.171, 0.13, 0.243, 0.09]]
+
 export async function furnish(surfaces, progress) {
   const things = await loadThings(surfaces, progress)
   const { group, stock, place } = things
   const fixed = Object.entries(place).map(([kind, spots]) => ({ stock: stock(kind, spots.length, { shadow: !kind.startsWith('papers') }), spots: spots.map((s) => ({ ...s, matrix: at(s.x, s.y, s.z, (s.turn * Math.PI) / 180, s.scale).clone() })) }))
   const moving = {}
-  for (const [kind, max] of [['door', 14], ['swing', 10], ['iron1', 6], ['iron15', 4], ['iron09', 4], ['gateL', 2], ['gateR', 2], ['heap', 1], ['plank', 60], ['cage', 1], ['lattice', 2], ['bulb', lamps.length], ['operating', 1]]) moving[kind] = stock(kind, max)
+  for (const [kind, max] of [['door', 14], ['swing', 10], ['iron1', 6], ['iron15', 4], ['iron09', 4], ['gateL', 2], ['gateR', 2], ['heap', 1], ['plank', 60], ['cage', 1], ['lattice', 2], ['bulb', lamps.length], ['operating', 1]]) moving[kind] = stock(kind, max, kind === 'plank' ? { tint: (i) => [0.52, 0.47, 0.42].map((v) => v * (0.62 + 0.5 * Math.abs(Math.sin(i * 7.3)))) } : {})
 
   // Flames, and the glow round a burning lamp.
   const glow = new T.InstancedBufferGeometry()
   glow.setAttribute('position', new T.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3))
   glow.setIndex([0, 1, 2, 0, 2, 3])
   const spots = [
-    ...props.filter((p) => p.lit).flatMap((p) => (p.kind === 'lantern' ? [[p.x, (p.y ?? 0) + 0.2, p.z, 0.13, 0, p.room]] : [[p.x - 0.12, (p.y ?? 0) + 0.68, p.z, 0.12, 0, p.room], [p.x + 0.12, (p.y ?? 0) + 0.68, p.z, 0.12, 0, p.room], [p.x + 0.02, (p.y ?? 0) + 0.18, p.z + 0.2, 0.12, 0, p.room]])),
+    ...props.filter((p) => p.lit).flatMap((p) => (p.kind === 'lantern' ? [[p.x, (p.y ?? 0) + 0.2, p.z, 0.13, 0, p.room]] : wicks.map(([x, y, z, size]) => {
+      const a = (p.turn * Math.PI) / 180
+      return [p.x + x * Math.cos(a) + z * Math.sin(a), (p.y ?? 0) + y, p.z - x * Math.sin(a) + z * Math.cos(a), size, 0, p.room]
+    }))),
     ...lamps.filter((l) => l.state).map((l) => [l.x, l.y, l.z, l.room === 'theatre' ? 0.9 : 0.42, l.state, l.room]),
   ]
   const where = new T.InstancedBufferAttribute(new Float32Array(spots.length * 4), 4),

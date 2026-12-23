@@ -48,7 +48,7 @@ vec3 dusty(vec3 colour) {
   float len = length(ray);
   ray /= len;
   vec3 q = uEye - uLamp;
-  float b = dot(ray, q), s = inversesqrt(max(dot(q, q) - b * b, 1e-3));
+  float b = dot(ray, q), s = inversesqrt(max(dot(q, q) - b * b, 0.0) + 0.07);
   float glow = s * (atan((len + b) * s) - atan(b * s));
   float cone = 0.0;
   for (int i = 0; i < 3; i++) {

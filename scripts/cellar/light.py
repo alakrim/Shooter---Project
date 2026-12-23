@@ -193,7 +193,8 @@ at = grid[ok]
 tet = np.array([(1, 1, 1), (1, -1, -1), (-1, 1, -1), (-1, -1, 1)]) * 0.004
 tv = (at[:, None] + tet[None]).reshape(-1, 3)
 tf = (np.arange(len(at))[:, None, None] * 4 + np.array([(0, 1, 2), (0, 3, 1), (0, 2, 3), (1, 3, 2)])[None]).reshape(-1, 3)
-grey2 = material('probe', (0.0, 0.0, 0.0))
+# Black would give nothing back, whatever falls on it.
+grey2 = material('probe', (0.8, 0.8, 0.8))
 probe = mesh('probe', tv, tf, [grey2], np.zeros(len(tf), int))
 probe.data.color_attributes.new('c', 'FLOAT_COLOR', 'CORNER')
 probe.visible_shadow = probe.visible_diffuse = probe.visible_glossy = False

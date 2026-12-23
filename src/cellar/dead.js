@@ -93,7 +93,7 @@ export async function loadDead(progress = () => {}) {
           head: wounds,
           fragment: (f) =>
             f
-              .replace('#include <map_fragment>', '#include <map_fragment>\nbleed();\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.085, 0.006, 0.005) * (1.0 - 0.8 * deep), gore * 0.94);')
+              .replace('#include <map_fragment>', '#include <map_fragment>\nbleed();\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.085, 0.006, 0.005) * (1.0 - 0.8 * deep), gore * 0.94);\n// Linen that has been worn for a month, not washed for the lamp.\ndiffuseColor.rgb /= 1.0 + max(0.0, dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)) - 0.16) * 2.6;')
               .replace('float roughnessFactor = roughness * pack.z;', 'float roughnessFactor = mix(roughness * pack.z, 0.16, gore);'),
           // What a lamp finds at the back of an eye.
           finish: 'outgoingLight += vEye * vec3(0.85, 1.0, 0.8) * dot(reflectedLight.directDiffuse, vec3(0.5)) * 5.0 * pow(max(0.0, dot(normal, normalize(vViewPosition))), 2.0);',

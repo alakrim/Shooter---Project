@@ -45,7 +45,7 @@ export async function loadThings(surfaces, progress = () => {}) {
   const group = new T.Group()
   const unit = new T.Matrix4()
   // One kind, as many of it as `max`.
-  const stock = (kind, max, { shadow = true } = {}) => {
+  const stock = (kind, max, { shadow = true, tint = null } = {}) => {
     const k = head.kinds[kind]
     const matrix = new T.InstancedBufferAttribute(new Float32Array(max * 16), 16)
     matrix.setUsage(T.DynamicDrawUsage)
@@ -56,6 +56,7 @@ export async function loadThings(surfaces, progress = () => {}) {
       g.setDrawRange(p.first, p.count)
       const m = new T.InstancedMesh(g, material(p.surf, p.thin), max)
       m.instanceMatrix = matrix
+      if (tint) m.instanceColor = new T.InstancedBufferAttribute(Float32Array.from({ length: max * 3 }, (_, i) => tint((i / 3) | 0)[i % 3]), 3)
       m.count = 0
       m.frustumCulled = false
       m.castShadow = shadow && p.surf !== 'glass'

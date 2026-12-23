@@ -74,6 +74,23 @@ export async function loadHouse(progress = () => {}) {
     shared.uSpan.value.set(1 / (w * sx), 1 / (h * sy), 1 / (d * sz))
     shared.uOrigin.value.fromArray(head.probes.origin).sub(new T.Vector3(sx / 2, sy / 2, sz / 2))
   }
+  // A burrow swallows the light: the further behind the wall, the darker.
+  const deep = new Uint8Array(v).fill(255),
+    places = attributes.position.array
+  for (const m of head.meshes) {
+    if (m.surf !== 'earth') continue
+    const r = rooms.find((q) => q.id === m.room)
+    if (!r) continue
+    for (let i = m.first; i < m.first + m.count; i++) {
+      const k = index.array[i],
+        x = places[k * 4] / 1000,
+        y = places[k * 4 + 1] / 1000,
+        z = places[k * 4 + 2] / 1000
+      const behind = Math.max(r.x0 - x, x - r.x1, r.z0 - z, z - r.z1, (y - r.h) * 1.6, 0) - 0.35
+      deep[k] = 255 * Math.exp(-Math.max(0, behind) * 1.15)
+    }
+  }
+  attributes.deep = new T.BufferAttribute(deep, 1, true)
   const group = new T.Group(),
     byRoom = Object.fromEntries([...rooms.map((r) => r.id), ...ways.map((w) => 'way:' + w.id)].map((id) => [id, new T.Group()])),
     materials = {}
@@ -81,7 +98,10 @@ export async function loadHouse(progress = () => {}) {
     const floor = floors.has(n)
     const m = new T.MeshStandardMaterial({ ...surfaces[n], roughness: 1, metalness: n === 'iron' || n === 'steel' ? 0.35 : 0 })
     m.normalScale.set(1.15, 1.15)
-    return treat(m, { wall: true, floor, key: 'house', extra: { vertex: (s) => s.replace('#include <uv_vertex>', 'vMapUv = uv / 1024.0;\nvNormalMapUv = vMapUv;') } })
+    return treat(m, { wall: true, floor, key: n === 'earth' ? 'earth' : 'house', extra: {
+      ...(n === 'earth' ? { vertexHead: 'attribute float deep; varying float vDeep;\n', head: 'varying float vDeep;\n', finish: 'outgoingLight *= vDeep;' } : {}),
+      vertex: (s) => s.replace('#include <uv_vertex>', 'vMapUv = uv / 1024.0;\nvNormalMapUv = vMapUv;' + (n === 'earth' ? 'vDeep = deep;' : '')),
+    } })
   }
   for (const m of head.meshes) {
     const g = new T.BufferGeometry()

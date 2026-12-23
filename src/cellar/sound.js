@@ -265,7 +265,7 @@ export function createSound() {
     switch (e.kind) {
       case 'step': {
         const wet = roomAt(e.x, e.z)?.id === 'wash'
-        play('step', { own: true, gain: e.loud ? 1.15 : 0.55, rate: e.loud ? 1.06 : 0.94, wet: 0.35, vary: 0.14 })
+        play('step', { own: true, gain: e.loud ? 2.1 : 1.15, rate: e.loud ? 1.06 : 0.94, wet: 0.35, vary: 0.14 })
         if (wet) play('wet', { own: true, gain: e.loud ? 0.7 : 0.42, wet: 0.3 })
         break
       }
