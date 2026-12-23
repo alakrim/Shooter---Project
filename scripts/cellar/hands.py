@@ -310,7 +310,7 @@ class Carried:
             nb[b] |= {a, d}
             nb[d] |= {a, b}
         for _ in range(4):
-            far = [i for i in range(len(v)) if np.linalg.norm(rest[i] - np.median(rest[list(nb[i])], 0)) > 0.016 + 1.5 * np.median(np.linalg.norm(v[list(nb[i])] - v[i], axis=1))]
+            far = [i for i in range(len(v)) if nb[i] and np.linalg.norm(rest[i] - np.median(rest[list(nb[i])], 0)) > 0.016 + 1.5 * np.median(np.linalg.norm(v[list(nb[i])] - v[i], axis=1))]
             for i in far:
                 home = np.median(rest[list(nb[i])], 0)
                 some = [q[1] for q in t.find_n(Vector(v[i]), 200)]
@@ -341,6 +341,7 @@ def shade(v, n, solids, far=0.05, rays=56):
     k = np.arange(rays) + 0.5
     r, a = np.sqrt(k / rays), k * 2.399963
     d = np.stack([r * np.cos(a), r * np.sin(a), np.sqrt(1 - k / rays)], 1)
+    n = np.where(np.linalg.norm(n, axis=1, keepdims=True) > 0.5, n, [[0, 1.0, 0]])
     x = np.cross(n, np.where(np.abs(n[:, 1:2]) < 0.8, [[0, 1.0, 0]], [[1.0, 0, 0]]))
     x /= np.linalg.norm(x, axis=1, keepdims=True)
     y = np.cross(n, x)

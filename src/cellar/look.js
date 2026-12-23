@@ -101,7 +101,7 @@ varying vec3 vAt;
 // anything else asks the air around it.
 export function treat(material, { wall = false, floor = false, packed = true, extra = null, key = '' } = {}) {
   material.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, shared)
+    Object.assign(s.uniforms, shared, extra?.uniforms)
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>' + at + (wall ? 'attribute vec2 light;\nvarying vec2 vLight;\n' : air) + (extra?.vertexHead ?? ''))
       .replace(

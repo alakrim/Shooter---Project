@@ -1,51 +1,23 @@
 import * as T from 'three'
-import { binary, gunGeometry } from '../army.js'
 import { arms, club } from './arms.js'
+import { bump, clamp, createArm, createThings, smooth } from './grips.js'
 import { fetched, parse, picture } from './house.js'
-import { shared, treat } from './look.js'
+import { shared } from './look.js'
+import { createWorks, loads } from './works.js'
 
 // Your own two hands and what is in them. They hang on the camera at a third
 // of their size, so they never reach into a wall.
 const { PI, abs, exp, max, min, sin } = Math
-const clamp = (v, a, b) => max(a, min(b, v))
-const smooth = (a, b, v) => {
-  const t = clamp((v - a) / (b - a), 0, 1)
-  return t * t * (3 - 2 * t)
-}
-// Up and down again within a stretch of something.
-const bump = (a, b, c, d, v) => smooth(a, b, v) * (1 - smooth(c, d, v))
 const SMALL = 0.32
-shared.uSpill = { value: new T.Color(0, 0, 0) }
-shared.uLens = { value: new T.Vector3() }
-
-// What little light finds its way back to the man who holds the lamp: from the
-// lens itself, off the lit wall in front of him, and off everything else.
-const spill = /* glsl */ `
-{
-  vec3 V = normalize(vViewPosition), P = -vViewPosition;
-  float right = smoothstep(-0.05, 0.03, P.x), wool = smoothstep(0.75, 0.95, roughnessFactor);
-  vec3 L = normalize(vec3(mix(0.55, -0.72, right), 0.40, 0.26));
-  float key = max(0.0, (dot(normal, L) + 0.32) / 1.32);
-  float wall = max(0.0, (dot(normal, vec3(0.0, 0.17, -0.985)) + 0.42) / 1.42);
-  vec3 to = uLens - P;
-  float near = dot(to, to);
-  float lens = max(0.0, dot(normal, to * inversesqrt(near)) * 0.8 + 0.2) * smoothstep(-0.03, 0.05, to.z) / (1.0 + near * 160.0);
-  vec3 h = normalize(L + V);
-  float shine = 1.0 - roughnessFactor;
-  float sp = pow(max(dot(normal, h), 0.0), mix(120.0, 9.0, roughnessFactor)) * shine * shine;
-  float edge = pow(1.0 - abs(dot(normal, V)), 3.0) * (0.02 + 0.16 * shine) * (0.3 + 0.7 * wall);
-  outgoingLight += uSpill * (diffuseColor.rgb * (key * key * 0.95 + wall * 0.75 + lens * 1.6 + 0.045) + sp * 0.55 + edge);
-}`
 
 // Where each thing is held: hip and eye, x y z and a turn about x, y, z.
-// `fore` is where the other hand lies, below the bore.
 const holds = {
   revolver: { hip: [0.112, -0.142, -0.36, 0.045, 0.13, 0.07], eye: [0, -0.0992, -0.45, 0, 0, 0] },
-  trenchgun: { hip: [0.125, -0.165, -0.27, 0.03, 0.075, 0.03], eye: [0, -0.0815, -0.23, 0, 0, 0], fore: [0, -0.012, -0.40], long: 1 },
-  berthier: { hip: [0.12, -0.165, -0.27, 0.03, 0.07, 0.03], eye: [0, -0.0885, -0.22, 0, 0, 0], fore: [0, 0.004, -0.33], long: 1 },
-  mp18: { hip: [0.12, -0.17, -0.29, 0.03, 0.08, 0.03], eye: [0, -0.0885, -0.25, 0, 0, 0], fore: [0, 0.002, -0.24], long: 1 },
-  chauchat: { hip: [0.12, -0.18, -0.29, 0.03, 0.08, 0.03], eye: [0.004, -0.092, -0.25, 0, 0, 0], fore: [0, -0.075, -0.20], long: 1 },
-  lewis: { hip: [0.125, -0.19, -0.29, 0.03, 0.08, 0.03], eye: [0.004, -0.115, -0.25, 0, 0, 0], fore: [0, -0.03, -0.30], long: 1 },
+  trenchgun: { hip: [0.12, -0.165, -0.3, 0.03, 0.09, 0.03], eye: [0, -0.0925, -0.27, 0, 0, 0] },
+  berthier: { hip: [0.12, -0.16, -0.3, 0.03, 0.085, 0.03], eye: [0, -0.0845, -0.28, 0, 0, 0] },
+  mp18: { hip: [0.12, -0.165, -0.31, 0.03, 0.09, 0.03], eye: [0, -0.0905, -0.29, 0, 0, 0] },
+  chauchat: { hip: [0.12, -0.205, -0.33, 0.03, 0.09, 0.03], eye: [0, -0.1385, -0.29, 0, 0, 0] },
+  lewis: { hip: [0.13, -0.265, -0.33, 0.03, 0.09, 0.03], eye: [0, -0.201, -0.3, 0, 0, 0] },
 }
 
 function flare() {
@@ -75,72 +47,17 @@ function flare() {
   return t
 }
 
-export async function createHands() {
-  const [file, map, normalMap, guns] = await Promise.all([
-    fetched('hands.bin').then(parse),
-    picture('hands.webp', { colour: true, repeat: false, half: false }),
-    picture('hands-n.jpg', { repeat: false, half: false }),
-    binary(new URL('../assets/guns.bin', import.meta.url)),
-  ])
-  const { head, at, data } = file
-  const cut = (Type, [o, n]) => new Type(data.slice(at + o, at + o + n * Type.BYTES_PER_ELEMENT))
-  const position = new T.BufferAttribute(cut(Int16Array, head.position), 4),
-    normal = new T.BufferAttribute(cut(Int8Array, head.normal), 4, true),
-    uv = new T.BufferAttribute(cut(Uint16Array, head.uv), 2, true),
-    index = new T.BufferAttribute(cut(Uint16Array, head.index), 1)
-  const skin = treat(new T.MeshStandardMaterial({ map, normalMap, normalScale: new T.Vector2(1.1, -1.1), roughness: 1 }), {
-    key: 'hands',
-    extra: { head: 'uniform vec3 uSpill, uLens;\n', finish: spill },
-  })
-  const steel = treat(new T.MeshStandardMaterial({ roughness: 0.5 }), {
-    packed: false,
-    key: 'guns',
-    extra: {
-      vertexHead: 'attribute vec4 tint; varying vec4 vTint; varying vec3 vRest;\n',
-      vertex: (v) => v.replace('#include <begin_vertex>', '#include <begin_vertex>\nvTint = tint; vRest = position * ' + 2 / 32767 + ';'),
-      head: 'varying vec4 vTint; varying vec3 vRest; uniform vec3 uSpill, uLens; float worn3;\n',
-      fragment: (f) =>
-        f
-          .replace(
-            '#include <color_fragment>',
-            `bool wood = vTint.a < 0.3;
-            vec3 tone = vTint.rgb * vTint.rgb * (0.4 + 0.6 * vTint.rgb);
-            vec4 n1 = texture2D(uNoise, wood ? vec2(vRest.z * 1.1, (vRest.y + vRest.x * 1.3) * 9.0) : vRest.zy * 5.0 + vRest.x * 3.0);
-            vec4 n2 = texture2D(uNoise, wood ? vec2(vRest.z * 5.0, (vRest.y - vRest.x) * 38.0) : vec2(vRest.z * 3.0, (vRest.y + vRest.x) * 47.0));
-            worn3 = smoothstep(0.56, 0.8, n1.g * 0.6 + n2.r * 0.4);
-            tone *= wood ? 0.45 + 0.75 * n1.r * n2.g + 0.35 * n2.r : 0.7 + 0.5 * n1.r;
-            tone = mix(tone, wood ? tone * vec3(1.7, 1.45, 1.2) : vec3(0.23, 0.235, 0.24), worn3 * 0.55);
-            tone = mix(tone, tone * vec3(0.55, 0.42, 0.3), smoothstep(0.52, 0.75, n1.g) * 0.6);
-            diffuseColor.rgb *= tone;`,
-          )
-          .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = (vTint.a < 0.3 ? 0.5 : vTint.a > 0.8 ? 0.95 : 0.36) + 0.16 * (n2.g - 0.5) + (vTint.a < 0.3 ? -0.1 : -0.08) * worn3;'),
-      finish: spill,
-    },
-  })
+const pair = (name) => Promise.all([picture(name + '.webp', { colour: true, repeat: false }), picture(name + '-n.jpg', { repeat: false })]).then(([map, normalMap]) => ({ map, normalMap }))
 
+export async function createHands() {
+  const [file, maps, armoury, metal] = await Promise.all([fetched('hands.bin').then(parse), pair('hands'), fetched('guns.bin').then(parse), pair('guns')])
+  const piece = createThings(file, maps),
+    works = createWorks(createThings(armoury, metal)),
+    right = createArm(file, 'right', maps),
+    left = createArm(file, 'left', maps),
+    lamp = piece('lamp')
   const group = new T.Group()
   group.scale.setScalar(SMALL)
-  const piece = (...names) => {
-    const g = new T.Group()
-    for (const n of names) {
-      const b = new T.BufferGeometry()
-      b.setAttribute('position', position)
-      b.setAttribute('normal', normal)
-      b.setAttribute('uv', uv)
-      b.setIndex(index)
-      b.setDrawRange(...head.parts[n])
-      b.boundingSphere = new T.Sphere(new T.Vector3(), 1e6)
-      const m = new T.Mesh(b, skin)
-      m.scale.setScalar(head.unit)
-      m.frustumCulled = false
-      g.add(m)
-    }
-    g.rotation.order = 'YXZ'
-    return g
-  }
-  const right = piece('right', 'right-sleeve'),
-    left = piece('left', 'left-sleeve', 'lamp'),
-    under = piece('under', 'under-sleeve')
   // The revolver opens to its side, so the drum hangs on a hinge of its own.
   const pistol = piece('revolver', 'grip', 'ring'),
     hinge = new T.Group(),
@@ -164,49 +81,12 @@ export async function createHands() {
   pin.add(hammer)
   pistol.add(hinge, pin)
 
-  const long = {}
-  for (const id in holds) {
-    if (id === 'revolver') continue
-    const g = gunGeometry(guns, id, 0)
-    const whole = new T.Group()
-    const add = (geometry) => {
-      geometry.boundingSphere = new T.Sphere(new T.Vector3(), 1e6)
-      const m = new T.Mesh(geometry, steel)
-      m.scale.setScalar(2 / 32767)
-      m.frustumCulled = false
-      whole.add(m)
-      return m
-    }
-    const plain = new T.BufferGeometry()
-    for (const k of ['position', 'normal', 'tint']) plain.setAttribute(k, g.attributes[k])
-    plain.setIndex(g.index)
-    if (id === 'trenchgun') {
-      // The slide is the wood in front of the frame.
-      const p = g.attributes.position,
-        t = g.attributes.tint,
-        rest = [],
-        slide = []
-      for (let i = 0; i < g.index.count; i += 3) {
-        const q = [0, 1, 2].map((k) => g.index.getX(i + k))
-        const z = q.reduce((a, k) => a + p.getZ(k), 0) * (2 / 32767 / 3)
-        ;(t.getW(q[0]) < 0.3 && z < -0.2 ? slide : rest).push(...q)
-      }
-      const other = plain.clone()
-      plain.setIndex(rest)
-      other.setIndex(slide)
-      add(plain)
-      whole.slide = add(other)
-    } else add(plain)
-    whole.muzzle = guns.header[id].muzzle
-    long[id] = whole
-  }
   const gun = new T.Group()
   gun.rotation.order = 'YXZ'
-  gun.add(pistol, right, ...Object.values(long))
+  gun.add(pistol, right.group, ...Object.values(works))
   const other = new T.Group()
   other.rotation.order = 'YXZ'
-  other.add(left)
-  gun.add(under)
+  other.add(left.group, lamp)
   group.add(gun, other)
 
   const fire = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: flare(), transparent: true, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false }))
@@ -216,8 +96,16 @@ export async function createHands() {
   gun.add(fire)
 
   const at6 = [0, 0, 0, 0, 0, 0],
+    // Where the hands and the gun are on their way to, a little late.
+    tilt = [0, 0, 0, 0, 0, 0],
+    leftOff = [0, 0, 0, 0, 0, 0],
+    rightOff = [0, 0, 0, 0, 0, 0],
+    calmly = [0, 0, 0, 0, 0, 0],
+    follow = (to, goal, k) => {
+      for (let i = 0; i < 6; i++) to[i] += (goal[i] - to[i]) * k
+    },
     drift = { x: 0, y: 0 },
-    was = { yaw: 0, pitch: 0, id: '', slot: 0 },
+    was = { yaw: 0, pitch: 0, id: '', ammo: 0 },
     v = new T.Vector3()
   let kick = 0,
     kickV = 0,
@@ -229,9 +117,12 @@ export async function createHands() {
     runs = 0,
     work = 0,
     dip = 1,
-    time = 0
+    time = 0,
+    dry = false
   const hands = {
-    group, gun, other, flash: 0, long: false,
+    group, gun, other, works, left, right,
+    flash: 0,
+    long: false,
     // In front of the camera, in metres: where the muzzle and the lens are.
     muzzle: new T.Vector3(0.1, -0.08, -0.8),
     lens: new T.Vector3(-0.2, -0.19, -0.42),
@@ -242,6 +133,7 @@ export async function createHands() {
           since = 0
           flash = 1
           drumGoal++
+          works[e.gun]?.shot?.()
           fire.rotation.z = Math.random() * 7
         }
         if (e.kind === 'click') drumGoal++
@@ -255,22 +147,27 @@ export async function createHands() {
     update(s, dt, look, aim, on, far) {
       const p = s.p,
         item = p.guns[p.slot],
-        a = arms[item.id],
         h = holds[item.id]
       time += dt
       since += dt
       // Another weapon: down with this one first, then up with the next.
       if (was.id !== item.id && (dip > 0.94 || !was.id)) {
         was.id = item.id
-        for (const id in long) long[id].visible = id === item.id
+        for (const id in works) works[id].visible = id === item.id
         const short = item.id === 'revolver'
         pistol.visible = short
-        left.visible = short
-        under.visible = !short
+        lamp.visible = short
+        ;(short ? other : gun).add(left.group)
+        right.set(item.id)
+        left.set(short ? 'lamp' : item.id)
+        for (const a of [tilt, leftOff, rightOff]) a.fill(0)
         hands.long = !short
+        dry = false
+        since = max(since, 5)
       }
       const shown = holds[was.id] ?? h,
-        self = arms[was.id] ?? a
+        self = arms[was.id] ?? arms[item.id],
+        mech = works[was.id]
       const hide = was.id !== item.id || s.over ? 1 : 0
       dip += (hide - dip) * (1 - exp(-dt * (hide ? 17 : 8)))
 
@@ -291,23 +188,24 @@ export async function createHands() {
       low2 += (swap - low2) * (1 - exp(-dt * 10))
 
       const bob = (look.bob ?? p.bob) * PI,
-        step = min(1, p.moving * 1.5) * (1 - aim * 0.85)
+        step = min(1, p.moving * 1.5) * (1 - aim * 0.85),
+        long = !!mech
       for (let i = 0; i < 6; i++) at6[i] = shown.hip[i] + (shown.eye[i] - shown.hip[i]) * aim
       const calm = 1 - aim * 0.8
-      at6[0] += sin(bob) * 0.011 * step - drift.x * calm + sin(time * 0.9) * 0.0012
+      at6[0] += sin(bob) * 0.011 * step - drift.x * calm + sin(time * 0.9) * 0.0012 * calm
       at6[1] += -abs(Math.cos(bob)) * 0.011 * step + 0.006 * step + drift.y * calm + sin(time * 1.5) * 0.0016 * calm
       at6[4] -= drift.x * 1.6 * calm
       at6[3] += drift.y * 1.4 * calm
       at6[5] += sin(bob) * 0.02 * step
       // Recoil: back, up, and a twist of the wrist.
       at6[2] += kick * 0.22
-      at6[3] += kick * (shown.long ? 0.5 : 1.5) * (1 - aim * 0.45)
+      at6[3] += kick * (long ? 0.5 : 1.5) * (1 - aim * 0.45)
       at6[1] += kick * 0.03
       // Running: across the body.
       at6[0] += runs * -0.02
       at6[1] -= runs * 0.05
-      at6[4] += runs * (shown.long ? 0.75 : 0.35)
-      at6[3] -= runs * (shown.long ? 0.25 : 0.4)
+      at6[4] += runs * (long ? 0.75 : 0.35)
+      at6[3] -= runs * (long ? 0.25 : 0.4)
       at6[1] -= (work * 0.16 + dip * 0.34 + low2 * 0.2) * 1
       at6[3] -= work * 0.5 + dip * 0.8
       // A blow with whatever is in the hand.
@@ -322,14 +220,47 @@ export async function createHands() {
         at6[4] += hit * 0.75
         at6[5] += hit * 0.5
       }
-      // Loading.
+      // Loading: q goes from 0 to 1, or is below 0.
       const q = p.load > 0 && was.id === item.id ? 1 - p.load / self.reload : -1
-      let open = 0,
-        reach = 0,
-        slide = 0,
-        bolt = 0
-      if (q >= 0) {
-        if (was.id === 'revolver') {
+      let reach = 0
+      if (mech) {
+        const l = loads[was.id],
+          sec = q < 0 ? -1 : q * self.reload
+        if (q >= 0) dry ||= !item.ammo
+        else if (dry) {
+          // The first shell after an empty gun still has to go into the barrel.
+          if (was.id === 'trenchgun' && item.ammo && since > 1) since = 0.1
+          dry = false
+        }
+        mech.run(since, sec, !item.ammo && q < 0, dt)
+        follow(tilt, q < 0 ? calmly : l.tilt(sec), 1 - exp(-dt * 13))
+        for (let i = 0; i < 6; i++) at6[i] += tilt[i]
+        // Which grip, and how far from it.
+        let grip = was.id
+        if (q >= 0) for (const [t, id] of l.left) if (sec >= t) grip = id
+        left.into(grip, grip === 'shell' ? 0.12 : 0.17)
+        const way = q < 0 ? mech.left ?? calmly : l.way(sec)
+        follow(leftOff, way, q < 0 && mech.left && since < 1 ? 1 : 1 - exp(-dt * 26))
+        if (mech.right) {
+          right.into(mech.grip ? 'bolt' : was.id, 0.13)
+          follow(rightOff, mech.right, mech.grip ? 1 - exp(-dt * 40) : 1 - exp(-dt * 20))
+          at6[5] -= (mech.rock ?? 0) * 0.1
+          at6[3] += (mech.rock ?? 0) * 0.03
+          at6[2] += (mech.rock ?? 0) * 0.012
+        }
+        // A fresh magazine comes with the hand that brings it.
+        const { id, from, until, show, rest } = l.item,
+          thing = mech.items[id],
+          held = sec >= from && sec < until
+        if (held) left.carry(thing, id)
+        else if (thing.parent !== mech.home) mech.home.add(thing)
+        if (show) thing.visible = sec >= show[0] && sec < show[1]
+        if (rest) thing.position.fromArray(!held && sec >= 0 ? rest(sec) : calmly)
+      } else {
+        let open = 0
+        follow(rightOff, calmly, 1)
+        follow(leftOff, calmly, 1)
+        if (q >= 0) {
           const w = bump(0, 0.13, 0.84, 1, q)
           open = bump(0.1, 0.2, 0.76, 0.84, q)
           at6[0] -= w * 0.055
@@ -340,38 +271,7 @@ export async function createHands() {
           at6[5] += w * 0.75
           reach = w
           at6[1] += (sin(q * 60) * 0.0035 + sin(q * 38) * 0.002) * bump(0.42, 0.48, 0.7, 0.76, q)
-        } else {
-          const w = self.shells ? 1 : bump(0, 0.12, 0.87, 1, q)
-          at6[0] -= w * 0.035
-          at6[1] += w * 0.02
-          at6[3] += w * 0.24
-          at6[4] += w * 0.22
-          at6[5] += w * (self.shells ? 0.55 : 0.4)
-          reach = self.shells ? bump(0.05, 0.4, 0.62, 0.98, q) : bump(0.1, 0.24, 0.62, 0.8, q)
-          at6[1] -= (bump(0.55, 0.62, 0.63, 0.72, q) + bump(0.78, 0.83, 0.84, 0.92, q)) * 0.014
-          if (was.id === 'berthier') bolt = bump(0.03, 0.1, 0.12, 0.2, q) + bump(0.78, 0.86, 0.88, 0.96, q)
         }
-      }
-      // Working the action after a shot.
-      if (since < a.every && was.id === item.id) {
-        if (was.id === 'trenchgun') slide = bump(0.22, 0.4, 0.42, 0.66, since)
-        if (was.id === 'berthier') {
-          bolt = bump(0.28, 0.5, 0.62, 0.95, since)
-          at6[5] -= bolt * 0.16
-          at6[3] += bolt * 0.05
-          at6[2] += bump(0.42, 0.56, 0.6, 0.8, since) * 0.03
-        }
-      }
-      gun.position.set(at6[0], at6[1], at6[2])
-      gun.rotation.set(at6[3], at6[4], at6[5])
-      right.position.set(bolt * 0.022, bolt * 0.055, bolt * -0.075 + bump(0.4, 0.55, 0.62, 0.8, since) * (was.id === 'berthier' ? 0.07 : 0))
-      right.rotation.z = -bolt * 0.35
-      if (long.trenchgun.slide) long.trenchgun.slide.position.z = slide * 0.085
-      if (shown.long) {
-        const f = shown.fore
-        under.position.set(f[0] - reach * 0.05, f[1] - reach * 0.17, f[2] + slide * 0.085 + reach * 0.16)
-        under.rotation.set(-reach * 0.5, 0, reach * 0.3)
-      } else {
         hinge.rotation.z = -open * 1.45
         // The old ones slide out of their own weight, the new ones go in.
         const fell = max(0, q - 0.25) * self.reload
@@ -379,9 +279,12 @@ export async function createHands() {
         rounds.visible = q < 0.45 || q > 0.55
         drumTurn += (drumGoal - drumTurn) * (1 - exp(-dt * 26))
         turn.rotation.z = drumTurn * (PI / 3)
-        const cocked = since < 0.3 ? bump(0.05, 0.14, 0.2, 0.26, since) : 0
-        pin.rotation.x = 0.55 * max(cocked, 0)
+        pin.rotation.x = 0.55 * (since < 0.3 ? bump(0.05, 0.14, 0.2, 0.26, since) : 0)
       }
+      gun.position.set(at6[0], at6[1], at6[2])
+      gun.rotation.set(at6[3], at6[4], at6[5])
+      right.place(dt, rightOff)
+      left.place(dt, leftOff)
 
       // The other hand and its lamp.
       const l = [-0.158, -0.152, -0.35, 0.02, -0.1, 0.03]
@@ -399,17 +302,15 @@ export async function createHands() {
       // With a long gun the lamp hangs on the chest.
       if (hands.long) hands.lens.lerp(v.set(-0.05, -0.27, -0.12), 1 - exp(-dt * 6))
       else hands.lens.lerp(v.set(l[0], l[1] - 0.045, l[2] - 0.05), 1 - exp(-dt * 20))
-
       shared.uLens.value.copy(hands.lens).multiplyScalar(SMALL)
 
-      const len = was.id === 'revolver' ? 0.205 : long[was.id]?.muzzle ?? 0.7,
-        up = was.id === 'revolver' ? 0.0785 : 0.052
-      hands.muzzle.set(0, up, -len).applyEuler(gun.rotation).add(gun.position)
+      const [up, end] = mech ? mech.muzzle : [0.0785, -0.205]
+      hands.muzzle.set(0, up, end).applyEuler(gun.rotation).add(gun.position)
       flash = max(0, flash - dt / 0.055)
       hands.flash = flash
       fire.visible = flash > 0.05
-      fire.position.set(0, up, -len - 0.05)
-      fire.scale.setScalar((was.id === 'revolver' ? 0.26 : was.id === 'trenchgun' ? 0.42 : 0.3) * (0.6 + 0.5 * flash))
+      fire.position.set(0, up, end - 0.05)
+      fire.scale.setScalar((mech ? (was.id === 'trenchgun' ? 0.42 : 0.3) : 0.26) * (0.6 + 0.5 * flash))
       fire.material.opacity = min(1, flash * 1.6)
       // How much of the light finds its way back.
       const back = on * (0.16 + 0.5 / (0.8 + far * 0.55))
