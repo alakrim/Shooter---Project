@@ -147,7 +147,7 @@ export async function createView(renderer, progress) {
       const on = lampAt(s) * (0.94 + 0.06 * Math.sin(now * 23) * Math.sin(now * 7.3)) * (s.p.cell < 0.2 && Math.sin(now * 31) + Math.sin(now * 13.7) > 1.55 ? 0.35 : 1)
       view.on = on
       // The eye settles on what is lit.
-      let want = clamp(0.62 + view.far * 0.13, 0.66, 1.9)
+      let want = clamp(0.3 + view.far * 0.185, 0.42, 1.9)
       for (const u of s.dead) {
         const dx = u.x - s.p.x,
           dz = u.z - s.p.z,

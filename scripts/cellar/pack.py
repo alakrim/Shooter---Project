@@ -53,6 +53,75 @@ for (room, surf), cs in sorted(groups.items()):
         ni += c['f'].size
         lo, hi = np.minimum(lo, c['v'].min(0)), np.maximum(hi, c['v'].max(0))
     meshes.append(dict(room=room, surf=surf, first=first, count=ni - first, lo=[round(float(x), 2) for x in lo], hi=[round(float(x), 2) for x in hi]))
+# What was written and spilled, cut to the shape of the wall it lies on.
+ON = {'plaster', 'blue', 'glaze', 'white', 'brick', 'concrete', 'concrete2', 'paper', 'panel', 'tiles', 'boards', 'square', 'flags', 'stone'}
+
+
+def clip(poly, k, limit, sign):
+    out_ = []
+    for a, b in zip(poly, poly[1:] + poly[:1]):
+        da, db = sign * (limit - a[k]), sign * (limit - b[k])
+        if da >= 0:
+            out_.append(a)
+        if (da > 0) != (db > 0) and da != db:
+            out_.append(a + (b - a) * (da / (da - db)))
+    return out_
+
+
+def cut(q):
+    v, n, t, l, f = [], [], [], [], []
+    for c, lm in zip(shell, light['uv']):
+        if c['room'] != q['room'] or c['surf'] not in ON:
+            continue
+        p = c['v'] - q['at']
+        loc = np.stack([p @ q['u'] / q['w'] + 0.5, p @ q['v'] / q['h'] + 0.5, p @ q['n']], 1)
+        turned = c['n'] @ q['n']
+        tri = loc[c['f']]
+        ok = (tri[..., :2].min(1) < 1).all(1) & (tri[..., :2].max(1) > 0).all(1) & (tri[..., 2].min(1) < q['deep']) & (tri[..., 2].max(1) > -q['deep']) & (turned[c['f']].min(1) > 0.3)
+        for a in c['f'][ok]:
+            poly = [np.concatenate([loc[k], c['v'][k], c['n'][k], lm[k]]) for k in a]
+            for k, limit, sign in ((0, 0, -1), (0, 1, 1), (1, 0, -1), (1, 1, 1), (2, -q['deep'], -1), (2, q['deep'], 1)):
+                poly = clip(poly, k, limit, sign)
+                if len(poly) < 3:
+                    break
+            if len(poly) < 3:
+                continue
+            b = len(v)
+            for w in poly:
+                m = w[6:9] / max(1e-6, np.linalg.norm(w[6:9]))
+                v.append(w[3:6] + m * 0.003)
+                n.append(m)
+                s = 1 - w[0] if q['flip'] else w[0]
+                t.append((q['uv'][0] + np.clip(s, 0, 1) * q['uv'][2], q['uv'][1] + (1 - np.clip(w[1], 0, 1)) * q['uv'][3]))
+                l.append(w[9:11])
+            f += [(b, b + k, b + k + 1) for k in range(1, len(poly) - 1)]
+    return v, n, t, l, f
+
+
+if os.path.exists(work + '/marks.pkl'):
+    lie = {}
+    for q in pickle.load(open(work + '/marks.pkl', 'rb')):
+        got = cut(q)
+        if not got[4]:
+            print('lies nowhere:', q['room'], q['name'], q['at'].round(2))
+            continue
+        lie.setdefault((q['room'], 'sheets' if q['sheet'] else 'marks'), []).append(got)
+    before = ni
+    for (room, surf), cs in sorted(lie.items()):
+        first = ni
+        lo, hi = np.full(3, 9e9), np.full(3, -9e9)
+        for v, n, t, l, f in cs:
+            v = np.array(v)
+            v_all.append(np.concatenate([i16(v, 1000), np.zeros((len(v), 1), np.int16)], 1))
+            n_all.append(np.concatenate([np.round(np.array(n) * 127).astype(np.int8), np.zeros((len(v), 1), np.int8)], 1))
+            t_all.append(i16(np.array(t), 32000))
+            l_all.append(np.clip(np.round(np.array(l) * 65535), 0, 65535).astype(np.uint16))
+            i_all.append((np.array(f) + nv).ravel().astype(np.uint32))
+            nv += len(v)
+            ni += len(f) * 3
+            lo, hi = np.minimum(lo, v.min(0)), np.maximum(hi, v.max(0))
+        meshes.append(dict(room=room, surf=surf, first=first, count=ni - first, lo=[round(float(x), 2) for x in lo], hi=[round(float(x), 2) for x in hi]))
+    print('marks', (ni - before) // 3, 'triangles')
 index = np.concatenate(i_all)
 index = index.astype(np.uint16) if nv < 65536 else index
 head = dict(vertices=nv, indices=ni, wide=nv >= 65536, position=block(np.concatenate(v_all)), normal=block(np.concatenate(n_all)), uv=block(np.concatenate(t_all)), light=block(np.concatenate(l_all)), index=block(index), meshes=meshes)

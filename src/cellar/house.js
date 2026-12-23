@@ -40,15 +40,28 @@ export async function picture(name, { colour = false, repeat = true, half = lean
   return t
 }
 
+// Paint, blood and damp only change what the wall already gives back, so they
+// need no light of their own: twice the picture times what is there.
+const written = (map) =>
+  new T.ShaderMaterial({
+    uniforms: { map: { value: map } },
+    vertexShader: 'varying vec2 vAt; void main() { vAt = uv / 32000.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform sampler2D map; varying vec2 vAt; void main() { vec4 t = texture2D(map, vAt); gl_FragColor = vec4(mix(vec3(0.5), t.rgb, t.a), 1.0); }',
+    transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    blending: T.CustomBlending, blendSrc: T.DstColorFactor, blendDst: T.SrcColorFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor,
+  })
+
 const floors = new Set(['tiles', 'boards', 'square', 'flags', 'concrete'])
 export async function loadHouse(progress = () => {}) {
   const { head, at, data } = parse(await fetched('house.bin'))
   progress(0.1)
-  const names = [...new Set(head.meshes.map((m) => m.surf))]
+  const names = [...new Set(head.meshes.map((m) => m.surf))].filter((n) => n !== 'marks' && n !== 'sheets')
   let done = 0
   const surfaces = {}
-  const [light] = await Promise.all([
+  const [light, marks, sheets] = await Promise.all([
     picture('light.webp', { repeat: false, half: false, aniso: 1 }),
+    picture('marks.webp', { repeat: false }),
+    picture('sheets.webp', { colour: true, repeat: false }),
     ...names.map(async (n) => {
       const [map, normalMap] = await Promise.all([picture(`s/${n}.webp`, { colour: true }), picture(`s/${n}-n.jpg`)])
       surfaces[n] = { map, normalMap }
@@ -100,6 +113,8 @@ export async function loadHouse(progress = () => {}) {
     byRoom = Object.fromEntries([...rooms.map((r) => r.id), ...ways.map((w) => 'way:' + w.id)].map((id) => [id, new T.Group()])),
     materials = {}
   const material = (n) => {
+    if (n === 'marks') return written(marks)
+    if (n === 'sheets') return treat(new T.MeshStandardMaterial({ map: sheets, roughness: 0.92, alphaTest: 0.5 }), { wall: true, packed: false, key: n, extra: { vertex: (s) => s.replace('#include <uv_vertex>', 'vMapUv = uv / 32000.0;') } })
     const floor = floors.has(n)
     const m = new T.MeshStandardMaterial({ ...surfaces[n], roughness: 1, metalness: n === 'iron' || n === 'steel' ? 0.35 : 0 })
     m.normalScale.set(1.15, 1.15)
@@ -117,6 +132,7 @@ export async function loadHouse(progress = () => {}) {
     mesh.scale.setScalar(0.001)
     mesh.frustumCulled = false
     mesh.receiveShadow = true
+    if (m.surf === 'marks') mesh.renderOrder = 1
     mesh.box = new T.Box3(new T.Vector3(...m.lo), new T.Vector3(...m.hi))
     byRoom[m.room].add(mesh)
   }
