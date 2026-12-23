@@ -348,7 +348,7 @@ def patient():
     b = Body(AGED + HOLLOW + SNARL + [('neck', 'neck-scale-horiz-decr', 0.5)], claw=1.0, gape=0.16)
     g, away = coat(b, 1.0, 0.50, 0.62, loose=0.024, flare=0.34, pleats=0.05, seed=1)
     paint = linen(g, 0x8f8b7d, 3, 0.36, 0.9, hem=0.5)
-    edge = np.where(np.abs(g.v[:, 0]) > b.J['armL'][0] + 0.06, 0.62 * 0.0 + (away.max() if False else 1), g.v[:, 2] - g.v[:, 2].min())
+    edge = np.where(np.abs(g.v[:, 0]) > b.J['armL'][0] + 0.06, 1, g.v[:, 2] - g.v[:, 2].min())
     tatter(g, paint, edge, 4, 0.05, 0.13)
     wounds = [Wound([0.07, -0.1, 0.42], 0.035, 0.008, 0.2), Wound([-0.3, -0.1, 1.2], 0.04, 0.01, 0.1), Wound(b.eyes['r'] + [-0.03, 0, 0.055], 0.022, 0.005, 0.1)]
     hide = lambda p, w: ((p[:, 2] > 0.66) & (p[:, 2] < b.J['neck'][2] - 0.07) & (np.abs(p[:, 0]) < b.J['armL'][0] + 0.0)).astype(float)
@@ -656,7 +656,7 @@ def matron():
     tatter(a, ap, a.v[:, 2] - a.v[:, 2].min(), 22, 0.02, 0.07)
     add('apron', a, ap, 700, 0.85, cloth=True, skirt=(low + 0.12, 0.5))
     # The veil hangs over the face as well.
-    top = b.V[:, 2].max() if False else b.ends['head'][2] + 0.02
+    top = b.ends['head'][2] + 0.02
     h = b.J['head']
     head = b.skin(1)
     sel = head.keep(np.nonzero((head.a['w'][:, [I['head'], I['jaw'], I['neck'], I['chest'], I['clavicleL'], I['clavicleR'], I['armL'], I['armR']]].sum(1) > 0.4)[head.f].mean(1) > 0.5)[0])

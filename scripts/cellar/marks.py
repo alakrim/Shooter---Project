@@ -985,7 +985,6 @@ def place_all():
         z = ROOM['cell%d' % i]['z0'] + 1.6
         wall('west', 'w', z + 0.98, 1.72, 'cell%d' % (i + 1), 0.3)
         above('cell%d' % i, -17.7, z, 90 * i, 'wet2', 2.2)
-    wall('west', 'n', -14.6, 1.9, 'up', 0.0 + 0.3, 0.001) if False else None
     wall('west', 'e', 3.55, 1.7, 'wave0', 2.6)
     wall('west', 'e', -5.4, 1.7, 'wave1', 2.9)
     wall('west', 'e', -8.0, 1.72, 'listen', 1.35)
@@ -1026,10 +1025,8 @@ def place_all():
         wall('north', 'n', x, 1.68, 'wave%d' % ((i + 1) % 3), 2.9, flip=True)
     wall('north', 'n', -1.62, 1.95, 'calls', 0.98, roll=-2)
     wall('north', 'n', 1.62, 1.42, 'handsdoor', 1.05)
-    wall('north', 's', 1.4, 1.86, 'toward', 1.15) if False else None
     wall('north', 's', 7.1, 1.86, 'wash', 1.5)
     wall('north', 's', -9.55, 1.86, 'ward9', 0.98)
-    wall('north', 'e', -9.75, 1.86, 'boiler', 0.0 + 0.55, 0.1) if False else None
     wall('north', 's', -2.6, 1.75, 'crack1', 1.7)
     above('north', -5.2, -10.9, 0, 'wet', 2.8)
     above('north', 7.6, -10.9, 80, 'crack2', 2.3)
