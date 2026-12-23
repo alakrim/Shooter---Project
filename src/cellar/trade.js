@@ -1,4 +1,5 @@
 import { arms, stats } from './arms.js'
+import { fail } from './dread.js'
 import { reached } from './ground.js'
 import { hatches, holes, lockers, map, phones, roomAt, roomOf, spots, tonics, tuner, ways } from './plan.js'
 import { bearing, clamp, distance, step, tell, wrap } from './senses.js'
@@ -25,7 +26,7 @@ export const purse = () => ({
   // What stands where, and what it is doing.
   hatch: { at: 0, state: 'still', t: 0, item: null, pulls: 0 },
   phone: { at: -1, t: 0, next: 1e9, calls: 0 },
-  job: null, drops: [], fell: -99, double: -9, brandy: -9, boards: 0, last: '',
+  job: null, drops: [], fell: -99, double: -9, brandy: -9, boards: 0, last: '', till: -9,
 })
 
 // --- the purse -------------------------------------------------------------------
@@ -272,6 +273,13 @@ export function wares(s, offer) {
     else if (g.tuned) offer(at.x, at.z, { kind: 'none', need: 0, text: 'It has your name on it already' }, 1.6, 0.8)
     else sell(at, tuner.price, { kind: 'tune', need: 2.6, text: 'Put {gun} in the vice', gun: g.id }, 1.6)
   }
+  // Every coin that went down a slot lies here, in tidy stacks. Nobody stops
+  // you from taking some of them back. It is only noticed.
+  if (map.till && close(map.till)) {
+    const n = back(s)
+    if (s.round - s.shop.till < 3) offer(map.till.x, map.till.z, { kind: 'none', need: 0, text: 'It is being counted again' }, 1.7, 0.9)
+    else if (n) offer(map.till.x, map.till.z, { kind: 'till', need: 3, text: 'Take back {n} francs', n }, 1.7, 0.9)
+  }
   const q = s.shop.phone
   if (q.at >= 0) offer(phones[q.at].x, phones[q.at].z, { kind: 'answer', id: q.at, need: 0.4, text: 'Answer it' }, 1.6, 0.95)
   const j = s.shop.job
@@ -284,6 +292,7 @@ export function wares(s, offer) {
     sell({ x, z }, d.price, { kind: 'pay', id, text: 'Open' }, 1.5, 0.95)
   })
 }
+const back = (s) => min(3000, floor((s.p.paid * 0.3) / 50) * 50)
 // Says whether it was any of its business.
 export function deal(s, it) {
   const p = s.p
@@ -331,6 +340,17 @@ export function deal(s, it) {
       p.swap = 0.7
       p.load = 0
       tell(s, 'tune', { gun: g.id, x: tuner.x, z: tuner.z })
+      return true
+    }
+    case 'till': {
+      const n = back(s)
+      s.shop.till = s.round
+      p.paid -= n
+      earn(s, n, 'back')
+      fail(s, 6)
+      s.queue.unshift('runner', 'dodger', 'runner', 'crawler', 'runner')
+      if (s.phase === 'quiet') s.phase = 'wave'
+      tell(s, 'till', { amount: n, x: map.till.x, z: map.till.z })
       return true
     }
     case 'answer':

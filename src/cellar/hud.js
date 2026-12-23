@@ -2,6 +2,7 @@ import { el } from '../ui.js'
 import { icon } from '../icons.js'
 import { t } from '../words.js'
 import { called, stats } from './arms.js'
+import { map } from './plan.js'
 import { purpose } from './sim.js'
 import './cellar.css'
 
@@ -153,7 +154,7 @@ export function createHud() {
     },
     found(e, s) {
       const w = {
-        fuse: () => t(['A fuse. Two more.', 'A fuse. One more.', 'The third fuse. The engine is in the boiler room.'][s.fuses - 1]),
+        fuse: () => t(map.goal.found[s.fuses - 1]),
         rounds: () => t('{n} cartridges for {gun}.', { n: stats(s.p.guns.find((g) => g.id === e.gun)).found, gun: t(called(e.gun)) }),
         dressing: () => t('A clean dressing.'),
         cell: () => t('A cell for the lamp.'),

@@ -288,18 +288,19 @@ use(False)
 moon = P.get('moon')
 if moon:
     from mathutils import Vector
-    lamp(0, 30, 0, math.pi, 'SUN', 0.05)
+    strong = moon[3] if len(moon) > 3 else 1
+    lamp(0, 30, 0, math.pi * strong, 'SUN', 0.05)
     s = scene.objects[-1]
     s.data.angle = math.radians(0.6)
     d = Vector((moon[0], -moon[2], moon[1]))
     s.rotation_euler = d.to_track_quat('Z', 'Y').to_euler()
     for r in P['rooms']:
-        for x0, x1, z0, z1 in r.get('sky') or []:
-            a = lamp((x0 + x1) / 2, r['h'] + 1.6, (z0 + z1) / 2, 0.45 * math.pi * (x1 - x0) * (z1 - z0), 'AREA')
+        for x0, x1, z0, z1, *top in (r.get('sky') or []) + ([r['open']] if r.get('open') else []):
+            a = lamp((x0 + x1) / 2, top[0] - 0.2 if top else r['h'] + 1.6, (z0 + z1) / 2, 0.45 * strong * math.pi * (x1 - x0) * (z1 - z0) * (2 if top else 1), 'AREA')
             a.data.shape, a.data.size, a.data.size_y = 'RECTANGLE', x1 - x0, z1 - z0
     # Nothing falls down the shaft.
     q = P['shaft']
-    lid = mesh('lid', [(q['x0'] - 1, 9.02, q['z0'] - 0.5), (q['x1'] + 1, 9.02, q['z0'] - 0.5), (q['x1'] + 1, 9.02, q['z1'] + 1), (q['x0'] - 1, 9.02, q['z1'] + 1)], [(0, 1, 2), (0, 2, 3)], [material('lid', (0.1, 0.1, 0.1))], [0, 0])
+    lid = None if P.get('fall') else mesh('lid', [(q['x0'] - 1, 9.02, q['z0'] - 0.5), (q['x1'] + 1, 9.02, q['z0'] - 0.5), (q['x1'] + 1, 9.02, q['z1'] + 1), (q['x0'] - 1, 9.02, q['z1'] + 1)], [(0, 1, 2), (0, 2, 3)], [material('lid', (0.1, 0.1, 0.1))], [0, 0])
     moonlit = [bake('DIFFUSE', samples, house).mean(-1), bake('DIFFUSE', samples, probe)]
     say('moon')
 LAMPS = P['lamps']
@@ -317,6 +318,13 @@ for what in ('steady', 'flames', 'failing'):
                 # A tin shade: most of it goes down.
                 lamp(l['x'], l['y'] - 0.04, l['z'], 240 if l.get('kind') == 'operating' else 95 if l['y'] < 3.3 else 170, 'SPOT', 0.05, (2.75, 0.5))
                 lamp(l['x'], l['y'] - 0.02, l['z'], 3.5, radius=0.04)
+        if what == 'failing' and P.get('fall'):
+            # No lamp fails in the quarry. The place of that light is taken by the
+            # morning that comes in once the road is open.
+            q = P['shaft']
+            a = lamp((q['x0'] + q['x1']) / 2, 3.4, q['z0'] + 6.4, 900, 'AREA')
+            a.data.shape, a.data.size, a.data.size_y = 'RECTANGLE', 2.4, 2.0
+            a.rotation_euler = (math.radians(68), 0, 0)
     layers.append(bake('DIFFUSE', samples, house).mean(-1))
     say(what)
     probes.append(bake('DIFFUSE', samples, probe))

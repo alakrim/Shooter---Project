@@ -1,7 +1,7 @@
-import { cage, engine, gaps, holes, machine, map, props, rooms, spots, start, ways } from './plan.js'
+import { cage, call, engine, gaps, holes, machine, map, props, rooms, spots, start, ways } from './plan.js'
 import { ahead, body, cellOf, cols, doorOf, flow, limit, move, open, ray, reached, roomAt, rows, sees, shut, walkable } from './ground.js'
 import { club, stats } from './arms.js'
-import { notes } from './notes.js'
+import { notes as papers } from './notes.js'
 import { clamp, distance, eye, lampAt, lit, seen, step, tell, wrap } from './senses.js'
 import { calm, haunt, sitting } from './dread.js'
 import { deal, earn, fresh, pay, purse, trade, wares } from './trade.js'
@@ -164,7 +164,7 @@ export function hurt(s, amount, from) {
     for (const u of s.dead)
       if (u.hp > 0 && distance(u, p) < 4.5 && ['hunt', 'attack', 'leap', 'dodge', 'howl', 'charge'].includes(u.state) && u.kind !== 'matron') {
         const a = atan2(u.x - p.x, p.z - u.z)
-        Object.assign(u, { state: 'reel', t: -0.7, y: 0, kx: sin(a) * 5, kz: -cos(a) * 5 })
+        Object.assign(u, { state: 'reel', t: -0.7, y: 0, kx: sin(a) * 16, kz: -cos(a) * 16 })
       }
     tell(s, 'again', { x: p.x, z: p.z })
   }
@@ -209,9 +209,10 @@ export function reachable(s) {
     const at = s.holes[id]
     if (at.boards < 5 && !s.dead.some((u) => u.hole === id && u.state === 'climb')) offer(h.x, h.z, { kind: 'nail', id, need: 0.85, text: 'Nail it shut' }, 1.45, 0.7)
   })
-  if (!s.power) offer(engine.x, engine.z, s.fuses < 3 ? { kind: 'none', need: 0, text: ['It needs three fuses', 'It needs two more fuses', 'It needs one more fuse'][s.fuses] } : { kind: 'start', need: 4, text: 'Start the engine' }, 1.8)
-  else if (s.tone) offer(machine.x, machine.z, { kind: 'stop', need: 5, text: 'Stop the machine' }, 1.8)
-  if (s.power && s.lift !== 'coming') offer(cage.x, cage.z, s.lift === 'here' ? { kind: 'leave', need: 1.6, text: 'Go up' } : { kind: 'call', need: 0, text: 'Call the lift' }, 2)
+  if (!s.power) offer(engine.x, engine.z, s.fuses < 3 ? { kind: 'none', need: 0, text: map.goal.lacks[s.fuses] } : { kind: 'start', need: 4, text: map.goal.start }, 1.8)
+  else if (s.tone) offer(machine.x, machine.z, { kind: 'stop', need: 5, text: map.goal.stop }, 1.8)
+  if (s.power && s.lift === 'here') offer(cage.x, cage.z, { kind: 'leave', need: 1.6, text: map.goal.go }, 2)
+  if (s.power && s.lift === 'dead') offer(call.x, call.z, { kind: 'call', need: map.call ? 0.6 : 0, text: map.goal.call }, 2)
   return best.it
 }
 function loot(s, id) {
@@ -222,7 +223,7 @@ function loot(s, id) {
   if (!item) {
     const g = p.guns.reduce((a, b) => (a.spare / stats(a).spare < b.spare / stats(b).spare ? a : b))
     const thin = 1 - g.spare / stats(g).spare
-    const odds = { rounds: 34 + 50 * thin, dressing: p.dressings ? 7 : p.hp < 60 ? 30 : 16, cell: p.cells ? 5 : p.cell < 0.4 ? 40 : 15, note: s.notes < notes.length ? 13 : 0, coins: 12, rat: 5, nothing: 9 }
+    const odds = { rounds: 34 + 50 * thin, dressing: p.dressings ? 7 : p.hp < 60 ? 30 : 16, cell: p.cells ? 5 : p.cell < 0.4 ? 40 : 15, note: s.notes < papers[map.id].length ? 13 : 0, coins: 12, rat: 5, nothing: 9 }
     let roll = s.rng() * Object.values(odds).reduce((a, b) => a + b)
     item = Object.keys(odds).find((k) => (roll -= odds[k]) < 0) ?? 'nothing'
   }
@@ -483,7 +484,7 @@ function blow(s, a) {
     any = true
     const way = from(s.p, u, d)
     wound(s, u, 'chest', a.damage * clamp(1.4 - d / a.horn, 0.35, 1), way, 'horn', [u.x, 1.25, u.z])
-    if (u.hp > 0 && u.kind !== 'matron') Object.assign(u, { state: 'reel', t: -0.5, y: 0, kx: way[0] * 6, kz: way[2] * 6 })
+    if (u.hp > 0 && u.kind !== 'matron') Object.assign(u, { state: 'reel', t: -0.5, y: 0, kx: way[0] * 20, kz: way[2] * 20 })
   }
   if (any) s.hits++
 }
@@ -955,8 +956,12 @@ function think(s, u) {
       if (u.t > 0.75) u.state = 'hunt'
       return
     case 'reel': {
-      const push = exp(-u.t * 7)
-      if (u.kx) move(u, u.kx * push * step, u.kz * push * step, 0.23, s.doors)
+      if (u.kx) {
+        move(u, u.kx * step, u.kz * step, 0.23, s.doors)
+        const less = exp(-7 * step)
+        u.kx *= less
+        u.kz *= less
+      }
       u.pace = 0
       if (u.t > 0.42) {
         u.state = 'hunt'
@@ -1216,9 +1221,12 @@ function crowd(s) {
 }
 // What to do next, in one line: { text, …what goes into it }.
 export function purpose(s) {
-  if (s.lift === 'here') return { text: 'The lift is here. Get out.' }
-  if (s.lift === 'coming') return { text: 'The lift comes in {n} s. Hold on.', n: max(1, Math.ceil(s.liftAt - s.time)) }
-  if (!s.power) return s.fuses >= 3 ? { text: 'Start the engine in the boiler room' } : s.fuses ? { text: 'Fuses {n} of 3', n: s.fuses } : { text: 'Find three fuses for the engine' }
-  return { text: s.tone ? 'Call the lift. Or stop the machine in the chapel' : 'Call the lift' }
+  const g = map.goal
+  if (s.lift === 'here') return { text: g.here }
+  if (s.lift === 'coming') return { text: g.coming, n: max(1, Math.ceil(s.liftAt - s.time)) }
+  if (!s.power) return s.fuses >= 3 ? { text: g.ready } : s.fuses ? { text: g.some, n: s.fuses } : { text: g.find }
+  return { text: s.tone ? g.either : g.then }
 }
+// Whether the lamps on the wall have current.
+export const mains = (s) => (map.current ? s.lift === 'dead' : s.power) && s.out <= 0
 export { limit, far, sqrt }

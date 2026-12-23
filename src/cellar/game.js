@@ -233,7 +233,7 @@ export async function cellar({ leave, map = 'mill' }) {
         hud.round(e.n)
         break
       case 'loot':
-        if (e.item === 'note') paper(notes[e.note])
+        if (e.item === 'note') paper(notes[here.id][e.note])
         else hud.found(e, s)
         break
       case 'take':
@@ -282,6 +282,9 @@ export async function cellar({ leave, map = 'mill' }) {
         if (e.how === 'lost') hud.say(t('A scratch. The Bureau has rung off.'))
         if (e.how === 'turned') hud.say(t('You turned round. From the beginning.'))
         break
+      case 'till':
+        hud.say(t('It has stopped counting.'), 4)
+        break
       case 'file':
         hud.say(t('It is thinner than it was a moment ago.'), 3)
         break
@@ -311,13 +314,13 @@ export async function cellar({ leave, map = 'mill' }) {
         if (e.how === 'face') view.jolt.vy += 0.7
         break
       case 'power':
-        hud.say(t('It runs. The gates are open, and everything in the house has heard it.'), 4)
+        hud.say(t(here.goal.started), 4)
         break
       case 'silence':
         hud.say(t('The note has stopped. They have all lain down. All but one.'), 5)
         break
       case 'lift':
-        hud.say(t(e.how === 'here' ? 'The lift is here.' : 'It is on its way down. So are they.'), 3.5)
+        hud.say(t(e.how === 'here' ? here.goal.arrived : here.goal.called), 3.5)
         break
       case 'cell':
         hud.say(t('Fresh cell in the lamp.'))
@@ -431,7 +434,7 @@ export async function cellar({ leave, map = 'mill' }) {
         page.hidden = false
         const by = {
           walker: 'One of the patients got you.', runner: 'It was running before you heard it.', dodger: 'He knew where you would shoot.',
-          crawler: 'You did not look up.', stoker: 'The stoker was still on shift.', matron: 'You looked away from Sister Agathe.',
+          crawler: 'You did not look up.', stoker: 'The stoker was still on shift.', matron: 'You looked away from Sister Agathe.', ...here.by,
         }
         const mark = el('div', '', 'tally')
         if (s.round) mark.innerHTML = tally(s.round)
@@ -439,7 +442,7 @@ export async function cellar({ leave, map = 'mill' }) {
         page.replaceChildren(
           el('h1', t(how === 'dead' ? 'You stay down there' : how === 'done' ? 'It is quiet now' : 'You came back up')),
           mark,
-          el('p', t(how === 'dead' ? (by[s.by] ?? 'The dark got you.') : how === 'done' ? 'The machine is off and the lift goes up. Nobody comes after you.' : 'The gate shuts below you. The note goes on.')),
+          el('p', t(how === 'dead' ? (by[s.by] ?? 'The dark got you.') : how === 'done' ? here.goal.done : here.goal.out)),
           el('p', [t('Round {round}, {killed} put down.', s), s.shots && t('{n}% of your shots hit.', { n: Math.round((s.hits / s.shots) * 100) }), t('You earned {n} francs. The wall kept {m} of them.', { n: s.p.earned, m: s.p.paid })].filter(Boolean).join(' ')),
           el('p', better && s.round > 0 ? t('Further than ever before.') : now.round ? t('Best so far: round {round}, {killed} put down.', now) : '', 'soft'),
           (() => {

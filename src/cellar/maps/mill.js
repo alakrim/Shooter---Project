@@ -248,7 +248,15 @@ export const mill = {
   seat: { x: -12.2, z: 7.25, yaw: 1.3 },
   tracks: [{ room: 'siding', x0: 46.4, x1: 62, z: 3.5 }],
   // Where the moon stands, seen from the ground.
-  moon: [-0.42, 0.84, 0.34],
+  moon: [-0.42, 0.84, 0.34, 2],
+  // The whole of what has to be done, in the words of this place.
+  goal: {
+    lacks: ['It needs three fuses', 'It needs two more fuses', 'It needs one more fuse'], start: 'Start the engine', stop: 'Stop the machine', call: 'Call the lift', go: 'Go up',
+    find: 'Find three fuses for the engine', some: 'Fuses {n} of 3', ready: 'Start the engine in the boiler room', then: 'Call the lift', either: 'Call the lift. Or stop the machine in the chapel',
+    coming: 'The lift comes in {n} s. Hold on.', here: 'The lift is here. Get out.',
+    found: ['A fuse. Two more.', 'A fuse. One more.', 'The third fuse. The engine is in the boiler room.'], started: 'It runs. The gates are open, and everything in the house has heard it.', called: 'It is on its way down. So are they.', arrived: 'The lift is here.',
+    out: 'The gate shuts below you. The note goes on.', done: 'The machine is off and the lift goes up. Nobody comes after you.',
+  },
   engine: { room: 'boiler', x: 18.6, z: -7.15 },
   machine: { room: 'chapel', x: 0, z: -19 },
   cage: { room: 'lift', x: 0, z: 16.2 },

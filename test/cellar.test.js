@@ -3,13 +3,18 @@ import assert from 'node:assert/strict'
 import { advance, create, distance, kinds, reachable, rise, wave } from '../src/cellar/sim.js'
 import * as plan from '../src/cellar/plan.js'
 import * as ground from '../src/cellar/ground.js'
-import { cage, engine, hatches, holes, lockers, machine, phones, rooms, spots, tonics, tuner, ways } from '../src/cellar/plan.js'
+import { cage, call, engine, hatches, holes, lockers, machine, phones, rooms, spots, tonics, tuner, ways } from '../src/cellar/plan.js'
 import { cellOf, centre, cols, flow, kindOf, limit, move, rows, walkable } from '../src/cellar/ground.js'
 import { haunt, kinds as turns } from '../src/cellar/dread.js'
 import { bearing } from '../src/cellar/senses.js'
 import { stats } from '../src/cellar/arms.js'
 import { fresh, hire, jobs, pay, ring, trade } from '../src/cellar/trade.js'
 
+// The same rules hold in every building: MAP=quarry node --test test/cellar.test.js
+plan.use(process.env.MAP ?? 'mill')
+const mill = plan.map.id === 'mill'
+// What only the mill has: the chapel under it, the cells, the lift.
+const below = mill ? test : test.skip
 const run = (s, seconds, input = {}, each) => {
   for (let i = 0; i < seconds * 60 && !s.over; i++) {
     advance(s, typeof input === 'function' ? input(s, i) : input)
@@ -24,9 +29,16 @@ const still = (seed) => {
   s.fear.next = s.fear.omen = 1e9
   return s
 }
+// How far it is to a thing, from the room it is in.
 const lowest = (field, v) => {
   let best = limit
-  for (let a = -5; a <= 5; a++) for (let b = -5; b <= 5; b++) best = Math.min(best, field[cellOf(v.x + a * 0.25, v.z + b * 0.25)] ?? limit)
+  for (let a = -5; a <= 5; a++)
+    for (let b = -5; b <= 5; b++) {
+      const x = v.x + a * 0.25,
+        z = v.z + b * 0.25
+      if (v.room && (plan.roomAt(x, z)?.id ?? v.room) !== v.room) continue
+      best = Math.min(best, field[cellOf(x, z)] ?? limit)
+    }
   return best
 }
 // Stand before a thing and look at it.
@@ -66,7 +78,9 @@ test('Every night can be finished: fuses, engine, machine and lift can all be re
     flow(field, s.p.x, s.p.z, doors.map((d) => ({ ...d, locked: d.locked && !d.price })))
     for (const v of [...fuses, ...lockers, ...tonics, ...hatches, ...phones, tuner]) assert.ok(lowest(field, v) < limit, 'seed ' + k + ' reaches ' + JSON.stringify(v))
     flow(field, s.p.x, s.p.z, doors.map((d, i) => ({ ...d, locked: d.locked && !ways[i].power })))
-    for (const v of [machine, cage]) assert.ok(lowest(field, v) < limit)
+    for (const v of [cage, call]) assert.ok(lowest(field, v) < limit)
+    // The machine may stand behind a door that costs money.
+    assert.ok(lowest(field, machine) < limit || !mill)
   }
 })
 
@@ -80,7 +94,7 @@ test('Rounds grow, and each new kind is met on its own terms', () => {
 
 test('From every room the dead find their way to you', () => {
   for (const r of rooms) {
-    if (ways.some((w) => w.cell && [w.a, w.b].includes(r.id) && r.id !== 'west')) continue
+    if (ways.some((w) => w.cell && [w.a, w.b].includes(r.id) && mill && r.id !== 'west')) continue
     const s = still(11)
     for (const d of s.doors) Object.assign(d, { barred: 0, locked: false, open: true, swing: 1 })
     let at = null
@@ -109,7 +123,7 @@ test('What the house does to frighten you never hurts you or shuts you in', () =
       for (const d of s.doors) d.barred = 0
       if (k % 2) for (const d of s.doors) if (!d.locked) Object.assign(d, { open: true, swing: 1 })
       s.round = 2
-      const r = rooms[(k * 5) % rooms.length]
+      const r = rooms[(k * (mill ? 5 : 7)) % rooms.length]
       Object.assign(s.p, { x: (r.x0 + r.x1) / 2, z: (r.z0 + r.z1) / 2, yaw: k })
       if (!walkable(s.p.x, s.p.z)) continue
       let answer = null
@@ -128,13 +142,15 @@ test('What the house does to frighten you never hurts you or shuts you in', () =
 })
 
 test('Number nine goes to what is missing, and is not there to be shot', () => {
-  let led = 0
+  let led = 0,
+    tried = 0
   for (let k = 0; k < 40; k++) {
     const s = still(k * 6151 + 9)
     for (const d of s.doors) if (!d.locked) Object.assign(d, { barred: 0, open: true, swing: 1 })
     const r = rooms[(k * 3) % rooms.length]
     Object.assign(s.p, { x: (r.x0 + r.x1) / 2, z: (r.z0 + r.z1) / 2, yaw: k * 0.7 })
     if (!walkable(s.p.x, s.p.z)) continue
+    tried++
     let answer = null
     for (let n = 0; n < 30 && answer === null; n++) answer = haunt(s, 'nine')
     if (!answer) continue
@@ -149,7 +165,7 @@ test('Number nine goes to what is missing, and is not there to be shot', () => {
     if (s.nine) continue
     assert.equal(s.killed, 0)
   }
-  assert.ok(led > 8, 'he finds a way in ' + led + ' of 40 places')
+  assert.ok(led > tried * 0.22, 'he finds a way in ' + led + ' of ' + tried + ' places')
 })
 
 const throughTheNight = (silence) => {
@@ -175,9 +191,9 @@ const throughTheNight = (silence) => {
     s.until = 1e9
     s.dead.length = 0
   }
-  face(s, cage)
+  face(s, call)
   run(s, 0.1)
-  run(s, 0.2, { act: true })
+  run(s, 0.7, { act: true })
   assert.equal(s.lift, 'coming')
   s.queue.length = 0
   const opened = new Set()

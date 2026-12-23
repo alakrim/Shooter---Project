@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { eye, kinds, lampAt, rise } from './sim.js'
+import { eye, kinds, lampAt, mains, rise } from './sim.js'
 import { hit, ray } from './ground.js'
 import { roomOf, ways } from './plan.js'
 import { blotches, cookie, free, shared, treat } from './look.js'
@@ -176,8 +176,8 @@ export async function createView(renderer, progress) {
       shared.uHaze.value.copy(lamp.color).multiplyScalar(0.0062 * on)
       shared.uTime.value = now
       shared.uGuns.value = guns(now).bright * 1.5
-      const mains = s.power && !(s.out > 0)
-      shared.uGlow.value.set(0.41, mains ? 1.5 : 0, 0.5 + 0.07 * Math.sin(now * 9) + 0.05 * Math.sin(now * 23.7), mains ? (Math.sin(now * 17) + Math.sin(now * 5.3) > -0.6 ? 1.35 : 0.14) : 0)
+      const lit = mains(s)
+      shared.uGlow.value.set(0.41, lit ? 1.5 : 0, 0.5 + 0.07 * Math.sin(now * 9) + 0.05 * Math.sin(now * 23.7), lit ? (Math.sin(now * 17) + Math.sin(now * 5.3) > -0.6 ? 1.35 : 0.14) : 0)
     },
     cull(s, look) {
       const half = Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect) + 0.12

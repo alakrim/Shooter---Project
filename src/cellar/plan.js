@@ -1,5 +1,6 @@
 import { sizes } from './maps/sizes.js'
 import { mill } from './maps/mill.js'
+import { quarry } from './maps/quarry.js'
 
 // The building that is being played, as plain data. The rules, the tests and
 // scripts/cellar (which models and lights it in Blender) all read this file;
@@ -8,12 +9,12 @@ import { mill } from './maps/mill.js'
 export const thick = 0.4
 export { sizes }
 
-export let map, rooms, roomOf, shaft, ways, wayOf, holes, gaps, props, spots, lamps, start, engine, machine, cage, walls, furniture, bounds
+export let map, rooms, roomOf, shaft, ways, wayOf, holes, gaps, props, spots, lamps, start, engine, machine, cage, call, walls, furniture, bounds
 // What can be bought: guns in lockers, bottles, the hatch, a better gun; and
 // the telephones.
 export let lockers, tonics, hatches, tuner, phones
 
-const all = { mill }
+const all = { mill, quarry }
 export const names = Object.keys(all)
 
 // Whatever is worked out from a building is worked out again for the next one.
@@ -65,6 +66,8 @@ function build(m) {
   spots = number(m.spots.map(([room, x, z, kind]) => ({ room, x, z, kind })))
   lamps = m.lamps.map(([room, x, z, state, y, kind], id) => ({ id, room, x, z, state, kind, y: y ?? roomOf[room].h - (roomOf[room].h > 3.5 ? 1 : 0.62) }))
   ;({ start, engine, machine, cage } = m)
+  // Where the way out is asked for, if that is not where it is.
+  call = m.call ?? cage
   walls = [
     ...rooms.flatMap(strips),
     ...(m.pillars ?? []).map(([room, x0, x1, z0, z1]) => ({ x0, x1, z0, z1, h: roomOf[room].h, base: 0 })),

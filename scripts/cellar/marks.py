@@ -217,6 +217,14 @@ A_ = {
     'Z': (0.56, [(R, [(0, 1), (0.55, 1), (0, 0), (0.57, 0.02)])]),
     '1': (0.2, [(R, [(0, 0.8), (0.2, 1), (0.2, 0)])]),
     '9': (0.5, [(C, [(0.48, 0.72), (0.3, 1), (0.06, 0.88), (0.04, 0.62), (0.24, 0.5), (0.46, 0.66), (0.48, 0.74), (0.44, 0.3), (0.24, 0)])]),
+    '0': (0.5, [(C, [(0.26, 1), (0.07, 0.86), (0, 0.5), (0.07, 0.13), (0.25, 0), (0.43, 0.14), (0.5, 0.5), (0.43, 0.87), (0.24, 1)])]),
+    '2': (0.5, [(C, [(0.02, 0.8), (0.2, 1), (0.43, 0.9), (0.44, 0.64), (0.2, 0.28), (0, 0.02)]), (R, [(0, 0.02), (0.52, 0)])]),
+    '3': (0.48, [(C, [(0.02, 0.9), (0.22, 1), (0.43, 0.84), (0.38, 0.6), (0.17, 0.53)]), (C, [(0.17, 0.53), (0.44, 0.43), (0.48, 0.17), (0.25, 0), (0, 0.11)])]),
+    '4': (0.52, [(R, [(0.36, 1), (0, 0.32), (0.54, 0.33)]), (R, [(0.38, 0.62), (0.37, 0)])]),
+    '5': (0.5, [(R, [(0.46, 1), (0.08, 0.98), (0.05, 0.56)]), (C, [(0.05, 0.56), (0.3, 0.62), (0.5, 0.38), (0.4, 0.08), (0.18, 0), (0, 0.1)])]),
+    '6': (0.5, [(C, [(0.42, 0.98), (0.14, 0.74), (0, 0.34), (0.12, 0.04), (0.34, 0.01), (0.48, 0.24), (0.36, 0.5), (0.14, 0.46), (0.03, 0.3)])]),
+    '7': (0.5, [(R, [(0, 0.98), (0.5, 1), (0.18, 0)])]),
+    '8': (0.5, [(C, [(0.26, 0.54), (0.06, 0.74), (0.22, 1), (0.42, 0.8), (0.25, 0.54), (0.02, 0.26), (0.24, 0), (0.48, 0.24), (0.24, 0.55)])]),
     '.': (0.05, [(R, [(0.02, 0.03), (0.03, 0.0)])]),
     ',': (0.05, [(R, [(0.03, 0.04), (0.0, -0.12)])]),
     "'": (0.05, [(R, [(0.03, 1), (0.02, 0.82)])]),
@@ -758,52 +766,91 @@ def snail():
     return print_on(im, draw)
 
 
-def floor_plan():
-    """A plan of the place, drawn from the place itself."""
-    k = 17.0
-    x0, z0 = -22, -23
-    w, h = int(50 * k), int(45.5 * k)
-    im = sheet(w, h, 59, (0.7, 0.67, 0.58))
+def floor_plan(seed, x0, z0, wide, deep, only, names, title, under, at_title, scribbled=None, k=17.0, more=None):
+    """A plan of the place, drawn from the place itself. What `only` leaves out
+    is not on the plan."""
+    w, h = int(wide * k), int(deep * k)
+    im = sheet(w, h, seed, (0.7, 0.67, 0.58))
 
     def draw(d, m):
         s = k * 2
         at = lambda x, z: ((x - x0) * s, (z - z0) * s)
-        for r in P['rooms'] + [P['shaft']]:
+        rooms = [r for r in P['rooms'] if only(r)]
+        for r in rooms + ([P['shaft']] if any(r['id'] == P['shaft']['room'] for r in rooms) else []):
             a, b = at(r['x0'], r['z0']), at(r['x1'], r['z1'])
             t = 0.4 * s
             d.rectangle([a[0] - t, a[1] - t, b[0] + t, b[1] + t], fill=22)
-        for r in P['rooms'] + [P['shaft']]:
+        for r in rooms + ([P['shaft']] if any(r['id'] == P['shaft']['room'] for r in rooms) else []):
             d.rectangle([at(r['x0'], r['z0']), at(r['x1'], r['z1'])], fill=250)
+        for room, a0, a1, c0, c1 in P['pillars']:
+            if only(ROOM[room]):
+                d.rectangle([at(a0, c0), at(a1, c1)], fill=22)
         for v in P['ways']:
-            d.rectangle([at(v['x0'] - (0.02 if v['axis'] == 'x' else 0), v['z0'] - (0.02 if v['axis'] == 'z' else 0)), at(v['x1'] + (0.02 if v['axis'] == 'x' else 0), v['z1'] + (0.02 if v['axis'] == 'z' else 0))], fill=250)
-        small = {'lift': 'LIFT', 'office': 'RECORDS', 'stores': 'STORES', 'ward': 'WARD 9', 'theatre': 'THEATRE', 'wash': 'WASH', 'morgue': 'MORGUE', 'boiler': 'BOILER', 'chapel': 'CHAPEL'}
-        for r in P['rooms']:
-            n = small.get(r['id'])
+            if only(ROOM[v['a']]) and only(ROOM[v['b']]):
+                d.rectangle([at(v['x0'] - (0.02 if v['axis'] == 'x' else 0), v['z0'] - (0.02 if v['axis'] == 'z' else 0)), at(v['x1'] + (0.02 if v['axis'] == 'x' else 0), v['z1'] + (0.02 if v['axis'] == 'z' else 0))], fill=250)
+        for r in rooms:
+            n = names.get(r['id'])
+            x, y = at((r['x0'] + r['x1']) / 2, (r['z0'] + r['z1']) / 2)
             if n:
-                f = serif(52 if r['id'] not in ('lift', 'morgue') else 45, 800)
-                x, y = at((r['x0'] + r['x1']) / 2, (r['z0'] + r['z1']) / 2)
-                centred(d, x, y - 34, n, f, 8)
+                size = 52
+                while serif(size, 800).getlength(n) > (r['x1'] - r['x0']) * s * 0.86:
+                    size -= 2
+                f = serif(size, 800)
+                centred(d, x, y - size * 0.65, n, f, 8)
             if r['id'].startswith('cell'):
-                x, y = at((r['x0'] + r['x1']) / 2, (r['z0'] + r['z1']) / 2)
                 centred(d, x, y - 26, str(int(r['id'][-1]) + 1), serif(36, 400), 50)
-        # The lift, crossed like on any plan.
-        a, b = at(-1.3, 16), at(1.3, 18.7)
-        d.line([a, b], fill=60, width=3)
-        d.line([(a[0], b[1]), (b[0], a[1])], fill=60, width=3)
-        d.text((at(12.4, 12.4)), '', font=serif(20), fill=0)
-        centred(d, at(19.8, 12.1)[0], at(0, 12.1)[1], 'THE MILL', serif(62, 800), 26)
-        centred(d, at(19.8, 14.2)[0], at(0, 14.2)[1], 'lower floor', serif(40, 400), 40)
-        a = at(16.2, 17.2)
+        # The way up, crossed like on any plan.
+        q = P['shaft']
+        if only(ROOM[q['room']]):
+            a, b = at(q['x0'], q['z0']), at(q['x1'], q['z1'])
+            d.line([a, b], fill=60, width=3)
+            d.line([(a[0], b[1]), (b[0], a[1])], fill=60, width=3)
+        x, y = at(*at_title)
+        centred(d, x, y, title, serif(62, 800), 26)
+        centred(d, x, y + 72, under, serif(40, 400), 40)
+        a = (x - 7 * s * 0.7 / 1.4, y + 172)
         for i in range(5):
-            d.rectangle([a[0] + i * 2 * s / 2 * 1.4, a[1], a[0] + (i + 1) * 2 * s / 2 * 1.4, a[1] + 12], fill=30 if i % 2 == 0 else 235, outline=30)
-        # The chapel has been scribbled out.
-        r = np.random.default_rng(77)
-        c = ROOM['chapel']
-        pts = []
-        for i in range(120):
-            t = i / 119
-            pts.append(at(c['x0'] + 0.4 + (c['x1'] - c['x0'] - 0.8) * (0.5 + 0.5 * math.sin(i * 2.6 + r.normal(0, 0.3))), c['z0'] + 0.5 + (c['z1'] - c['z0'] - 1) * min(1, max(0, t + r.normal(0, 0.05)))))
-        d.line(pts, fill=60, width=9, joint='curve')
+            d.rectangle([a[0] + i * 1.4 * s, a[1], a[0] + (i + 1) * 1.4 * s, a[1] + 12], fill=30 if i % 2 == 0 else 235, outline=30)
+        if scribbled:
+            # One room has been scribbled out.
+            r = np.random.default_rng(77)
+            c = ROOM[scribbled]
+            pts = []
+            for i in range(120):
+                t = i / 119
+                pts.append(at(c['x0'] + 0.4 + (c['x1'] - c['x0'] - 0.8) * (0.5 + 0.5 * math.sin(i * 2.6 + r.normal(0, 0.3))), c['z0'] + 0.5 + (c['z1'] - c['z0'] - 1) * min(1, max(0, t + r.normal(0, 0.05)))))
+            d.line(pts, fill=60, width=9, joint='curve')
+        if more:
+            more(d, at)
+
+    return print_on(im, draw)
+
+
+def rates():
+    """What the Bureau pays, and for what."""
+    im = sheet(400, 520, 113, (0.8, 0.74, 0.6))
+
+    def draw(d, m):
+        w, h = m.size
+        centred(d, w / 2, 58, 'RATES', serif(62, 800))
+        centred(d, w / 2, 140, 'for work on the lower floor', serif(31, 400))
+        d.line([(90, 196), (w - 90, 196)], fill=30, width=4)
+        f = typed(33)
+        y = 232
+        for a, b in (('Each one put down', '60'), ('  through the head', '+40'), ('  by hand', '+70'), ('A board nailed up', '10'), ('Every round outlived', '100')):
+            d.text((74, y), a, font=f, fill=25)
+            q = 74 + f.getlength(a) + 14
+            e = w - 74 - f.getlength(b)
+            while q < e - 16:
+                d.text((q, y), '.', font=f, fill=90)
+                q += 20
+            d.text((e, y), b, font=f, fill=25)
+            y += 58
+        y += 26
+        for r in ('Tags stay on the body. They', 'are counted afterwards.', '', 'Coins that have gone down', 'are not refunded.'):
+            d.text((74, y), r, font=f, fill=25)
+            y += 46 if r else 22
+        d.line(np.c_[np.linspace(430, 700, 60), 975 + 20 * np.sin(np.linspace(0, 19, 60)) * np.linspace(1, 0.3, 60)].ravel().tolist(), fill=50, width=5)
 
     return print_on(im, draw)
 
@@ -906,7 +953,7 @@ def draw_all():
     for i in range(4):
         MARK['shot%d' % i] = bullet(60, 5 + i)
     MARK['shade'] = shade(64, 64)
-    SHEET.update(plan=floor_plan(), orders=orders(), roll=roll(), strip=tone_strip(), snail=snail(), chart=chart(91), chart2=chart(97))
+    SHEET.update(orders=orders(), rates=rates(), roll=roll(), strip=tone_strip(), snail=snail(), chart=chart(91), chart2=chart(97))
 
 
 def pinned(room, side, at, y, name, w, roll=0.0):
@@ -916,14 +963,37 @@ def pinned(room, side, at, y, name, w, roll=0.0):
     wall(room, side, at, y, name, w, None, roll)
 
 
-def place_all():
+def mill():
+    k = 330
+    say = lambda n, t, high, seed, **kw: MARK.__setitem__(n, scrawl(t, high * k, kw.pop('tool', 'finger'), seed, **kw))
+    tin = lambda n, text, high=0.17, arrow=0, worn=0.6, **kw: MARK.__setitem__(n, stencil(text, high * k, len(MARK) + 3, arrow=arrow, worn=worn, **kw))
+    west = lambda r: r['x1'] < 25.5
+    SHEET['plan'] = floor_plan(59, -22, -23, 50, 45.5, west, {'lift': 'LIFT', 'office': 'RECORDS', 'stores': 'STORES', 'ward': 'WARD 9', 'theatre': 'THEATRE', 'wash': 'WASH', 'morgue': 'MORGUE', 'boiler': 'BOILER', 'chapel': 'CHAPEL'}, 'THE MILL', 'lower floor', (21.2, 12.1), 'chapel')
+    SHEET['plan2'] = floor_plan(63, 21.5, -21.5, 43, 39, lambda r: not west(r), {'press': 'PRESSES', 'pack': 'PACKING', 'boil': 'BOILING', 'siding': 'SIDING', 'pay': 'PAY', 'lab': 'LAB.', 'kiln': 'KILN', 'char': 'CHAR'}, 'SUCRERIE', 'Sainte-Aube, 1888', (31, 12))
+    tin('sucrerie', 'SUCRERIE DE SAINTE-AUBE', 0.17, worn=0.75, colour=(0.13, 0.15, 0.2))
+    tin('works', 'TO THE WORKS', 0.15, 1)
+    tin('mill', 'TO THE MILL', 0.15, -1)
+    tin('payoffice', 'PAY OFFICE', 0.17)
+    tin('lab', 'LABORATORY', 0.17)
+    tin('hands_off', 'STAND CLEAR OF THE BELT', 0.12)
+    tin('bones', 'CATTLE BONE ONLY', 0.17)
+    say('notall', 'NOT ALL OF IT', 0.17, 131, wet=0.4, colour=BLOOD)
+    say('ninety', 'WE TOOK DOWN 81.\nWE HAVE CARRIED UP 93.', 0.12, 133, dry=0.85, fat=0.09)
+    say('lime', 'LIME DOES NOT\nHOLD THEM', 0.2, 135, wet=0.3)
+    say('ask', 'ASK IT FOR NOTHING.\nIT KEEPS WHAT YOU SAY.', 0.09, 137, tool='nail', fat=0.032)
+    say('name', 'DO NOT GIVE IT\nYOUR NAME', 0.1, 139, tool='nail', fat=0.034)
+    say('train', 'THE TRAIN CAME.\nNOBODY GOT OFF.', 0.17, 141, wet=0.2)
+    say('talk', 'IT LEARNED TO SPEAK\nIN HERE', 0.12, 143, fat=0.085, wet=0.3)
+    say('owe', 'WHO COUNTS IT', 0.11, 145, tool='nail', fat=0.034)
+
     # Lift hall. The plan hangs where the lantern on the desk still lights it.
     pinned('lift', 'w', 12.15, 1.98, 'plan', 1.36, -1.2)
     wall('lift', 's', -2.75, 2.28, 'nobody', 1.72, roll=1.5)
     wall('lift', 's', -1.86, 1.72, 'lift', 0.62)
     wall('lift', 'e', 14.6, 1.5, 'hands', 1.35)
     wall('lift', 'w', 14.8, 2.5, 'seep', 1.5)
-    pinned('lift', 'e', 12.4, 1.72, 'orders', 0.5, 1.4)
+    pinned('lift', 'e', 11.95, 1.86, 'orders', 0.46, 1.4)
+    pinned('lift', 'e', 11.3, 1.84, 'rates', 0.46, -1.8)
     above('lift', 2.4, 10.6, 20, 'wet', 2.7)
     above('lift', -2.2, 14.6, 200, 'crack0', 2.3)
     wall('lift', 'n', -2.9, 2.0, 'toleft', 1.15)
@@ -1129,6 +1199,106 @@ def place_all():
     wall('chapel', 'e', -18.6, 2.1, 'soot', 1.5)
     above('chapel', 0, -19.0, 0, 'soot', 3.0)
 
+    # The passage under the slope, and the ice cellar beside it.
+    wall('morgue', 'e', 1.55, 1.9, 'works', 1.35)
+    wall('drain', 'n', 26.9, 1.75, 'wave1', 2.6)
+    wall('drain', 'n', 30.2, 1.75, 'wave0', 2.7, flip=True)
+    wall('drain', 's', 29.2, 1.5, 'handsdoor', 1.3)
+    wall('drain', 's', 32.4, 1.6, 'crack1', 1.6)
+    wall('drain', 'n', 33.0, 1.5, 'slid1', 0.24)
+    above('drain', 30.4, -7.4, 30, 'wet', 2.8)
+    above('drain', 27, -7.6, 100, 'wet2', 2.4)
+    ground('drain', 29.6, -7.2, 92, 'drag', 0.9, 3.4)
+    ground('drain', 32.6, -7.7, 88, 'feet', 0.56)
+    wall('ice', 'n', 29.4, 1.78, 'ninety', 2.7, roll=-0.8)
+    wall('ice', 's', 26.8, 1.5, 'wet2', 1.9)
+    wall('ice', 's', 32, 1.7, 'tally', 0.8)
+    ground('ice', 27.6, 3.6, 88, 'feet', 0.54)
+    ground('ice', 30.6, 2.9, 100, 'pool2', 1.4)
+    above('ice', 28, 3.3, 0, 'wet', 2.6)
+
+    # Press hall.
+    wall('press', 'n', 41.6, 4.55, 'sucrerie', 7.4)
+    wall('press', 'w', -9.3, 1.96, 'mill', 1.3)
+    wall('press', 'e', -7.0, 1.9, 'crack0', 1.8)
+    wall('press', 's', 42.6, 1.95, 'hands_off', 2.0)
+    wall('press', 'e', -0.4, 1.5, 'handsup', 1.3)
+    wall('press', 'w', -10.9, 2.2, 'seep', 1.6)
+    wall('press', 'n', 45.0, 2.4, 'seep', 1.5, flip=True)
+    wall('press', 'w', 0.4, 1.35, 'slid2', 0.24)
+    pinned('press', 'w', -5.95, 1.75, 'rates', 0.46, 1.6)
+    ground('press', 40.4, -8.3, 20, 'pool', 2.0)
+    ground('press', 41.2, -2.6, 160, 'drag', 0.95, 3.4)
+    ground('press', 38.0, -5.4, 185, 'feet', 0.56)
+    ground('press', 44.6, -7.6, 60, 'wet2', 2.8)
+    ground('press', 40, 0.2, 100, 'pool2', 1.6)
+
+    # Packing room.
+    wall('pack', 'n', 42.2, 1.7, 'hands', 1.35)
+    wall('pack', 'e', 7.2, 1.7, 'crack2', 1.8)
+    wall('pack', 'w', 5.9, 1.9, 'wet2', 1.9)
+    wall('pack', 's', 40.4, 2.2, 'tally81', 1.8)
+    pinned('pack', 'n', 38.6, 1.75, 'roll', 0.44, 1.2)
+    above('pack', 42, 7.2, 0, 'wet', 2.8)
+    above('pack', 37.6, 8.8, 60, 'crack0', 2.3)
+    ground('pack', 41.6, 8.6, 110, 'drag', 0.85, 3.2)
+    ground('pack', 38.4, 4, 200, 'feet', 0.56)
+
+    # Boiling house.
+    wall('boil', 'w', -7.1, 1.62, 'spray2', 1.1)
+    wall('boil', 'n', 56.4, 1.9, 'rust', 0.7)
+    wall('boil', 'n', 50.6, 2.1, 'soot', 1.8)
+    wall('boil', 'e', -3.4, 1.7, 'wave2', 2.7)
+    wall('boil', 's', 57.2, 2.2, 'seep', 1.6)
+    wall('boil', 's', 52.4, 1.62, 'hush', 1.4, roll=1)
+    ground('boil', 52.7, -4.4, 30, 'wet2', 2.8)
+    ground('boil', 52.6, -8.6, 10, 'pool2', 1.8)
+    ground('boil', 53.4, -2.7, 230, 'drag', 0.85, 3.0)
+
+    # The siding.
+    wall('siding', 'n', 57.6, 1.95, 'train', 2.3, roll=-1)
+    wall('siding', 's', 51.7, 1.95, 'payoffice', 1.3)
+    wall('siding', 's', 57.2, 1.95, 'lab', 1.36)
+    wall('siding', 'e', 0.6, 2.4, 'seep', 1.6)
+    wall('siding', 'w', 1.6, 1.7, 'crack2', 1.8)
+    wall('siding', 'w', 7.9, 1.3, 'name', 1.0, roll=2)
+    ground('siding', 53.8, 6.7, 88, 'drag', 0.9, 3.4)
+    ground('siding', 58.4, 6.6, 95, 'feet', 0.56)
+    ground('siding', 49.0, 1.6, 0, 'wet', 2.6)
+
+    # Pay office and laboratory.
+    pinned('pay', 'w', 14.05, 1.72, 'rates', 0.46, -1)
+    pinned('pay', 's', 50.8, 1.72, 'plan2', 1.15, 0.8)
+    wall('pay', 'n', 50.75, 1.52, 'ask', 1.02, roll=1.5)
+    wall('pay', 'e', 10.45, 1.62, 'owe', 1.0, roll=-1.5)
+    wall('pay', 's', 49.6, 1.5, 'tally', 0.7)
+    above('pay', 52.6, 11.4, 0, 'wet2', 2.4)
+    ground('pay', 51, 12.4, 70, 'pool', 1.4)
+    pinned('lab', 'n', 60.6, 1.72, 'snail', 0.42, 1.6)
+    pinned('lab', 'n', 61.35, 1.78, 'strip', 1.05, -1)
+    pinned('lab', 'e', 11.7, 1.72, 'snail', 0.42, -2)
+    wall('lab', 'n', 57.8, 2.66, 'wave1', 2.4)
+    wall('lab', 's', 60.0, 1.75, 'talk', 2.0, roll=-1)
+    ground('lab', 58.8, 12.8, 50, 'pool', 1.6)
+    ground('lab', 59.4, 10.4, 10, 'feet', 0.54)
+    above('lab', 59, 11.6, 0, 'crack1', 2.4)
+
+    # Lime kiln and char house.
+    wall('kiln', 'e', -17.2, 1.7, 'lime', 1.7, roll=1.5)
+    wall('kiln', 's', 42.4, 1.7, 'handsdoor', 1.25)
+    wall('kiln', 'w', -15.4, 2.2, 'soot', 2.4)
+    above('kiln', 42.6, -15.7, 0, 'soot', 3.4)
+    above('kiln', 47, -14.4, 60, 'crack0', 2.6)
+    ground('kiln', 45.6, -14.6, 95, 'drag', 0.85, 3.2)
+    ground('kiln', 41.2, -13.6, 40, 'pool2', 1.7)
+    wall('char', 's', 58.8, 1.95, 'bones', 2.05)
+    wall('char', 's', 59.2, 1.52, 'notall', 1.75, roll=2)
+    wall('char', 'n', 59.6, 1.7, 'wave0', 2.6)
+    wall('char', 'w', -17.8, 2.0, 'soot', 1.8)
+    above('char', 58.4, -15.2, 0, 'wet', 2.6)
+    ground('char', 56.4, -15.0, 85, 'drag', 0.85, 3.3)
+    ground('char', 53.4, -15.2, 95, 'feet', 0.56)
+
 
 # --- one sheet each ---------------------------------------------------------------------
 def shelves(items, W, pad=4):
@@ -1145,7 +1315,7 @@ def shelves(items, W, pad=4):
 
 
 draw_all()
-place_all()
+{'mill': mill}[P['map']]()
 used = {q['name'] for q in placed}
 W = 2048
 sizes = {n: (t.box()[2] - t.box()[0], t.box()[3] - t.box()[1]) for n, t in MARK.items() if n in used}

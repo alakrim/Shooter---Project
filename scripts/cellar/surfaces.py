@@ -30,6 +30,10 @@ SURF = {
     'enamel': ('green_metal_rust', 1.0, 512, (0.9, 0.95, 0.9), (1.0, 0.0)),
     'earth': ('excavated_soil_wall', 2.0, 512, (0.7, 0.66, 0.6), (1.0, 0.0)),
     'linen': ('rough_linen', 0.54, 512, (1.0, 1.0, 1.0), (1.0, 0.0)),
+    # Chalk has no colour of its own; only the shape of these is used.
+    'chalk': ('quarry_wall', 2.3, 1024, (1.0, 0.95, 0.86), (0.3, 0.68)),
+    'chalk2': ('quarry_wall_02', 2.6, 1024, (0.96, 0.92, 0.82), (0.3, 0.66)),
+    'trodden': ('stadium_limestone_gravel_floor', 2.4, 1024, (0.9, 0.84, 0.72), (0.7, 0.2)),
     'leather': ('brown_leather', 0.4, 256, (0.8, 0.76, 0.72), (1.0, 0.0)),
 }
 # Two names for one set of pictures.
@@ -49,6 +53,11 @@ def convert(src, out):
             # Any dye out of it: a hospital sheet.
             g = lin @ [0.3, 0.5, 0.2]
             lin = np.repeat((g / g.mean())[..., None], 3, 2) * [0.5, 0.48, 0.42]
+        if name.startswith('chalk') or name == 'trodden':
+            g = lin @ [0.3, 0.5, 0.2]
+            # What is broad in it is damp and smoke, what is fine is tool marks.
+            broad = np.asarray(Image.fromarray(g.astype(np.float32)).resize((24, 24), Image.BOX).resize((px, px), Image.BICUBIC), np.float32)
+            lin = np.repeat((np.clip(g / np.maximum(broad, 1e-3), 0.3, 1.9) ** 0.55 * (0.72 + 0.28 * np.clip(broad / broad.mean(), 0.5, 1.6)))[..., None], 3, 2) * {'chalk': 0.47, 'chalk2': 0.4, 'trodden': 0.27}[name]
         if name == 'paint':
             # Less of the orange underneath, more of the grey-green on top.
             g = lin @ [0.3, 0.5, 0.2]
