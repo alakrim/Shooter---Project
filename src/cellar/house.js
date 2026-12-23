@@ -1,0 +1,142 @@
+import * as T from 'three'
+import { rooms, thick, ways } from './plan.js'
+import { shared, treat } from './look.js'
+
+// The building as it is drawn: loading it, and knowing which rooms can be
+// seen from where you stand.
+const base = (import.meta.env?.BASE_URL ?? './') + 'cellar/'
+// A phone with little memory gets every picture at half size.
+export const lean = typeof navigator !== 'undefined' && (navigator.deviceMemory ?? 8) <= 3
+export const fetched = async (name) => {
+  const r = await fetch(base + name)
+  if (!r.ok) throw new Error('Missing ' + name)
+  return r.arrayBuffer()
+}
+export function parse(data) {
+  const n = new DataView(data).getUint32(0, true)
+  return { head: JSON.parse(new TextDecoder().decode(new Uint8Array(data, 4, n))), at: 4 + n, data }
+}
+export async function picture(name, { colour = false, repeat = true, half = lean, aniso = 4 } = {}) {
+  const blob = new Blob([await fetched(name)])
+  let bitmap = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none', imageOrientation: 'none' })
+  if (half && bitmap.width > 256) {
+    const small = await createImageBitmap(bitmap, { resizeWidth: bitmap.width / 2, resizeHeight: bitmap.height / 2, resizeQuality: 'high', premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
+    bitmap.close()
+    bitmap = small
+  }
+  const t = new T.Texture(bitmap)
+  t.flipY = false
+  t.premultiplyAlpha = false
+  t.colorSpace = colour ? T.SRGBColorSpace : T.NoColorSpace
+  t.wrapS = t.wrapT = repeat ? T.RepeatWrapping : T.ClampToEdgeWrapping
+  t.minFilter = T.LinearMipmapLinearFilter
+  t.anisotropy = aniso
+  t.needsUpdate = true
+  // The pixels live on the card from here on.
+  t.onUpdate = () => {
+    bitmap.close()
+    t.onUpdate = null
+  }
+  return t
+}
+
+const floors = new Set(['tiles', 'boards', 'square', 'flags', 'concrete'])
+export async function loadHouse(progress = () => {}) {
+  const { head, at, data } = parse(await fetched('house.bin'))
+  progress(0.1)
+  const names = [...new Set(head.meshes.map((m) => m.surf))]
+  let done = 0
+  const surfaces = {}
+  const [light] = await Promise.all([
+    picture('light.webp', { repeat: false, half: false, aniso: 1 }),
+    ...names.map(async (n) => {
+      const [map, normalMap] = await Promise.all([picture(`s/${n}.webp`, { colour: true }), picture(`s/${n}-n.jpg`)])
+      surfaces[n] = { map, normalMap }
+      progress(0.1 + (0.8 * ++done) / names.length)
+    }),
+  ])
+  shared.uLight.value = light
+  const v = head.vertices
+  const attributes = {
+    position: new T.BufferAttribute(new Int16Array(data, at + head.position, v * 4), 4),
+    normal: new T.BufferAttribute(new Int8Array(data, at + head.normal, v * 4), 4, true),
+    uv: new T.BufferAttribute(new Int16Array(data, at + head.uv, v * 2), 2),
+    light: new T.BufferAttribute(new Uint16Array(data, at + head.light, v * 2), 2, true),
+  }
+  const index = new T.BufferAttribute(new (head.wide ? Uint32Array : Uint16Array)(data, at + head.index, head.indices), 1)
+  if (head.probes) {
+    const [w, h, d] = head.probes.size
+    const t = new T.Data3DTexture(new Uint8Array(data, at + head.probes.at, w * h * d * 4), w, h, d)
+    t.minFilter = t.magFilter = T.LinearFilter
+    t.needsUpdate = true
+    shared.uProbe.value = t
+    const [sx, sy, sz] = head.probes.step
+    shared.uSpan.value.set(1 / (w * sx), 1 / (h * sy), 1 / (d * sz))
+    shared.uOrigin.value.fromArray(head.probes.origin).sub(new T.Vector3(sx / 2, sy / 2, sz / 2))
+  }
+  const group = new T.Group(),
+    byRoom = Object.fromEntries(rooms.map((r) => [r.id, new T.Group()])),
+    materials = {}
+  const material = (n) => {
+    const floor = floors.has(n)
+    const m = new T.MeshStandardMaterial({ ...surfaces[n], roughness: 1, metalness: n === 'iron' || n === 'steel' ? 0.35 : 0 })
+    m.normalScale.set(1.15, 1.15)
+    return treat(m, { wall: true, floor, key: 'house', extra: { vertex: (s) => s.replace('#include <uv_vertex>', 'vMapUv = uv / 1024.0;\nvNormalMapUv = vMapUv;') } })
+  }
+  for (const m of head.meshes) {
+    const g = new T.BufferGeometry()
+    for (const k in attributes) g.setAttribute(k, attributes[k])
+    g.setIndex(index)
+    g.setDrawRange(m.first, m.count)
+    const mesh = new T.Mesh(g, (materials[m.surf] ??= material(m.surf)))
+    mesh.scale.setScalar(0.001)
+    mesh.frustumCulled = false
+    mesh.receiveShadow = true
+    mesh.box = new T.Box3(new T.Vector3(...m.lo), new T.Vector3(...m.hi))
+    byRoom[m.room].add(mesh)
+  }
+  group.add(...Object.values(byRoom))
+  group.updateMatrixWorld(true)
+  return { group, byRoom, materials, surfaces, attributes }
+}
+
+// --- which rooms can be seen ---------------------------------------------------
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
+const out = new Set()
+const through = Object.fromEntries(rooms.map((r) => [r.id, ways.map((w, k) => [w, k]).filter(([w]) => w.a === r.id || w.b === r.id)]))
+export function visible(x, z, yaw, half, doors) {
+  out.clear()
+  // In a doorway you stand in both rooms.
+  const here = rooms.filter((r) => x > r.x0 - thick && x < r.x1 + thick && z > r.z0 - thick && z < r.z1 + thick)
+  const walk = (room, a0, a1, came, depth) => {
+    out.add(room)
+    if (depth > 7) return
+    for (const [w, k] of through[room]) {
+      if (k === came) continue
+      const d = doors[k]
+      if (!(d.open || d.broken || d.swing > 0.01 || w.kind === 'gate')) continue
+      let lo = 9,
+        hi = -9
+      const dx = Math.max(w.x0 - x, 0, x - w.x1),
+        dz = Math.max(w.z0 - z, 0, z - w.z1)
+      if (dx * dx + dz * dz < 0.5) {
+        lo = a0
+        hi = a1
+      } else {
+        for (const [cx, cz] of [[w.x0, w.z0], [w.x1, w.z0], [w.x0, w.z1], [w.x1, w.z1]]) {
+          const a = wrap(Math.atan2(cx - x, z - cz) - yaw)
+          lo = Math.min(lo, a)
+          hi = Math.max(hi, a)
+        }
+        // Behind you.
+        if (hi - lo > Math.PI) continue
+        lo = Math.max(lo, a0)
+        hi = Math.min(hi, a1)
+      }
+      if (hi - lo < 0.002) continue
+      walk(w.a === room ? w.b : w.a, lo, hi, k, depth + 1)
+    }
+  }
+  for (const r of here) walk(r.id, -half, half, -1, 0)
+  return out
+}

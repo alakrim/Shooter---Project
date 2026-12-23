@@ -1,0 +1,145 @@
+import * as T from 'three'
+import { eye, lampAt } from './sim.js'
+import { hit, ray } from './ground.js'
+import { blotches, cookie, shared, treat } from './look.js'
+import { loadHouse, visible } from './house.js'
+
+// What you see down there. The rules live in sim.js; this only looks at them.
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
+
+const finish = {
+  uniforms: { tMap: { value: null }, uTime: { value: 0 }, uHurt: { value: 0 }, uDark: { value: 0 }, uSize: { value: new T.Vector2(1, 1) }, uGrain: { value: 0.055 } },
+  vertexShader: 'varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tMap; uniform float uTime, uHurt, uDark, uGrain; uniform vec2 uSize; varying vec2 vUv;
+    float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+    void main() {
+      vec2 d = vUv - 0.5;
+      float r = dot(d, d);
+      // The edges of a wide glass: colours part, corners go.
+      vec2 off = d * r * 0.012;
+      vec3 c = vec3(texture2D(tMap, vUv + off).r, texture2D(tMap, vUv).g, texture2D(tMap, vUv - off).b);
+      float grey = dot(c, vec3(0.3, 0.55, 0.15));
+      // Shadows lean blue-green, lights keep their warmth.
+      c = mix(c, vec3(grey) * vec3(0.92, 1.0, 1.03), 0.28 * (1.0 - smoothstep(0.1, 0.6, grey)));
+      c *= 1.0 - smoothstep(0.12, 0.62, r) * 0.72;
+      float edge = smoothstep(0.05, 0.42, r + uHurt * 0.12);
+      c = mix(c, vec3(grey * 0.55 + 0.05, grey * 0.05, grey * 0.04), edge * uHurt);
+      c *= 1.0 - uDark;
+      float g = hash(floor(vUv * uSize) + fract(uTime * 7.13) * 511.0) - 0.5;
+      c += g * uGrain * (0.35 + 0.65 * (1.0 - grey));
+      gl_FragColor = vec4(c, 1.0);
+    }`,
+}
+
+export async function createView(renderer, progress) {
+  const scene = new T.Scene()
+  scene.background = new T.Color(0, 0, 0)
+  const camera = new T.PerspectiveCamera(60, 1, 0.04, 60)
+  camera.rotation.order = 'YXZ'
+  scene.add(camera)
+  shared.uNoise.value = blotches()
+
+  const house = await loadHouse(progress)
+  scene.add(house.group)
+
+  // --- the lamp
+  const lamp = new T.SpotLight(0xffe2b8, 0, 30, 0.56, 0.35, 2)
+  lamp.castShadow = true
+  lamp.shadow.mapSize.set(1024, 1024)
+  lamp.shadow.camera.near = 0.12
+  lamp.shadow.camera.far = 24
+  lamp.shadow.bias = -0.0012
+  lamp.shadow.normalBias = 0.012
+  lamp.map = cookie()
+  scene.add(lamp, lamp.target)
+  // What the lit wall gives back to the room, and the flash of a shot.
+  const bounce = new T.PointLight(0xffd9b0, 0, 9, 1.6)
+  scene.add(bounce)
+
+  // --- the glass
+  const target = new T.WebGLRenderTarget(4, 4, { samples: 4, colorSpace: T.NoColorSpace, stencilBuffer: false })
+  target.texture.generateMipmaps = false
+  const quad = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({ ...finish, depthTest: false, depthWrite: false, toneMapped: false }))
+  quad.frustumCulled = false
+  const flat = new T.Scene()
+  flat.add(quad)
+  const still = new T.OrthographicCamera()
+  const post = quad.material.uniforms
+  post.tMap.value = target.texture
+
+  const held = { yaw: 0, pitch: 0, set: false }
+  const p3 = new T.Vector3(),
+    dir = new T.Vector3()
+  const view = {
+    scene, camera, house, lamp, bounce, post, held, rooms: new Set(), scale: 1,
+    resize(w, h, ratio) {
+      camera.aspect = w / h
+      camera.fov = clamp(62 - (w / h - 1.4) * 9, 50, 74)
+      camera.updateProjectionMatrix()
+      const k = Math.min(1, Math.sqrt(1.5e6 / (w * h * ratio * ratio))) * ratio * view.scale
+      target.setSize(Math.round(w * k), Math.round(h * k))
+      post.uSize.value.set(target.width, target.height)
+    },
+    // Where the player looks from, and where the lamp points: a little late.
+    place(s, dt, look) {
+      const p = s.p
+      const swing = Math.sin(p.bob * Math.PI),
+        lift = Math.abs(Math.cos(p.bob * Math.PI))
+      const k = Math.min(1, p.moving * 1.4)
+      camera.position.set(p.x + Math.cos(look.yaw) * swing * 0.016 * k, eye - 0.035 * k + lift * 0.035 * k - (s.over === 'dead' ? 1.1 : 0), p.z + Math.sin(look.yaw) * swing * 0.016 * k)
+      camera.rotation.set(look.pitch, -look.yaw, swing * 0.004 * k + (s.over === 'dead' ? 0.6 : 0))
+      if (!held.set) Object.assign(held, { yaw: look.yaw, pitch: look.pitch, set: true })
+      const lag = 1 - Math.exp(-dt * 13)
+      held.yaw = wrap(held.yaw + wrap(look.yaw - held.yaw) * lag)
+      held.pitch += (look.pitch - held.pitch) * lag
+      const yaw = held.yaw + swing * 0.012 * k,
+        pitch = held.pitch - 0.02 + (lift - 0.6) * 0.014 * k
+      camera.updateMatrixWorld()
+      lamp.position.set(-0.2, -0.19, -0.22).applyMatrix4(camera.matrixWorld)
+      dir.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch))
+      lamp.target.position.copy(lamp.position).add(p3.copy(dir).multiplyScalar(4))
+      lamp.target.updateMatrixWorld()
+      shared.uLamp.value.copy(lamp.position)
+      shared.uBeam.value.copy(dir)
+      shared.uEye.value.copy(camera.position)
+    },
+    light(s, dt) {
+      const now = s.time
+      // An old cell: steady most of the time, never quite.
+      const on = lampAt(s) * (0.94 + 0.06 * Math.sin(now * 23) * Math.sin(now * 7.3)) * (s.p.cell < 0.2 && Math.sin(now * 31) + Math.sin(now * 13.7) > 1.55 ? 0.35 : 1)
+      view.on = on
+      lamp.intensity = 95 * on
+      const far = ray(lamp.position.x, lamp.position.y, lamp.position.z, dir.x, dir.y, dir.z, 14, s.doors, true)
+      const box = hit.box
+      const back = Math.min(far * 0.86, Math.max(0.1, far - 0.45))
+      bounce.position.copy(lamp.position).addScaledVector(dir, back)
+      const spread = 1 / (0.7 + far * far * 0.12)
+      bounce.intensity = 1.5 * on * spread * (box?.prop !== undefined ? 0.6 : 1)
+      shared.uHaze.value.copy(lamp.color).multiplyScalar(0.0055 * on)
+      shared.uTime.value = now
+      shared.uGlow.value.set(0.014, s.power ? 1 : 0, 0.8 + 0.12 * Math.sin(now * 9) + 0.08 * Math.sin(now * 23.7), s.power ? (Math.sin(now * 17) + Math.sin(now * 5.3) > -0.6 ? 0.9 : 0.12) : 0)
+    },
+    cull(s, look) {
+      const half = Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect) + 0.12
+      // Looking steeply up or down widens what the corners see.
+      const seen = visible(s.p.x, s.p.z, look.yaw, Math.min(Math.PI, half / Math.max(0.2, Math.cos(look.pitch))), s.doors)
+      for (const id in house.byRoom) house.byRoom[id].visible = seen.has(id)
+      view.rooms = seen
+    },
+    draw(r, s) {
+      post.uTime.value = s.time % 60
+      r.shadowMap.needsUpdate = true
+      r.setRenderTarget(target)
+      r.render(scene, camera)
+      r.setRenderTarget(null)
+      r.render(flat, still)
+    },
+    dispose() {
+      target.dispose()
+    },
+  }
+  return view
+}
+export { treat }
