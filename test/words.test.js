@@ -12,7 +12,7 @@ test('tests are run in English and the sentence is its own key', () => {
 
 test('the collector finds what is on the screen and in the data', () => {
   const used = keys()
-  for (const key of ['Settings', 'First Light', 'Lebel M1886', 'Private', 'Lift hall', 'Turn your phone on its side.']) assert.ok(used.has(key), key)
+  for (const key of ['Settings', 'First Light', 'Lebel M1886', 'Private', 'in the lift hall', 'Turn your phone on its side.']) assert.ok(used.has(key), key)
   for (const key of used.keys()) assert.doesNotMatch(key, /\$\{/)
 })
 

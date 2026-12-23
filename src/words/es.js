@@ -796,7 +796,7 @@ export const es = {
   'A charge. One more.': 'Una carga. Falta una.',
   'The third charge. The rockfall is on the cart road.': 'La tercera carga. El derrumbe está en el camino de carros.',
   'They are laid. The wire runs back to the well.': 'Ya están colocadas. El cable llega hasta el pozo.',
-  'The road is down, and so are the lamps. All of them heard it.': 'El camino se ha venido abajo, y las luces también. Todos lo han oído.',
+  'The rockfall is gone, and so are the lamps. All of them heard it.': 'El derrumbe ha volado, y las lámparas con él. Todos lo han oído.',
   'The dust has settled. There is air coming in.': 'El polvo se ha asentado. Entra aire.',
   'You climb out over the stones. Behind you somebody goes on counting.': 'Sales trepando por las piedras. Detrás de ti alguien sigue contando.',
   'It is only a quarry now. You climb out, and nobody comes after you.': 'Ya solo es una cantera. Sales, y nadie viene tras de ti.',
@@ -823,7 +823,7 @@ export const es = {
   'Put {gun} in the vice': 'Poner {gun} en el banco',
 
   // money, the hatch and the telephone
-  'The coins roll down behind the wall. You do not hear them land.': 'Las monedas bajan rodando tras el muro. No se las oye llegar al fondo.',
+  'The coins roll down behind the wall. You do not hear them land.': 'Las monedas bajan rodando tras la pared. No se las oye llegar al fondo.',
   'Not yet. You get up once more.': 'Todavía no. Te levantas una vez más.',
   'Your name is stamped into it. You have not told anybody your name.': 'Lleva tu nombre estampado. No le has dicho tu nombre a nadie.',
   'Nothing. The tray is still warm.': 'Nada. La bandeja sigue tibia.',
@@ -847,7 +847,7 @@ export const es = {
   'Brandy. For a while they go down like wheat.': 'Coñac. Por un rato caen como trigo segado.',
   'A surgeon’s kit. You are whole again.': 'Un estuche de cirujano. Estás entero otra vez.',
   'A pay packet. The name has been cut out.': 'Un sobre de paga. Han recortado el nombre.',
-  'You earned {n} francs. The wall kept {m} of them.': 'Ganaste {n} francos. El muro se quedó con {m}.',
+  'You earned {n} francs. The wall kept {m} of them.': 'Ganaste {n} francos. La pared se quedó con {m}.',
   '{n}% of your shots hit.': '{n} % de tus tiros dieron en el blanco.',
   'Double pay': 'Paga doble',
   'Brandy': 'Coñac',

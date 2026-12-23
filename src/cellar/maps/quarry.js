@@ -187,7 +187,7 @@ export const quarry = {
     lacks: ['It takes three charges', 'It takes two more charges', 'It takes one more charge'], start: 'Lay the charges', stop: 'Stop the machine', call: 'Push the plunger', go: 'Climb out',
     find: 'Find three charges for the rockfall', some: 'Charges {n} of 3', ready: 'Lay the charges at the rockfall on the cart road', then: 'Push the plunger at the foot of the well', either: 'Push the plunger at the well. Or stop the machine in the deep gallery',
     coming: 'The dust settles in {n} s. Hold on.', here: 'The cart road is open. Get out.',
-    found: ['A charge. Two more.', 'A charge. One more.', 'The third charge. The rockfall is on the cart road.'], started: 'They are laid. The wire runs back to the well.', called: 'The road is down, and so are the lamps. All of them heard it.', arrived: 'The dust has settled. There is air coming in.',
+    found: ['A charge. Two more.', 'A charge. One more.', 'The third charge. The rockfall is on the cart road.'], started: 'They are laid. The wire runs back to the well.', called: 'The rockfall is gone, and so are the lamps. All of them heard it.', arrived: 'The dust has settled. There is air coming in.',
     out: 'You climb out over the stones. Behind you somebody goes on counting.', done: 'It is only a quarry now. You climb out, and nobody comes after you.',
   },
   by: { walker: 'One of them got you. He was wearing your badge.', stoker: 'The big one had been waiting behind the wall.' },
