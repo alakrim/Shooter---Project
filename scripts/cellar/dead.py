@@ -117,7 +117,7 @@ def stencil(m, paint, text, centre, height, normal, up=(0, 0, 1), colour=0x15161
 
 
 # --- things to wear --------------------------------------------------------------------
-def linen(m, tone, seed=0, blood=0.5, dirt=0.7, rough=0.92, weave=1.0, hem=None):
+def linen(m, tone, seed=0, blood=0.5, dirt=0.7, rough=0.92, weave=1.0, hem=None, seat=False):
     p = m.v
     paint = Paint(len(p), tone, rough)
     big, mid, fine = fbm(p, 4.5, 4, seed=seed), fbm(p, 17, 4, seed=seed + 1), fbm(p, 150, 2, seed=seed + 2)
@@ -129,6 +129,8 @@ def linen(m, tone, seed=0, blood=0.5, dirt=0.7, rough=0.92, weave=1.0, hem=None)
         paint.lay(dirt * step(0.32, 0.0, p[:, 2] - hem + 0.08 * mid), 0x1d1812)
     if blood:
         k = fbm(p, 5.2, 5, 0.6, seed=seed + 5)
+        if seat:  # trousers stay clean around the hips
+            k = k - 1.2 * step(0.19, 0.12, abs(p[:, 0])) * step(0.6, 0.7, p[:, 2]) - 1.2 * step(0.74, 0.82, p[:, 2])
         paint.lay(step(0.62 - blood, 0.74 - blood, k) * 0.92, 0x35090a, 0.6)
         paint.lay(step(0.76 - blood, 0.95 - blood, k) * 0.6, 0x170304, 0.42)
         paint.lay(step(0.42, 0.5, fbm(p * [1, 1, 0.5], 60, 2, seed=seed + 6)) * step(0.45 - blood, 0.7 - blood, k) * 0.8, 0x3a0b0a)
@@ -377,7 +379,7 @@ def volunteer():
     hide = lambda p, w: ((p[:, 2] < low + 0.02) & (p[:, 2] > 0.13) & (np.abs(p[:, 0]) < 0.3)).astype(float)
     m, sk = flesh(b, 3100, wounds, hide, ribs_=0.0035, tone=0x99968c, seed=5, stitch=y, tattoo=('14', [0.085, -0.2, 1.36], 0.06, (0.25, -1, 0.1)), eyes=dict(colour=0xc2bfae, iris=0x8f9a9c, pupil=0x14181a))
     t = trousers(b, 0.10, low + 0.1, seed=2)
-    tp = linen(t, 0x4d5358, 21, 0.3, 0.9, hem=0.1)
+    tp = linen(t, 0x4d5358, 21, 0.3, 0.9, hem=0.1, seat=True)
     tatter(t, tp, t.v[:, 2] - t.v[:, 2].min(), 6, 0.1, 0.1)
     add('trousers', t, tp, 900, 0.75, cloth=True)
     belt, bp = strap(b, t, winding([0, 0.0, low + 0.075], [0, 0.02, 1], 0.17, 0.17, 0.0, 1.0)[:-1], 0.034, 0.004, 0x2b1d13, closed=True)
@@ -399,7 +401,7 @@ def orderly():
     hide = lambda p, w: (((p[:, 2] < b.J['neck'][2] - 0.06) & (np.abs(p[:, 0]) < b.J['armL'][0] + 0.0)) & (p[:, 2] > 0.02)).astype(float)
     m, sk = flesh(b, 1900, wounds, hide, ribs_=0, spine=0.002, cord=0.0012, sunk=0.5, tone=0xa09a90, seed=9, blue=0.8, eyes=dict(colour=0xc9c2a4, iris=0xa5a48f, pupil=0x7a7a6c))
     t = trousers(b, 0.10, low + 0.12, seed=5)
-    tp = linen(t, 0x3a3835, 31, 0.12, 0.8, hem=0.1)
+    tp = linen(t, 0x3a3835, 31, 0.12, 0.8, hem=0.1, seat=True)
     add('trousers', t, tp, 620, 0.62, cloth=True)
     add('shirt', g, paint, 1000, 0.75, cloth=True)
     bo, bp = boots(b)
@@ -423,7 +425,7 @@ def runner():
     hide = lambda p, w: ((p[:, 2] < low + 0.0) & (p[:, 2] > 0.60) & (np.abs(p[:, 0]) < 0.3)).astype(float)
     m, sk = flesh(b, 3300, wounds, hide, ribs_=0.004, spine=0.008, cord=0.003, blood=1.0, tone=0xa39d92, seed=14, tattoo=('22', [-0.09, -0.2, 1.37], 0.055, (-0.25, -1, 0.1)), eyes=dict(colour=0xd2cbb8, iris=0xb8c2c0, pupil=0x0d0f10))
     t = trousers(b, 0.44, low + 0.1, seed=8, bag=0.004)
-    tp = linen(t, 0x8c8570, 23, 0.4, 0.8, hem=0.44)
+    tp = linen(t, 0x8c8570, 23, 0.4, 0.8, hem=0.44, seat=True)
     tatter(t, tp, t.v[:, 2] - t.v[:, 2].min(), 9, 0.14, 0.16)
     add('trousers', t, tp, 760, 0.75, cloth=True)
     belt, bp = strap(b, t, winding([0, 0.0, low + 0.08], [0, 0.02, 1], 0.17, 0.17, 0.0, 1.0)[:-1], 0.012, 0.004, 0x6d634b, closed=True)
@@ -478,7 +480,7 @@ def dodger():
     b = Body(LEAN + HOLLOW, claw=0.9, gape=0.0)
     low = b.J['pelvis'][2]
     t = trousers(b, 0.09, low + 0.1, seed=12)
-    tp = linen(t, 0x45443c, 51, 0.1, 1.0, hem=0.1)
+    tp = linen(t, 0x45443c, 51, 0.1, 1.0, hem=0.1, seat=True)
     solid = lambda q: (q.v, [tuple(x) if x[2] != x[3] else tuple(x[:3]) for x in q.f])
     g, away = coat(b, 1.04, 0.44, 0.93, loose=0.03, flare=0.42, pleats=0.05, seed=9, frames=30, bend=0.45, belt=0.014)
     paint = linen(g, 0x5b5f55, 61, 0.2, 0.95, hem=0.44)
@@ -571,7 +573,7 @@ def stoker():
     char = step(-0.15, 0.4, fbm(m.v, 6, 4, seed=43))
     sk.lay(0.8 * char, 0x191412, 0.8).lay(0.7 * crack * char, 0x4e120d, 0.35)
     t = trousers(b, 0.12, low + 0.12, loose=0.02, seed=15)
-    tp = linen(t, 0x2e2a26, 71, 0.05, 1.0, hem=0.1)
+    tp = linen(t, 0x2e2a26, 71, 0.05, 1.0, hem=0.1, seat=True)
     add('trousers', t, tp, 700, 0.6, cloth=True)
     bo, bp = boots(b, 0.3)
     add('boots', bo, bp, 460, 0.7)
@@ -712,7 +714,7 @@ def weigh(p, v, at, near):
     m = p['m']
     if p['name'] == 'body':
         p['w'] = nearest(near, m.a['w'], v, 3)
-        print('head triangles', int((p['w'][:, [I['head'], I['jaw']]].sum(1)[p['f']].mean(1) > 0.5).sum()), 'hands', int((p['w'][:, [I['gripL'], I['gripR'], I['handL'], I['handR']]].sum(1)[p['f']].mean(1) > 0.5).sum()), 'of', len(f))
+        print('head triangles', int((p['w'][:, [I['head'], I['jaw']]].sum(1)[p['f']].mean(1) > 0.5).sum()), 'hands', int((p['w'][:, [I['gripL'], I['gripR'], I['handL'], I['handR']]].sum(1)[p['f']].mean(1) > 0.5).sum()), 'of', len(p['f']))
     elif p['name'].startswith('eye'):
         p['w'] = np.eye(len(BONES))[np.full(len(v), I['head'])]
     elif p['name'] in ('upper-teeth', 'lower-teeth', 'tongue'):

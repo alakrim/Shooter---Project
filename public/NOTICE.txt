@@ -272,8 +272,8 @@ Your hands start from the Human Base Meshes by the Blender Studio, CC0 1.0,
 https://download.blender.org/demo/asset-bundles/human-base-meshes/, made by Dan
 Ulrich, Julien Kaspar, Paul Kotelevets and Tonatiuh de San Julián. The dead start
 from the MakeHuman base mesh and targets, CC0 1.0. How they move comes from
-mocap.cs.cmu.edu, see Movement. The revolver, the clothes, the wounds, the marks
-on the walls and the papers were made for Ashline with the scripts in
+mocap.cs.cmu.edu, see Movement. The six weapons, the clothes, the wounds, the
+marks on the walls and the papers were made for Ashline with the scripts in
 scripts/cellar. Signs and papers are pictures of text set in Besley and in
 Courier 10 Pitch by Bitstream.
 

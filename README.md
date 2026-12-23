@@ -1,64 +1,63 @@
 # Ashline: Black Ridge
 
-**Version 0.10.2** is an Android-first tactical shooter set on the Western Front in November 1917. You run a small company on a quiet stretch of the line where a secret Russian programme has left something behind. Plan the attack on a relief map, give one man the whistle, and go over the top as one of them. Play the campaign, a single battle, a raid behind enemy lines with up to 50 a side, or two phones on one Wi-Fi network.
+**Version 0.11.0** is an Android-first tactical shooter set on the Western Front in November 1917, with a horror mode under it. You run a small company on a quiet stretch of the line where a secret Russian programme has left something behind. Your flag hangs in your command post, theirs hangs in theirs. Plan who guards and who goes, give one man the whistle, and cross the wire as one of them. Then, when you are ready, open the mill cellar.
 
-[Install Ashline Field](builds/Ashline-field.apk) · [Watch the advance at the Mill with sound](docs/close-contact.mp4) · [Campaign story](LORE.md) · [Compare devices offline](docs/benchmark.html)
+[Campaign story](LORE.md) · [Working notes for the cellar](docs/cellar/README.md) · [Compare devices offline](docs/benchmark.html)
 
-**Ashline Field** installs alongside Ashline under its own Android application ID. It starts with a separate campaign. The [standard debug APK](builds/Ashline-debug.apk) uses the original 0.9.1 signing key. The 0.9.2 build on main was signed with a different key. Use Ashline Field to keep your current installation and saves intact.
+![The hall under the mill](docs/v110/hall.webp)
 
-![The company at the parapet in gas masks](docs/v102/title.webp)
+## Zombies: the mill cellar
 
-## Behind the lines
+You go down alone, in first person, with a revolver, six rounds in it and a lamp that eats its battery. Under the mill is a closed hospital: a ward, a wash room, a theatre, a morgue, a chapel, stores, a boiler room, cells. What was done there was done to the patients, and they have not stopped.
 
-![Two routes to a single command post on the far side of the enemy patrol](docs/v102/map.webp)
+| | |
+| --- | --- |
+| ![A patient in the beam](docs/v110/patient.webp) | ![One of them comes along the ceiling](docs/v110/crawler.webp) |
 
-Choose **Behind the lines** on the title screen for a solo raid with 5 to 50 soldiers per side. The red flag is behind the entire garrison. The front sentries face south while a patrol crosses the rear trench. The observer only knows about two of their squads.
+- **You see what your lamp sees.** Everything else is dark. The lamp helps you and it shows them where you are. Turn it off to save the cell, if you can stand it. Batteries are down there somewhere.
+- **Rounds get harder.** They come through breaches in the walls. Nail boards over the holes, shut doors and bar them. Boards only buy time.
+- **They are not all alike.** Patients are slow and there are many. Runners are not slow. Some have learnt what a raised gun means and step out of the line of fire. The crawlers use walls, ceilings and the floor under the beds. There is a stoker who never went off shift, and there is Sister Agathe. Keep looking at her.
+- **Aim at something.** Heads stop them. A leg brings them to the floor, where they go on crawling. An arm takes some of the reach away. A blow with the gun makes room when it is empty.
+- **Six weapons.** The French 1892 revolver, the trench gun, the Berthier carbine, the MP 18, the Chauchat and the Lewis gun. Each was built from drawings for this view, and each is loaded by hand the way the real one was: shell by shell, by clip, by drum, by pan. With a long gun the lamp hangs on your chest.
+- **There are two ways out.** One needs fuses and somebody who can start an engine. The other one is quieter. Neither is explained to you.
+- **Bed nine is empty.** He will not hurt you.
 
-- Drag the point of an arrow to choose a destination. Drag the middle to change the route. Tap a squad to position individual soldiers. The blue routes initially send raiders up the left flank and a second group around the Mill 20 seconds later.
-- Tap **Move out**. After the countdown, cross quietly. There is no opening whistle. The red flag on the compass marks the objective. The yellow marker follows your orders, including any bend you placed on the route.
-- Get at least one soldier within 7 m of the post and keep the circle clear of defenders for eight seconds. Extra troops can protect the circle. The timer pauses while contested and drains at double speed when you leave.
-- As the flag comes down, listen for two strikes on a brass shell casing. The reserve and patrol turn back. Artillery starts after the alarm. Take the post before the three-minute clock runs out, even if you have eliminated all the defenders.
+Wear headphones. The left thumb walks, pushed right up it runs. The right thumb looks. Hold the word in the middle of the screen to work on a door, a board or a drawer. With a keyboard: WASD, Shift to run, the mouse to look and shoot, E to work, F for the lamp, R to reload, Q to change weapon, H for a dressing.
 
-Your raid plan stays in memory during the session. Single battle and Wi-Fi co-op keep their own saved deployment and three objectives.
+## Two flags
+
+![The relief map with two command posts](docs/v110/map.webp)
+
+The standard battle has one flag on each side, inside a command post with walls, wire in front and four ways in: a gate, a west door, an east door and a back door. Lower their flag before first light and do not lose yours. If both still fly in the morning nobody has won. One soldier alone at the pole needs ten seconds. A bell rings the moment he steps inside the ring, and a defender next to the pole stops him.
+
+Three kinds of single battle, with 5 to 50 soldiers a side:
+
+- **Two flags.** Attack and defend at the same time, with the men you have.
+- **Hold.** They come with more than you. Put a man at every door.
+- **Raid.** Nobody comes for you tonight. Get in quietly and lower their flag.
+
+**A rush fails.** One hit from a rifle usually ends it. Garrisons sit behind parapets, watch their doors and answer for them. Men who see somebody fall drop, look for the shot and call the reserve. What works is a plan: a squad that keeps their heads down at the gate while another goes round to the back door, smoke or a grenade first, or a few men who are never seen at all.
+
+**Being noticed takes time.** Lying down, moving slowly, coming from behind or out of the dark all help. An arc on your screen points at whoever is about to notice you. A bayonet from behind makes no noise.
+
+**If you fall, you go on** as another man of your squad. There are only so many of them.
 
 ## The map
-
-![The relief map with five squads and their arrows](docs/v101/map.webp)
 
 The map is a plaster relief of the real battlefield, made from the same height field and cover the men fight over. Your men are blue tin soldiers. The enemy is red, and only what your observer has seen is on the table.
 
 - **Drag a squad** to move it.
-- **Drag the point of its arrow** to send it somewhere. End it on a flag and the squad takes the flag. End it short and the squad holds that ground. Bend the arrow to go round.
-- **Tap a squad** to come close, choose how it stands and when it leaves, and place each man by hand.
+- **Drag the point of its arrow** to send it somewhere. End it at a door of their post and the squad goes in there. End it short and the squad holds that ground. Bend the arrow to go round.
+- **Tap a squad** to come close and choose how it goes (quietly, steadily or fast), when it leaves, or that it waits for your whistle. Place each man by hand if you like.
 - **Tap a man** to give him the whistle or send him somewhere on his own.
 
-That is the whole map. Then press **Blow the whistle**.
+Then begin. During a solo battle you can open the same map and time slows to a crawl. New orders leave with a runner, who takes as long as the ground takes.
 
 ## The fight
 
-[![The squad pushes toward the Mill](docs/v102/advance.jpg)](docs/close-contact.mp4)
+The shoulder camera sits close. You have a compass, a point to reach, and your eyes: there is no radar, and an enemy is a shape in the fog until you have looked at him long enough to be sure. When one is confirmed within 30 m the man you play takes a sharp breath and may whisper. The [ten short lines](src/whispers.json) include profanity.
 
-The [six-second clip](docs/close-contact.mp4) follows a marksman in a 25-a-side bot match on seed 8. The game rendered the frames at 960 × 540 with the HUD hidden. The playback rate of 24 fps is independent of device performance. The clip includes gunfire and combat injuries.
-
-The shoulder camera sits 1.48 m back at a walk, closes to 1.38 m at a sprint and moves to 1.09 m when aiming. The camera slides slightly sideways and down when reloading. The left hand supports the rifle as the right reaches for the pouch. Watch the glove and listen for the leather and metal as each clip goes in.
-
-| Sprint | Reload |
-| --- | --- |
-| ![Shoulder camera during a sprint](docs/v102/sprint.webp) | ![The firing hand reaches for the pouch](docs/v102/reload.webp) |
-
-**First contact.** The player takes a sharp breath and may whisper when an enemy is confirmed in view within 30 m. Both the soldier and the camera need a clear sight line. The [ten short lines](src/whispers.json) include profanity. They use offline synthetic speech with custom breath processing, packed into one 16 kHz mono [audio file](src/whispers.ogg). A shuffle plays each once before repeating. The voice has a 16-second cooldown, and a fresh encounter needs a 12-second break in visual contact. Only the player hears it. Injuries take priority.
-
-**Zero hour.** The watch counts down to the whistle in regular battles. The raiders in Behind the lines leave in silence.
-
-**The commander.** The man on the brass base carries your orders. While he lives, squads change plans when you change them. If he falls, everybody hears it. Nearby men waver until somebody picks up the whistle.
-
-**The live map.** Open it during a solo battle and time slows to a crawl. Pull an arrow to send a squad somewhere else. The order leaves with a runner, who takes as long as the ground takes. Tap any man to fight as him.
-
-**No radar.** You have a compass, a point to reach, and your eyes. An enemy is a shape in the fog until you have looked at him long enough to be sure. Marks over enemies your men can see are off by default. You can turn them on in Settings.
-
-In a standard battle, flags change hands when you outnumber the enemy within 7 m. Each one earns a point a second. Reach 100, wipe out the other side, or lead after three minutes.
-
-In a standard battle, **artillery** starts at 23.5 seconds and lands about every seven seconds. When you hear it coming, get 9 m from the orange ring or lie behind something solid. Shells open gaps in walls for the rest of the battle.
+**The commander** carries your orders and the whistle. While he lives, squads change plans when you change them. If he falls, everybody hears it, and nearby men waver until somebody picks the whistle up.
 
 **On a phone** the left thumb walks and runs when pushed right up. The right thumb looks. Hold the red button to fire and slide on it to follow a target. Tap the round count to reload.
 
@@ -68,11 +67,11 @@ In a standard battle, **artillery** starts at 23.5 seconds and lands about every
 
 ![Five men of the company, with the next mission](docs/v101/company.webp)
 
-You start with five riflemen and 150 francs. The company stands in front of you between missions, each man carrying the gun and kit you gave him. Tap one to see how he shoots, how steady he is, and what he has. Stores sells sixteen weapons, Recruits brings a few volunteers after each battle, and Papers holds the story and the names of the dead.
+You start with five riflemen and 150 francs. The company stands in front of you between missions, each man carrying the gun and kit you gave him. Stores sells sixteen weapons, Recruits brings a few volunteers after each battle, and Papers holds the story and the names of the dead.
 
-A win pays, and so does each flag and each enemy killed. Survivors get better at what they did. The fallen are wounded and miss a mission, or they are dead. Eight missions tell the story, then the line has to be held for as long as you can.
+Eight missions, each fought differently: hold the flag at First Light, keep the quarry, take the relay, go round to the mill, two flags against Nordlicht, everyone at once for the Russian, two flags again in the Counterstroke, and a raid for the key to the cellar. After that the line has to be held for as long as you can.
 
-![A trench gun on show in the stores](docs/v10/stores.webp)
+A win pays, and so does each enemy killed. Survivors get better at what they did. The fallen are wounded and miss a mission, or they are dead.
 
 ## Weapons
 
@@ -92,7 +91,7 @@ Each gun has its own damage, range, accuracy, rate, recoil and handling. Some lo
 2. On the first phone, choose **Play with a friend**, then **Host with my plan**. The first phone runs the battle with the plan on its map.
 3. On the second phone, choose **Play with a friend**, type the room code and press **Join with a code** within two minutes.
 
-The phones talk directly over TCP port 38471 without encryption. Use a network you trust. If they cannot find each other, look for a guest network with client isolation, a VPN or an IPv6-only network. The live map stays closed in this mode, because time cannot slow down for two.
+The phones talk directly over TCP port 38471 without encryption. Use a network you trust. If they cannot find each other, look for a guest network with client isolation, a VPN or an IPv6-only network. The battle is the same as the single one: two flags, a whistle on each phone, and a player who falls goes on as a mate. The live map stays closed in this mode, because time cannot slow down for two. The cellar is for one player so far.
 
 ## Run locally
 
@@ -148,7 +147,7 @@ Run `node scripts/infantry.js` to regenerate the two shipped soldier meshes from
 - With `npm run dev` running, `scripts/render-check.html`, `arms-check.html`, `field-check.html`, `effects-check.html` and `casualty-check.html` draw fixed scenes for comparing changes.
 - **Settings → Speed test** measures frame rate on a phone at 5 to 50 a side and copies the result as CSV. Paste it into [the offline viewer](docs/benchmark.html) to compare phones.
 
-**Rendering workload** across the six views in `scripts/render-check.html` at 1280 × 720, with the same units, seed and tick counts in Chromium with SwiftShader. Each revision uses its own shoulder camera.
+**Rendering workload** of version 0.10.2 across the six views in `scripts/render-check.html` at 1280 × 720, with the same units, seed and tick counts in Chromium with SwiftShader. Each revision uses its own shoulder camera.
 
 | Version | Mean triangles | Mean draw calls | Rain lines |
 | --- | ---: | ---: | ---: |
@@ -160,8 +159,6 @@ The 0.10.2 views submit 5.3% fewer triangles on average than 0.10.1. Draw counts
 
 **Simulation cost.** [Three isolated runs at all ten sizes](docs/v102/simulation.csv) using `node scripts/scale.js` on the cloud CPU with Node 24.22.3. Each run samples 900 ticks per size in the benchmark drill. At 50 a side, the 95th percentile ranged from 1.42 to 2.15 ms per tick. The slowest tick across all sizes took 61.7 ms at 35 a side, above the 33.3 ms budget. An earlier run during software rendering had larger spikes. These timings exclude graphics and sound. Use the in-game speed test to check frame pacing on a phone.
 
-**Raid trial.** In 15 bot-only runs of the default raid plan (seeds 1 to 5 at 5, 25 and 50 a side, no countdown), first fire came 12.7 to 22.4 seconds in. Attackers won 3 of 15. The default approach is deliberately hard. This small sample does not predict human win rates.
-
-**Standard battle.** With nobody at the controls, the opening plan at 25 a side wins 6 of 18 battles and the average score in trials of similar plans is level. Your own shooting and orders are meant to tip it.
+**Campaign trial.** Scripted players without quick reactions went through 24 campaigns each way in this version. Careful ones, who guard their flag and go round, win the first four missions 100, 87, 83 and 75% of the time and the last four between 50 and 70%. The same soldiers sent straight at the front lose most of them. A person at the controls should do better than either.
 
 Pictures and clips of earlier versions stay in [docs](docs). Third-party notices are in [public/NOTICE.txt](public/NOTICE.txt).
