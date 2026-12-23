@@ -261,3 +261,42 @@ Original Ashline dialogue synthesized offline with Piper en_US-libritts_r-medium
 then revoiced with filtered noise, edited and mixed for the game. Training
 corpus LibriTTS-R by Koizumi et al., https://www.openslr.org/141/
 CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+
+The mill cellar (cellar/)
+
+Walls, floors, cloth and most of the furniture are photographed surfaces and
+scanned models from Poly Haven, https://polyhaven.com, CC0 1.0. They were cut
+down, recoloured, worn and lit for Ashline.
+
+Your hands start from the Human Base Meshes by the Blender Studio, CC0 1.0,
+https://download.blender.org/demo/asset-bundles/human-base-meshes/, made by Dan
+Ulrich, Julien Kaspar, Paul Kotelevets and Tonatiuh de San Julián. The dead start
+from the MakeHuman base mesh and targets, CC0 1.0. How they move comes from
+mocap.cs.cmu.edu, see Movement. The revolver, the clothes, the wounds, the marks
+on the walls and the papers were made for Ashline with the scripts in
+scripts/cellar. Signs and papers are pictures of text set in Besley and in
+Courier 10 Pitch by Bitstream.
+
+Sounds, all CC0 1.0 from https://opengameart.org/content/ and the name given:
+artisticdude: zombies-sound-pack
+rubberduck: 80-cc0-creature-sfx, 80-cc0-creture-sfx-2, 100-cc0-sfx-2,
+  40-cc0-water-splash-slime-sfx
+Ogrebane: monster-sound-effects-pack
+StarNinjas: 16-monster-growls
+Darsycho: zombie-moans, hungry-ghoul
+AntumDeluge: undead-moans, tree-creaking
+ArcadeParty: zombie-skeleton-monster-voice-effects
+WuxiaScrub: female-high-pitched-scream-sfx
+TinyWorlds: horror-sfx, different-steps-on-wood-stone-leaves-gravel-and-mud
+qubodup: ghost-breath, 4-atmospheric-ghostly-loops, door-open-door-close-set,
+  8-wet-squish-slurp-impacts, squeaky-rat, insect-or-alien-scream
+Thimras: metal-footsteps-on-concrete
+Kenney: 50-rpg-sound-effects
+bart: heartbeat-sounds
+mikeask: breathing-tired
+techiew: ambient-horror
+CleytonKauffman: sfx-circuit-breaker
+sinny: old-elevator-door
+They were cut, slowed, layered and levelled into one 32 kHz mono stream
+together with parts of the field audio above. The note in the chapel, the hum,
+the bell and the squeak of the wheelchairs were synthesized for Ashline.

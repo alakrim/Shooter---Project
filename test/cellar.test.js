@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { advance, create, distance, kinds, reachable, wave } from '../src/cellar/sim.js'
+import { advance, create, distance, kinds, reachable, rise, wave } from '../src/cellar/sim.js'
 import { cage, engine, holes, machine, racks, rooms, spots, ways } from '../src/cellar/plan.js'
-import { cellOf, cols, flow, limit, move, rows, walkable } from '../src/cellar/ground.js'
+import { cellOf, centre, cols, flow, kindOf, limit, move, rows, walkable } from '../src/cellar/ground.js'
 import { haunt, kinds as turns } from '../src/cellar/dread.js'
 import { bearing } from '../src/cellar/senses.js'
 
@@ -241,4 +241,32 @@ test('A door holds them for a while, a nailed hole as well', () => {
   })
   assert.ok(through > 6 && through < 20, 'five boards take ' + through + ' s')
   assert.ok(Object.values(kinds).every((k) => k.hurt > 0 && k.wind > 0))
+})
+
+test('Nobody gets stuck between the furniture', () => {
+  let seed = 77
+  const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff
+  const free = []
+  for (let i = 0; i < cols * rows; i++) if (!kindOf[i]) free.push(centre(i))
+  for (const kind of ['walker', 'dodger', 'crawler', 'stoker'])
+    for (let k = 0; k < 9; k++) {
+      const s = still(k + 1),
+        K = kinds[kind],
+        from = free[Math.floor(rnd() * free.length)],
+        to = free[Math.floor(rnd() * free.length)]
+      for (const d of s.doors) Object.assign(d, { barred: 0, locked: false, open: true, swing: 1 })
+      Object.assign(s.p, { x: to.x, z: to.z, yaw: 1 })
+      run(s, 0.25)
+      const way = s.field[cellOf(from.x, from.z)]
+      if (way >= limit) continue
+      const u = rise(s, kind, from.x, from.z, 'hunt')
+      Object.assign(u, { hp: 1e6, full: 1e6 })
+      let there = false
+      run(s, (way / 40 / K.speed[0]) * 2.5 + 20, {}, () => {
+        s.p.hp = 100
+        there = distance(u, s.p) < K.reach + 0.2
+        return !there
+      })
+      assert.ok(there, `${kind} from ${from.x.toFixed(1)}, ${from.z.toFixed(1)} to ${to.x.toFixed(1)}, ${to.z.toFixed(1)} ends at ${u.x.toFixed(1)}, ${u.z.toFixed(1)}`)
+    }
 })
