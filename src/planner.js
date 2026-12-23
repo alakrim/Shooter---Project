@@ -1,9 +1,10 @@
 import { homePost, raidPost } from './bases.js'
 import { distance } from './navigation.js'
-import { arrowOf, arrowOfMan, drills, flagsOf, goals, inRing, manArrow, muster, sentence, setArrow, settle, stand, waits, zone } from './orders.js'
+import { arrowOf, arrowOfMan, drillNames, drills, flagsOf, goals, inRing, manArrow, muster, sentence, setArrow, settle, stand, waits, zone } from './orders.js'
 import { curve } from './relief.js'
 import { strongpoint } from './staff.js'
 import { button, el, esc } from './ui.js'
+import { later, t } from './words.js'
 
 const blue = 0x1550a8,
   gold = 0xc98a12,
@@ -11,13 +12,15 @@ const blue = 0x1550a8,
 const far = { span: 116, size: 3.7, spread: 2.25 },
   near = { span: 33, size: 1.95, spread: 1 }
 const colours = ['Rifle', 'Raider', 'Gunner', 'Marksman', 'Bearer']
-const when = (w) => (w < 0 ? 'My whistle' : w ? w + ' s later' : 'At once')
+const when = (w) => (w < 0 ? t('My whistle') : w ? t('{n} s later', { n: w }) : t('At once'))
 const paces = [
-  ['quiet', 'Quietly'],
-  ['steady', 'Steadily'],
-  ['fast', 'Fast'],
+  ['quiet', later('Quietly')],
+  ['steady', later('Steadily')],
+  ['fast', later('Fast')],
 ]
-const siteName = (f) => (f.name === homePost.name ? 'Our flag' : f.name === raidPost.name ? 'Their flag' : 'The ' + f.site)
+const theSite = { A: later('The Quarry'), B: later('The Relay'), C: later('The Mill') }
+const takeSite = { A: later('Take the Quarry'), B: later('Take the Relay'), C: later('Take the Mill') }
+const siteName = (f) => (f.name === homePost.name ? t('Our flag') : f.name === raidPost.name ? t('Their flag') : t(theSite[f.name]))
 
 // Hands on the relief map. Drag men to place them, drag an arrow to send
 // them. The model behind it is a skirmish, a campaign or a running battle:
@@ -161,7 +164,7 @@ export class Planner {
         // Round our own flag there is no room under a squad for its name.
         const up = q.men.filter((m) => !m.down),
           bottom = Math.max(...up.map((m) => m.sz))
-        tags.push({ id: 'n' + q.k, text: q.name, tone: 'ours', ...(bottom > 44 ? { x: Math.min(...up.map((m) => m.sx)) - 9, z: q.z + 0.5 } : { x: q.x, z: bottom + 4.2 }) })
+        tags.push({ id: 'n' + q.k, text: t(q.name), tone: 'ours', ...(bottom > 44 ? { x: Math.min(...up.map((m) => m.sx)) - 9, z: q.z + 0.5 } : { x: q.x, z: bottom + 4.2 }) })
         if (!arrow) tags.push({ id: 'p' + q.k, x: q.x, z: q.z - 6.5, text: '', tone: 'pull' })
       }
       if (close && this.squad === q.k)
@@ -183,7 +186,7 @@ export class Planner {
       relief.flag(f.name, { owner: model.owner?.(f.name) ?? f.side ?? -1, wanted })
       const home = f.name === homePost.name
       if (!close) tags.push({ id: 's' + f.name, x: f.x + (f.name === 'C' ? -13.5 : home ? 18.5 : 17), z: f.z + (home ? 3 : 1), text: siteName(f), tone: 'site' })
-      if (wanted) tags.push({ id: 'w', x: f.x, z: f.z + 9, text: f.name === raidPost.name ? 'Take their flag' : 'Take the ' + f.site, tone: 'aim' })
+      if (wanted) tags.push({ id: 'w', x: f.x, z: f.z + 9, text: f.name === raidPost.name ? t('Take their flag') : t(takeSite[f.name]), tone: 'aim' })
     }
     this.tag(tags)
   }
@@ -253,14 +256,14 @@ export class Planner {
     const q = this.find(this.squad)
     if (this.man !== null) return this.writeMan(q)
     const arrow = arrowOf(q.order)
-    sheet.append(el('h2', q.name), el('p', sentence(arrow, q.order, this.place) + '.'))
+    sheet.append(el('h2', t(q.name)), el('p', sentence(arrow, q.order, this.place) + '.'))
     if (!model.live) {
       // Two questions, and only for men who are going somewhere.
       const ask = (title, options, now, set) => {
         const box = el('div', '', 'pick three')
         for (const [value, text] of options)
           box.append(
-            button(text, () => {
+            button(t(text), () => {
               set(value)
               this.commit()
             }, { on: now === value }),
@@ -268,19 +271,19 @@ export class Planner {
         sheet.append(el('h3', title), box)
       }
       if (arrow) {
-        ask('They go', waits.map((w) => [w, when(w)]), q.order.wait ?? 0, (w) => {
+        ask(t('They go'), waits.map((w) => [w, when(w)]), q.order.wait ?? 0, (w) => {
           if (w) q.order.wait = w
           else delete q.order.wait
         })
         if (arrow.flag)
-          ask('How', paces, q.order.how ?? 'steady', (v) => {
+          ask(t('How'), paces, q.order.how ?? 'steady', (v) => {
             if (v === 'steady') delete q.order.how
             else q.order.how = v
           })
       }
-      sheet.append(el('h3', 'Line them up'))
+      sheet.append(el('h3', t('Line them up')))
       const shapes = el('div', '', 'pick shapes')
-      for (const name of Object.keys(drills)) {
+      for (const name of drillNames) {
         const b = button('', () => {
           const slots = muster(q.order, q.men.length, name, this.place)
           q.men.forEach((m, i) => {
@@ -291,40 +294,40 @@ export class Planner {
           })
           this.commit()
         })
-        b.setAttribute('aria-label', name)
-        b.title = name
+        b.setAttribute('aria-label', t(name))
+        b.title = t(name)
         b.innerHTML = dots(name)
         shapes.append(b)
       }
-      sheet.append(shapes, el('p', 'Drag a man to place him by hand. Tap him for his own orders.', 'soft'))
+      sheet.append(shapes, el('p', t('Drag a man to place him by hand. Tap him for his own orders.'), 'soft'))
     }
-    sheet.append(el('span', '', 'fill'), button('Back to the map', () => this.home(), { kind: 'plain' }))
+    sheet.append(el('span', '', 'fill'), button(t('Back to the map'), () => this.home(), { kind: 'plain' }))
   }
   writeMan(q) {
     const { sheet, model } = this,
       m = q.men.find((v) => v.key === this.man),
       chief = model.commander() === m.key
     sheet.append(el('h2', m.name), el('p', m.note))
-    if (chief) sheet.append(el('p', 'He carries the whistle. You begin the battle as this man, and those near him keep their nerve.', 'brass'))
+    if (chief) sheet.append(el('p', t('He carries the whistle. You begin the battle as this man, and those near him keep their nerve.'), 'brass'))
     else
       sheet.append(
-        button('Give him the whistle', () => {
+        button(t('Give him the whistle'), () => {
           model.setCommander(m.key)
           this.commit()
         }),
       )
     const own = m.slot.order || m.slot.hand
-    sheet.append(button(m.slot.order ? 'Change his own orders' : 'Send him somewhere else', () => this.solo(q.k, m.key)))
+    sheet.append(button(m.slot.order ? t('Change his own orders') : t('Send him somewhere else'), () => this.solo(q.k, m.key)))
     if (own)
       sheet.append(
-        button('Put him back with the squad', () => {
+        button(t('Put him back with the squad'), () => {
           for (const key of ['order', 'watch', 'auto', 'hand']) delete m.slot[key]
           Object.assign(m.slot, muster(q.order, q.men.length, 'Line', this.place)[q.men.indexOf(m)])
           this.commit()
         }),
       )
     if (model.sections) {
-      sheet.append(el('h3', 'Section'))
+      sheet.append(el('h3', t('Section')))
       const row = el('div', '', 'pick')
       model.sections.forEach((name, i) =>
         row.append(
@@ -340,7 +343,7 @@ export class Planner {
     }
     sheet.append(
       el('span', '', 'fill'),
-      button('Done', () => {
+      button(t('Done'), () => {
         this.man = null
         this.refresh()
         this.write()
@@ -353,9 +356,9 @@ export class Planner {
     const arrow = arrowOfMan(m.slot.order, m)
     this.sheet.append(
       el('h2', m.name),
-      el('p', arrow ? sentence(arrow, null, this.place) + ', alone.' : 'Pull his arrow to where you want him. Leave it and he goes with his squad.'),
+      el('p', arrow ? t('{order}, alone.', { order: sentence(arrow, null, this.place) }) : t('Pull his arrow to where you want him. Leave it and he goes with his squad.')),
       el('span', '', 'fill'),
-      button('Done', () => this.visit(k, key), { kind: 'plain' }),
+      button(t('Done'), () => this.visit(k, key), { kind: 'plain' }),
     )
   }
   commit() {

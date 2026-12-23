@@ -30,20 +30,20 @@
       <div id="score"></div>
       <div id="guide"></div>
       <div id="status" role="status"></div>
-      <button id="chart" data-icon="map" aria-label="Open the map"></button>
-      <button id="pause" data-icon="pause" aria-label="Pause"></button>
-      <button id="swap">Change soldier</button>
-      <button id="blow" data-icon="whistle" aria-label="Blow the whistle" hidden></button>
+      <button id="chart" data-icon="map" aria-label="Open the map" data-t-label="Open the map"></button>
+      <button id="pause" data-icon="pause" aria-label="Pause" data-t-label="Pause"></button>
+      <button id="swap" data-t="Change soldier">Change soldier</button>
+      <button id="blow" data-icon="whistle" aria-label="Blow the whistle" data-t-label="Blow the whistle" hidden></button>
       <div id="stick"><i></i></div>
-      <button class="pad" id="smoke" data-icon="smoke" aria-label="Throw smoke"></button>
-      <button class="pad" id="frag" data-icon="frag" aria-label="Throw a grenade"></button>
-      <button class="pad" id="duck" data-icon="duck" aria-label="Crouch"></button>
-      <button class="pad" id="aim" data-icon="scope" aria-label="Aim"></button>
-      <button class="pad" id="fire" data-icon="bullet" aria-label="Fire"></button>
-      <button id="reload" aria-label="Reload"><b></b></button>
+      <button class="pad" id="smoke" data-icon="smoke" aria-label="Throw smoke" data-t-label="Throw smoke"></button>
+      <button class="pad" id="frag" data-icon="frag" aria-label="Throw a grenade" data-t-label="Throw a grenade"></button>
+      <button class="pad" id="duck" data-icon="duck" aria-label="Crouch" data-t-label="Crouch"></button>
+      <button class="pad" id="aim" data-icon="scope" aria-label="Aim" data-t-label="Take aim"></button>
+      <button class="pad" id="fire" data-icon="bullet" aria-label="Fire" data-t-label="Fire"></button>
+      <button id="reload" aria-label="Reload" data-t-label="Reload"><b></b></button>
     </section>
     <dialog id="modal"></dialog>
-    <div id="portrait"><p>Turn your phone on its side.</p></div>
+    <div id="portrait"><p data-t="Turn your phone on its side.">Turn your phone on its side.</p></div>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

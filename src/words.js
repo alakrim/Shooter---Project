@@ -12,8 +12,8 @@ function first() {
     const kept = localStorage.getItem(store)
     if (languages[kept]) return kept
   } catch {}
-  // On the first day, what the telephone speaks.
-  const own = (globalThis.navigator?.language ?? 'en').slice(0, 2).toLowerCase()
+  // On the first day, what the telephone speaks. Without a page, English.
+  const own = ((globalThis.document && globalThis.navigator?.language) || 'en').slice(0, 2).toLowerCase()
   return languages[own] ? own : 'en'
 }
 export let language = first()
@@ -33,6 +33,8 @@ export function speak(id) {
 }
 if (globalThis.document) document.documentElement.lang = language
 
+// Marks a key that is kept in data and passed to t() where it is shown.
+export const later = (text) => text
 export const t = (text, values) => {
   let out = (language !== 'en' && books[language]?.[text]) || text
   if (values) for (const [k, v] of Object.entries(values)) out = out.replaceAll('{' + k + '}', v)

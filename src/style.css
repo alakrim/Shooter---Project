@@ -153,6 +153,23 @@ button.plain {
   display: flex;
   gap: 6px;
 }
+.tongues button {
+  text-align: center;
+}
+#extras .tongues {
+  display: flex;
+  gap: 1px;
+  margin-right: 6px;
+}
+#extras .tongues button {
+  width: auto;
+  padding: 0 10px;
+  font-size: 13.5px;
+}
+#extras .tongues button[aria-pressed='true'] {
+  background: var(--chalk);
+  color: var(--night);
+}
 #extras button {
   display: grid;
   place-items: center;
@@ -530,11 +547,13 @@ article.papers {
   padding: 12px var(--right) 40px var(--left);
   overflow: auto;
   touch-action: pan-y;
-  columns: 340px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
+  align-content: start;
+  align-items: start;
   column-gap: 44px;
 }
 .papers section {
-  break-inside: avoid;
   margin-bottom: 26px;
 }
 .papers h2 {
@@ -967,5 +986,63 @@ progress {
     from {
       opacity: 0;
     }
+  }
+}
+
+/* A small telephone and longer words than the English ones. */
+#hub nav button,
+.money {
+  white-space: nowrap;
+}
+#menu .row {
+  justify-content: flex-start;
+}
+@media (max-width: 760px) {
+  #title header {
+    gap: 8px;
+  }
+  #where {
+    padding-left: 8px;
+    font-size: 12px;
+  }
+  #extras {
+    gap: 4px;
+  }
+  #extras .tongues {
+    margin-right: 0;
+  }
+  #extras .tongues button {
+    padding: 0 8px;
+    font-size: 12.5px;
+  }
+  #menu .row button {
+    padding: 0 14px;
+  }
+  #menu .row button.primary {
+    font-size: 17px;
+  }
+  #hub header {
+    padding-inline: calc(var(--left) - 8px) 8px;
+    gap: 4px;
+  }
+  #hub nav {
+    gap: 0;
+  }
+  #hub nav button {
+    padding: 0 7px;
+    font-size: 13.5px;
+  }
+  .money {
+    font-size: 17px;
+  }
+  .bench {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    padding-top: 40px;
+    padding-bottom: 10px;
+  }
+  .bench > div {
+    flex-basis: 100%;
   }
 }

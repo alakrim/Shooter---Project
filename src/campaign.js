@@ -5,6 +5,7 @@ import { random } from './ground.js'
 import { weapons, weapon, weaponIndex, gear } from './arsenal.js'
 import { objectives } from './navigation.js'
 import { muster, planFor, settle as man } from './orders.js'
+import { later, t } from './words.js'
 
 export const version = 1
 export const sections = ['1st Section', '2nd Section', '3rd Section', '4th Section', '5th Section']
@@ -135,7 +136,7 @@ export function mission(c) {
   return {
     id: 'hold' + n,
     name: 'Holding Action ' + n,
-    brief: 'More enemy sections moved up into the northern trench before dawn and are feeling out the chalk again. Another night, another line to hold.',
+    brief: nightBrief,
     mode,
     place: place ?? undefined,
     ratio: Math.min(ratio * 1.35, ratio * (1 + n * 0.02)),
@@ -144,6 +145,12 @@ export function mission(c) {
     time,
   }
 }
+// Missions are saved by their English names and translated where shown.
+export function missionName(name) {
+  const n = /^Holding Action (\d+)$/.exec(name)?.[1]
+  return n ? t('Holding Action {n}', { n }) : t(name)
+}
+export const nightBrief = later('More enemy sections moved up into the northern trench before dawn and are feeling out the chalk again. Another night, another line to hold.')
 // What has to be done, in one line.
 export function task(m) {
   const site = objectives.find((o) => o.name === m.place)?.site.toLowerCase()
@@ -455,17 +462,17 @@ export function settle(c, s) {
         if (v[key] > before) entry.boosts.push(label)
       }
       if (u.kills || accuracy > 0.25)
-        boost('aim', 0.006 * Math.min(4, u.kills) + (accuracy > 0.25 ? 0.01 : 0), 'Aim')
-      if (fought) boost('nerve', 0.012, 'Nerve')
-      if (u.shots >= 15) boost('handling', 0.01, 'Handling')
-      if (u.flagTime > 20) boost('pace', 0.006, 'Pace')
+        boost('aim', 0.006 * Math.min(4, u.kills) + (accuracy > 0.25 ? 0.01 : 0), later('Aim'))
+      if (fought) boost('nerve', 0.012, later('Nerve'))
+      if (u.shots >= 15) boost('handling', 0.01, later('Handling'))
+      if (u.flagTime > 20) boost('pace', 0.006, later('Pace'))
       v.xp += xp
       const rank = rankOf(v.xp)
       if (rank > v.rank) {
         v.rank = rank
         boost('aim', 0.02, '')
         boost('nerve', 0.03, '')
-        boost('maxHp', 4, 'Health')
+        boost('maxHp', 4, later('Health'))
         entry.promoted = ranks[rank].name
       }
       report.soldiers.push(entry)

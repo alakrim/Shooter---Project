@@ -2,6 +2,7 @@ import { advance, step } from './battle.js'
 import { sizes, drill, frameStats } from './drill.js'
 import { benchmarkWorld } from './play.js'
 import { button, el } from './ui.js'
+import { language, t } from './words.js'
 import { version } from '../package.json'
 
 const key = 'ashline.benchmark.' + version
@@ -56,7 +57,7 @@ async function copy(key, report) {
   const data = csv(report)
   try {
     await navigator.clipboard.writeText(data)
-    key.textContent = 'Copied'
+    key.textContent = t('Copied')
   } catch {
     const box = document.createElement('textarea')
     box.value = data
@@ -69,9 +70,9 @@ async function copy(key, report) {
     } catch {}
     if (copied) {
       box.remove()
-      key.textContent = 'Copied'
+      key.textContent = t('Copied')
     } else {
-      key.textContent = 'Select it all'
+      key.textContent = t('Select it all')
       key.onclick = () => box.select()
     }
   }
@@ -101,40 +102,41 @@ export function benchmark(done = () => {}) {
   }
   function interrupt() {
     restore()
-    panel('Interrupted. Keep the same screen size and stay in the app.')
+    panel(t('Interrupted. Keep the same screen size and stay in the app.'))
   }
   function panel(message = '') {
     const size = el('select')
-    size.setAttribute('aria-label', 'Soldiers per side')
-    for (const n of [0, ...sizes]) size.append(Object.assign(el('option', n ? n + ' against ' + n : 'Every size, 75 s'), { value: n }))
+    size.setAttribute('aria-label', t('Soldiers per side'))
+    for (const n of [0, ...sizes]) size.append(Object.assign(el('option', n ? t('{n} against {m}', { n, m: n }) : t('Every size, 75 s')), { value: n }))
     const go = el('div', '', 'pick')
-    go.append(size, Object.assign(button('Start', () => run(Number(size.value))), { id: 'run' }))
+    go.append(size, Object.assign(button(t('Start'), () => run(Number(size.value))), { id: 'run' }))
     const nodes = [
-      el('h2', 'Speed test'),
+      el('h2', t('Speed test')),
       Object.assign(
-        el('p', message || 'Runs real battles from 5 to 50 men a side and counts the frames. Keep the phone on its side and leave it alone until it is done.'),
+        el('p', message || t('Runs real battles from 5 to 50 men a side and counts the frames. Keep the phone on its side and leave it alone until it is done.')),
         { id: 'method' },
       ),
       go,
     ]
     if (saved) {
       const table = el('table')
-      table.innerHTML = '<thead><tr><th>Men a side</th><th>Frames a second</th><th>Slowest 5%, ms</th><th>Draw calls</th><th>Triangles</th></tr></thead><tbody></tbody>'
+      const heads = [t('Men a side'), t('Frames a second'), t('Slowest 5%, ms'), t('Draw calls'), t('Triangles')]
+      table.innerHTML = '<thead><tr>' + heads.map((h) => '<th>' + h + '</th>').join('') + '</tr></thead><tbody></tbody>'
       for (const r of saved.rows) {
         const row = table.tBodies[0].insertRow()
         for (const value of [r.size, r.fps, r.p95, r.draws, Math.round(r.triangles / 1000) + 'k']) row.insertCell().textContent = value
       }
-      const share = button('Copy the numbers', () => copy(share, saved))
+      const share = button(t('Copy the numbers'), () => copy(share, saved))
       const box = el('div')
       box.append(share)
-      nodes.push(el('p', saved.device + ', ' + saved.resolution + ', ' + new Date(saved.date).toLocaleString(), 'soft'), table, box)
+      nodes.push(el('p', saved.device + ', ' + saved.resolution + ', ' + new Date(saved.date).toLocaleString(language), 'soft'), table, box)
     }
-    nodes.push(button('Done', () => modal.close(), { kind: 'primary' }))
+    nodes.push(button(t('Done'), () => modal.close(), { kind: 'primary' }))
     modal.replaceChildren(...nodes)
   }
   function run(size) {
     if (innerWidth < innerHeight) {
-      $('#method').textContent = 'Turn the phone on its side first.'
+      $('#method').textContent = t('Turn the phone on its side first.')
       return
     }
     world = benchmarkWorld()
@@ -154,10 +156,10 @@ export function benchmark(done = () => {}) {
     live.classList.add('testing')
     modal.classList.add('running')
     modal.innerHTML =
-      '<p id="phase"></p><h3 id="perf"></h3><progress max="1"></progress><button id="cancel">Stop</button>'
+      '<p id="phase"></p><h3 id="perf"></h3><progress max="1"></progress><button id="cancel">' + t('Stop') + '</button>'
     $('#cancel').onclick = () => {
       restore()
-      panel('Stopped. Only complete tests are saved.')
+      panel(t('Stopped. Only complete tests are saved.'))
     }
     window.addEventListener('blur', interrupt)
     window.addEventListener('resize', interrupt)
@@ -180,13 +182,13 @@ export function benchmark(done = () => {}) {
       const phase = $('#phase'),
         perf = $('#perf'),
         progress = $('.running progress')
-      phase.textContent = 'Warming up, ' + (index + 1) + ' of ' + queue.length
-      perf.textContent = n + ' against ' + n
+      phase.textContent = t('Warming up, {n} of {all}', { n: index + 1, all: queue.length })
+      perf.textContent = t('{n} against {m}', { n, m: n })
       function draw() {
         if (!modal.open) return
         if (world.renderer.getContext().isContextLost()) {
           restore()
-          panel('Graphics interrupted. Reopen the game before testing.')
+          panel(t('Graphics interrupted. Reopen the game before testing.'))
           return
         }
         const now = performance.now()
@@ -211,22 +213,21 @@ export function benchmark(done = () => {}) {
             }
             restore()
             saved = report
-            let message = 'Test complete. Saved locally on this device.'
+            let message = t('Test complete. Saved locally on this device.')
             try {
               localStorage.setItem(key, JSON.stringify(report))
             } catch {
-              message = 'Test complete. Local storage unavailable. Copy your results now.'
+              message = t('Test complete. Local storage unavailable. Copy your results now.')
             }
             panel(message)
             return
           }
           if (times.length % 5 === 1)
-            perf.textContent =
-              n + ' against ' + n + ', ' + ((1000 * times.length) / (now - begin)).toFixed(1) + ' frames a second'
+            perf.textContent = t('{n} against {n}, {fps} frames a second', { n, fps: ((1000 * times.length) / (now - begin)).toFixed(1) })
         } else if (now - started >= warmup && warmFrames >= 2) {
           begin = now
           startTick = s.tick
-          phase.textContent = 'Measuring, ' + (index + 1) + ' of ' + queue.length
+          phase.textContent = t('Measuring, {n} of {all}', { n: index + 1, all: queue.length })
         }
         warmFrames++
         progress.value = (index + Math.min(1, (now - started) / (warmup + measure))) / queue.length
