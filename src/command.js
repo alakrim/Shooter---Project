@@ -71,60 +71,9 @@ export function opening(rng) {
   return { orders, index, reserve: -1, screen: false, relief: 0 }
 }
 
-// Sentries cover the front, an assault patrol crosses the rear trench,
-// and the reserve stays within running distance of the command post.
-export function garrison(s) {
-  const flank = s.rng() < 0.5 ? -1 : 1
-  const posts = [[-46, -18], [0, -25], [5, -17], [42, -20], [9, -31]]
-  s.raid = true
-  s.flags = [{ ...raidPost, meter: -1, owner: 1, held: [0, 0] }]
-  s.command.flank = flank
-  for (const u of s.units) {
-    if (!u.side) continue
-    const [x, z] = posts[u.squad]
-    const column = [0, -1, 1, -2, 2][u.rank % 5]
-    u.x = (u.squad === 1 ? flank * 22 : x) + column * 1.65
-    u.z = z - Math.floor(u.rank / 5) * 2.4
-    move(u, 0, 0)
-    u.gx = u.x
-    u.gz = u.z
-    u.tactic = 'Hold'
-    u.order = raidPost.name
-    u.locked = u.precise = true
-    u.waypoints = []
-    if (u.squad !== 1) {
-      u.watch = { x: u.x, z: u.z, yaw: Math.PI + column * 0.22, low: u.rank % 2 === 1 }
-    }
-  }
-}
-
-function patrol(s) {
-  const alarm = s.flags[0].alarm
-  if (s.command.recalled) return
-  if (alarm) {
-    if (s.tick - alarm < 30) return
-    s.command.recalled = true
-  } else if ((s.tick - 480) % 540 !== 0) return
-  s.command.flank *= -1
-  for (const u of s.units) {
-    if (!u.hp || !u.side || (u.squad !== 1 && !(alarm && u.squad === 4))) continue
-    // Respond to a flag being lowered, never to a hidden player's position.
-    const goal = {
-      x: (alarm ? raidPost.x : 22 * s.command.flank) + (u.rank % 5 - 2) * 1.55,
-      z: (alarm ? raidPost.z + 2 : -25) - Math.floor(u.rank / 5) * 2.4,
-    }
-    move(goal, 0, 0, s.obstacles)
-    u.watch = null
-    u.gx = goal.x
-    u.gz = goal.z
-    u.path = []
-  }
-}
-
 // Squad decisions use public flag ownership and friendly casualties. No
 // access to opposing deployments, hidden locations or weapon targets.
 export function command(s) {
-  if (s.raid) return patrol(s)
   const cmd = s.command,
     priority = operations[cmd.index].priority
   const red = s.units.filter((u) => u.side === 1 && u.hp)

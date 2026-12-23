@@ -88,7 +88,7 @@ test('a guard sees over a parapet standing, not kneeling, and never behind his b
     Object.assign(guard, { ...point, crouch: low })
     Object.assign(enemy, { x: 22, z: -19 })
     s.tick = 7
-    advance(s, { 5: { x: 0, z: 0, pitch: 0, yaw: Math.PI } })
+    for (let i = 0; i < 40 && guard.target === -1; i++) advance(s, { 5: { x: 0, z: 0, pitch: 0, yaw: Math.PI } })
     assert.equal(guard.target, seen ? 5 : -1)
     lead(s, 0)
     assert.equal(guard.crouch, low)

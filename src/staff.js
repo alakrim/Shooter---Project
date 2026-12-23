@@ -723,16 +723,21 @@ function staff(s, side) {
     return
   }
   const time = s.tick - (s.zero ?? 0),
-    late = time > s.limits.time * 30 * 0.62
+    late = time > s.limits.time * 30 * 0.6
   const patience = (s.command.scheme?.counter ?? 34) * 30
   cmd.idle ??= 0
-  if (!late && s.tick - cmd.idle < patience) return
+  if (s.tick - cmd.idle < (late ? 600 : patience)) return
   if (home?.inside) return
-  // Leave enough to keep the post. Everybody else goes, by the way that has
-  // cost the fewest men so far.
+  // A side knows how many of the others it has put down. Weaker than they
+  // are, he stays behind his walls and lets them come. Stronger, he sends
+  // all he can spare, by the ways that have cost the fewest men so far.
   const men = (q) => alive(s, q).length
-  const total = teams.reduce((n, q) => n + men(q), 0)
-  let spare = Math.max(1, Math.round(total * (late ? 0.66 : 0.5)))
+  const total = teams.reduce((n, q) => n + men(q), 0),
+    odds = total / Math.max(1, s.alive[1 - side])
+  // Too weak for that he still lets nobody sleep: a few men, very quietly.
+  const probe = home && odds < (late ? 0.9 : 1.1)
+  if (probe && (total < 7 || s.tick - cmd.idle < 1800)) return
+  let spare = probe ? 1 : Math.max(1, Math.round(total * clamp(0.3 + 0.25 * odds, 0.5, 0.8)))
   const order = [...teams].sort((a, b) => willing(b) - willing(a))
   const cost = (i) => way(side, i).points.reduce((n, p) => n + s.fallen[side].filter((d) => distance(d, p) < 13).length, 0)
   const ways = Array.from({ length: wayCount }, (_, i) => ({ i, c: cost(i) + s.rng() * 1.4 })).sort((a, b) => a.c - b.c)
@@ -741,7 +746,7 @@ function staff(s, side) {
     if (spare < men(q) && sent) break
     if (q.job === 'guard' && sent) break
     q.job = 'attack'
-    q.task = { job: 'attack', way: ways[sent % 2].i, how: q.k === 1 ? 'quiet' : 'steady' }
+    q.task = { job: 'attack', way: ways[sent % 2].i, how: q.k === 1 || probe ? 'quiet' : 'steady' }
     q.how = q.task.how
     q.blown = q.signal = false
     q.start = men(q)

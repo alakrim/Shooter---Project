@@ -41,7 +41,16 @@ test('shallow shots intersect a trench lip between the old terrain samples', () 
 test('a newly hidden soldier loses the lock immediately, even between bot scans', () => {
   const { s, guard, player } = lane()
   const full = guard.ammo
-  for (let i = 0; i < 8; i++) advance(s, { 0: still })
+  const notice = () => {
+    let n = 0
+    while (guard.target === -1 && n < 90) {
+      advance(s, { 0: still })
+      n++
+    }
+    return n
+  }
+  // It takes him a moment to make out what he is looking at.
+  assert.ok(notice() > 12)
   assert.equal(guard.target, player.id)
   assert.ok(guard.readyAt > s.tick)
   // Block the exact firing tick. No smoke is present to force a scan.
@@ -54,10 +63,10 @@ test('a newly hidden soldier loses the lock immediately, even between bot scans'
   assert.equal(player.hp, 100)
   assert.equal(guard.ammo, full)
   s.obstacles = []
-  for (let i = 0; i < 8; i++) advance(s, { 0: still })
+  notice()
   assert.equal(guard.target, player.id)
   assert.equal(guard.ammo, full)
-  for (let i = 0; i < 32; i++) advance(s, { 0: still })
+  for (let i = 0; i < 48; i++) advance(s, { 0: still })
   assert.ok(guard.ammo < full)
 })
 
@@ -79,9 +88,12 @@ test('quiet flanks stay unseen behind a guard, muzzle flash draws attention but 
   for (let i = 0; i < 30; i++) advance(s, { 0: still })
   assert.equal(guard.target, -1)
   player.recoil = 1
-  advance(s, { 0: still })
+  for (let i = 0; i < 10 && guard.target === -1; i++) {
+    player.recoil = 1
+    advance(s, { 0: still })
+  }
   assert.equal(guard.target, player.id)
-  assert.ok(Math.abs(guard.yaw) < 0.14)
+  assert.ok(Math.abs(guard.yaw) < 0.7)
   s.obstacles = [barrier]
   assert.equal(identified(guard, player, s), false)
   advance(s, { 0: still })

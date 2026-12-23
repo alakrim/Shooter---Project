@@ -1377,8 +1377,10 @@ function bot(s, u) {
       turnTo(u, yaw, 0.1)
     } else if (u.face !== undefined) turnTo(u, u.face + 0.5 * Math.sin(s.tick * 0.03 + u.id), 0.09)
     else if (lead) turnTo(u, lead.yaw + ((u.file ?? 0) % 2 ? 1 : -1) * (0.5 + 0.4 * Math.floor((u.file ?? 0) / 2)) + 0.3 * Math.sin(s.tick * 0.02 + u.id), 0.07)
-    else if (s.tick > u.alertUntil && (u.side || settled)) {
-      turnTo(u, (u.side ? Math.PI : 0) + 0.78 * Math.sin(s.tick * 0.022 + u.id), 0.074)
+    else if (u.side || settled || s.teams) {
+      // Nothing to see yet. An uneasy man looks round faster and further.
+      const uneasy = s.tick < u.alertUntil
+      turnTo(u, (u.side ? Math.PI : 0) + (uneasy ? 1 : 0.78) * Math.sin(s.tick * (uneasy ? 0.034 : 0.022) + u.id), 0.074)
     }
   }
   const fireArea = hush ? null : (threat ?? (u.action === 'suppress' && d < 2.2 ? u.suppressTarget : null))
@@ -1630,16 +1632,11 @@ function controlPosts(s) {
   if (s.winner !== -1) return
   const only = s.flags.length === 1 ? s.flags[0].side : -1
   const late = s.tick >= 30 * s.limits.time + (s.zero ?? 0)
-  // One flag: whoever keeps it wins when the light comes. Two flags: the
-  // side that has more of its men left holds the ridge.
+  // One flag: whoever keeps it wins when the light comes. Two flags: if both
+  // still fly nobody has won anything. Sitting tight is not a plan.
   if (!s.alive[0]) s.winner = 1
-  else if (!s.alive[1] && only !== 1) s.winner = 0
-  else if (late && only >= 0) s.winner = only
-  else if (late) {
-    const left = s.alive.map((n, i) => n / s.counts[i]),
-      gap = left[0] - left[1] + (s.score[0] - s.score[1]) / 100
-    s.winner = gap > 0.08 ? 0 : gap < -0.08 ? 1 : 2
-  }
+  else if (!s.alive[1]) s.winner = 0
+  else if (late) s.winner = only >= 0 ? only : 2
 }
 
 function control(s) {
@@ -1746,7 +1743,7 @@ export function advance(s, inputs = {}) {
         u.settleAt = s.tick + 30
       }
       const v = travelled / step
-      u.loud = !u.walking ? 0 : (u.crouch ? 1.8 : v > 3.75 ? 13 : v < 1.7 ? 4 : 6.5) * (tangled(u.x, u.z) ? 2.2 : 1)
+      u.loud = !u.walking ? 0 : tangled(u.x, u.z) ? (u.crouch ? 5 : 15) : u.crouch ? 1.8 : v > 3.75 ? 13 : v < 1.7 ? 4 : 6.5
     } else u.loud = 0
     u.still = u.walking ? 0 : u.still + 1
     for (let i = 0; i < u.id; i++) {
