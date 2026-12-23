@@ -33,7 +33,7 @@ export const shaft = { id: 'shaft', x0: -1.3, x1: 1.3, z0: 16, z1: 18.7, h: 3 }
 // `barred` ones have to be broken open first, `power` ones need the mains and
 // `cell` doors open when they open.
 export const ways = [
-  { id: 'lift-south', a: 'lift', b: 'south', at: 0, w: 2.6, h: 2.6, kind: 'arch' },
+  { id: 'lift-south', a: 'lift', b: 'south', at: 0, w: 2.6, h: 2.3, kind: 'arch' },
   { id: 'office-south', a: 'office', b: 'south', at: -9, w: 1.1, h: 2.1, kind: 'door' },
   { id: 'stores-south', a: 'stores', b: 'south', at: 9, w: 1.1, h: 2.1, kind: 'door', barred: 4 },
   { id: 'west-south', a: 'west', b: 'south', at: -13.5, w: 2.2, h: 2.3, kind: 'gate', barred: 5 },
@@ -58,7 +58,7 @@ export const ways = [
   { id: 'boiler-east', a: 'east', b: 'boiler', at: -4.6, w: 1.5, h: 2.2, kind: 'iron' },
   { id: 'boiler-north', a: 'north', b: 'boiler', at: -10.9, w: 1.5, h: 2.2, kind: 'iron' },
   { id: 'morgue-boiler', a: 'boiler', b: 'morgue', at: 20.5, w: 1.1, h: 2.1, kind: 'door' },
-  { id: 'chapel-north', a: 'chapel', b: 'north', at: 0, w: 2, h: 2.6, kind: 'double', power: true },
+  { id: 'chapel-north', a: 'chapel', b: 'north', at: 0, w: 2, h: 2.3, kind: 'double', power: true },
 ]
 // The gap a way cuts through the wall, as a rectangle on the floor. `axis`
 // is the direction you walk through it.
@@ -249,6 +249,15 @@ export const racks = [
   { room: 'chapel', x: 4.9, z: -18.9, y: 1.02, turn: 265 },
 ].map((v, id) => ({ id, ...v }))
 
+// Lamps on the mains: 0 dead, 1 burning, 2 failing. `y` is the bulb.
+export const lamps = [
+  ['lift', -2, 12.4, 1], ['lift', 2.2, 12.4, 0], ['south', -12.4, 7, 0], ['south', -7.2, 7, 2], ['south', 0, 7, 1], ['south', 6, 7, 0], ['south', 12, 7, 1],
+  ['west', -13.5, 2.6, 1], ['west', -13.5, -2, 0], ['west', -13.5, -6.6, 2], ['east', 13.5, 3, 0], ['east', 13.5, -4.6, 1], ['north', -12.6, -10.9, 0], ['north', -7.6, -10.9, 1],
+  ['north', 0, -10.9, 2], ['north', 7, -10.9, 1], ['north', 12.6, -10.9, 0], ['office', -9.2, 12, 0], ['stores', 8.7, 12, 2], ['ward', -8.4, 1.4, 0], ['ward', -8.4, -5.6, 2],
+  ['ward', -2.4, 1.4, 1], ['ward', -2.4, -5.6, 0], ['theatre', 6, 0.9, 1], ['wash', 4, -5.5, 0], ['wash', 8.4, -5.5, 2], ['morgue', 19.2, 4.2, 2], ['morgue', 19.2, 0.8, 0],
+  ['boiler', 18.4, -9.6, 1], ['boiler', 22.4, -7, 1], ['boiler', 18.4, -4, 0],
+].map(([room, x, z, state], id) => ({ id, room, x, z, state, y: room === 'theatre' ? 2.45 : roomOf[room].h - (roomOf[room].h > 3.5 ? 1 : 0.62) }))
+
 export const start = { x: 0, z: 14.4, yaw: 0 }
 export const engine = { room: 'boiler', x: 18.6, z: -7.15 }
 export const machine = { room: 'chapel', x: 0, z: -19 }
@@ -271,20 +280,22 @@ function strips(r) {
       const edge = side === 'n' ? Math.abs(d.z1 - r.z0) : side === 's' ? Math.abs(d.z0 - r.z1) : side === 'w' ? Math.abs(d.x1 - r.x0) : Math.abs(d.x0 - r.x1)
       if (edge < 0.05) cuts.push([along === 'x' ? d.x0 : d.z0, along === 'x' ? d.x1 : d.z1, d.h])
     }
-    for (const h of holes) if (h.room === r.id && h.side === side) cuts.push([(along === 'x' ? h.x : h.z) - h.w / 2, (along === 'x' ? h.x : h.z) + h.w / 2, h.h])
+    for (const h of holes) if (h.room === r.id && h.side === side) cuts.push([(along === 'x' ? h.x : h.z) - h.w / 2, (along === 'x' ? h.x : h.z) + h.w / 2, h.h, h.sill])
     if (r.id === 'lift' && side === 's') cuts.push([shaft.x0, shaft.x1, shaft.h])
     cuts.sort((a, b) => a[0] - b[0])
-    const strip = (a, b, base = 0) => {
+    const strip = (a, b, base = 0, top = r.h) => {
       if (b - a < 0.01) return
-      const box = { h: r.h - base, base }
+      const box = { h: top - base, base }
       if (along === 'x') Object.assign(box, { x0: a, x1: b, z0: side === 'n' ? r.z0 - t : r.z1, z1: side === 'n' ? r.z0 : r.z1 + t })
       else Object.assign(box, { z0: a, z1: b, x0: side === 'w' ? r.x0 - t : r.x1, x1: side === 'w' ? r.x0 : r.x1 + t })
       out.push(box)
     }
     let from = lo - t
-    for (const [a, b, top] of cuts) {
+    for (const [a, b, top, sill] of cuts) {
       strip(from, a)
       strip(a, b, top)
+      // What is left of the wall under a breach stops everybody but them.
+      if (sill) strip(a, b, 0, sill)
       from = b
     }
     strip(from, hi + t)
@@ -293,6 +304,8 @@ function strips(r) {
 }
 export const walls = [
   ...rooms.flatMap(strips),
+  // The lattice in front of the lift.
+  { x0: shaft.x0, x1: shaft.x1, z0: 16, z1: 16.12, h: 3, base: 0 },
   { x0: shaft.x0 - thick, x1: shaft.x0, z0: 16.4, z1: 19.1, h: 3, base: 0 },
   { x0: shaft.x1, x1: shaft.x1 + thick, z0: 16.4, z1: 19.1, h: 3, base: 0 },
   { x0: shaft.x0, x1: shaft.x1, z0: 18.7, z1: 19.1, h: 3, base: 0 },
