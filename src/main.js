@@ -56,12 +56,20 @@ async function title() {
     button(c ? 'Continue the campaign' : 'Start the campaign', () => company(), { kind: 'primary' }),
     button('Single battle', () => skirmish()),
     ...(coop ? [button('Play with a friend', () => coop())] : []),
+    button('Zombies', () => below()),
     button('Settings', options, { kind: 'plain' }),
   )
   const p = await men()
   if (!p || $('#title').hidden) return
   p.watch(c)
   show(p)
+}
+// The cellar brings its own pictures and sounds, so it is only fetched when asked for.
+async function below() {
+  screen('cellar')
+  show(null)
+  const { cellar } = await import('./cellar/game.js')
+  cellar({ leave: title })
 }
 async function company() {
   screen('hub')

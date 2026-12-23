@@ -7,6 +7,9 @@ const shapes = {
   bullet: 'M12 10l4-9 4 9v4h-8zM11 15h10v12H11zM11 28h10v2H11z',
   whistle: '!M29 9H15a8.5 8.5 0 1 0 8 11.5V15h6zM14 9V6M8 4l1.5 2.5M2 10l2.5 1.5M14.5 14.7a3.4 3.4 0 1 0 .01 0',
   blade: '!M27 4L11 21l-3-3zM6 15l11 11M9.5 22.5L4 28',
+  lamp: '!M8 11h11v16H8zM10.5 11V7.5a3 3 0 0 1 6 0V11M13.5 15.2a3.8 3.8 0 1 0 .01 0M22.5 15l5-2M22.5 19h5.5M22.5 23l5 2',
+  dressing: '!M5 10h22v13H5zM5 14h22M16 14v9M10.5 18.5h2M19.5 18.5h2',
+  other: '!M4 12h21l-5-5M28 20H7l5 5',
   duck: '!M20 5a2 2 0 1 0 .01 0M16 11l-7 8h11l3 10M10 19l3 8H4M15 13l5 3 7-4',
 }
 export function icon(name) {

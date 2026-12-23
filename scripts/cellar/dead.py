@@ -698,77 +698,18 @@ b = dict(patient=patient, volunteer=volunteer, orderly=orderly, runner=runner, c
 print('sculpted', round(time.time() - t0, 1), [(p['name'], len(p['m'].v)) for p in parts], flush=True)
 
 
-def surface(p, name):
-    """A material that shows what was painted: to look at, or to bake from."""
-    m = p['m']
-    ob = kit.make(name, m.v, [tuple(q) if q[2] != q[3] else tuple(q[:3]) for q in m.f])
-    paint = p['p']
-    for n, a in (('col', np.concatenate([np.clip(paint.c, 0, 1), np.ones((len(m.v), 1))], 1)), ('mat', np.stack([np.clip(paint.r, 0.03, 1), paint.a, np.zeros(len(m.v)), np.ones(len(m.v))], 1))):
-        ob.data.color_attributes.new(n, 'FLOAT_COLOR', 'POINT').data.foreach_set('color', a.ravel())
-    return ob
-
+import atlas
 
 if look:
-    for p in parts:
-        ob = surface(p, p['name'])
-        mt = bpy.data.materials.new(p['name'])
-        mt.use_nodes = True
-        N, L = mt.node_tree.nodes, mt.node_tree.links
-        bs = N['Principled BSDF']
-        a, c = N.new('ShaderNodeVertexColor'), N.new('ShaderNodeVertexColor')
-        a.layer_name, c.layer_name = 'col', 'mat'
-        s = N.new('ShaderNodeSeparateColor')
-        L.new(c.outputs['Color'], s.inputs[0])
-        L.new(a.outputs['Color'], bs.inputs['Base Color'])
-        L.new(s.outputs['Red'], bs.inputs['Roughness'])
-        L.new(s.outputs['Green'], bs.inputs['Alpha'])
-        ob.data.materials.append(mt)
-    w = bpy.data.worlds.new('w')
-    bpy.context.scene.world = w
-    w.use_nodes = True
-    w.node_tree.nodes['Background'].inputs[1].default_value = 0.012
-    l = bpy.data.lights.new('s', 'SPOT')
-    l.spot_size, l.spot_blend, l.shadow_soft_size = 1.3, 0.6, 0.03
     h = b.J['head']
-    for n, (eye_, at, lens) in enumerate([((0.5, -2.1, h[2]), (0, 0, h[2] * 0.62), 38), ((0.22, h[1] - 0.72, h[2] + 0.02), (0, h[1], h[2] - 0.03), 50), ((-0.9, 1.9, h[2]), (0, 0, h[2] * 0.62), 40)]):
-        o = bpy.data.objects.new('s', l)
-        bpy.context.scene.collection.objects.link(o)
-        o.location = (eye_[0] - 0.2, eye_[1], eye_[2] - 0.2)
-        o.rotation_euler = (Vector(at) - o.location).to_track_quat('-Z', 'Y').to_euler()
-        l.energy = 62 if n != 1 else 12
-        kit.shot(f'{work}/{kind}-{n}.png', eye_, at, lens, (480, 640), 8)
-        bpy.data.objects.remove(o)
+    atlas.preview(parts, [((0.5, -2.1, h[2]), (0, 0, h[2] * 0.62), 38, 62), ((0.22, h[1] - 0.72, h[2] + 0.02), (0, h[1], h[2] - 0.03), 50, 12), ((-0.9, 1.9, h[2]), (0, 0, h[2] * 0.62), 40, 62)], f'{work}/{kind}')
     print('looked', round(time.time() - t0, 1))
     sys.exit()
 
 
-# --- thin out ----------------------------------------------------------------------------
-tup = lambda f: [tuple(q) if q[2] != q[3] else tuple(q[:3]) for q in f]
-lows = []
-for p in parts:
+def weigh(p, v, at, near):
+    """Which bones each vertex follows."""
     m = p['m']
-    ob = kit.make('low-' + p['name'], m.v, tup(m.f))
-    ob.modifiers.new('t', 'TRIANGULATE')
-    count = sum(len(q) - 2 for q in tup(m.f))
-    d = ob.modifiers.new('d', 'DECIMATE')
-    d.ratio = min(1, p['tris'] / count)
-    d.use_collapse_triangulate = True
-    if p['keep'] is not None:
-        g = ob.vertex_groups.new(name='k')
-        for w in range(11):
-            some = np.nonzero(np.round(p['keep'] * 10) == w)[0]
-            if len(some):
-                g.add([int(i) for i in some], w / 10, 'REPLACE')
-        d.vertex_group, d.vertex_group_factor, d.invert_vertex_group = 'k', 3.0, True
-    v, f = kit.data(ob)
-    bpy.data.objects.remove(ob)
-    f = [q for q in f if len(q) == 3]
-    lo = kit.make(p['name'], v, f)
-    lows.append(lo)
-    near = tree_of(m.v)
-    p['v'], p['f'] = v, np.array(f)
-    at = [near.find(Vector(q))[1] for q in v]
-    p['eye'] = m.a['eye'][at] if 'eye' in m.a else np.zeros(len(v))
     if p['name'] == 'body':
         p['w'] = nearest(near, m.a['w'], v, 3)
         print('head triangles', int((p['w'][:, [I['head'], I['jaw']]].sum(1)[p['f']].mean(1) > 0.5).sum()), 'hands', int((p['w'][:, [I['gripL'], I['gripR'], I['handL'], I['handR']]].sum(1)[p['f']].mean(1) > 0.5).sum()), 'of', len(f))
@@ -802,132 +743,15 @@ for p in parts:
                 w[:, I['thigh' + s]] += k * (1 - hang_) * side * (1 - shin)
                 w[:, I['calf' + s]] += k * (1 - hang_) * side * shin
         p['w'] = w
-print('thin', sum(len(p['f']) for p in parts), {p['name']: len(p['f']) for p in parts}, round(time.time() - t0, 1), flush=True)
-
-# --- unwrap ---------------------------------------------------------------------------------
-for ob in bpy.data.objects:
-    ob.select_set(False)
-for lo in lows:
-    lo.data.uv_layers.new(name='uv')
-    lo.select_set(True)
-bpy.context.view_layer.objects.active = lows[0]
 
 
-def edit(*ops):
-    bpy.ops.object.mode_set(mode='EDIT')
-    bpy.ops.mesh.select_all(action='SELECT')
-    for op, kw in ops:
-        bpy.ops.uv.select_all(action='SELECT')
-        op(**kw)
-    bpy.ops.object.mode_set(mode='OBJECT')
+def fine(p):
+    # Faces and hands get more of the sheet.
+    if p['keep'] is None:
+        return None
+    return p['w'][:, [I[q] for q in ('head', 'jaw')]].sum(1) + 0.45 * p['w'][:, [I[q + s] for s in 'LR' for q in ('hand', 'grip')]].sum(1)
 
 
-edit((bpy.ops.uv.smart_project, dict(angle_limit=1.2, island_margin=0.0, area_weight=0.4, scale_to_bounds=False)), (bpy.ops.uv.average_islands_scale, {}))
-for lo, p in zip(lows, parts):
-    a = np.empty(len(lo.data.uv_layers[0].data) * 2)
-    lo.data.uv_layers[0].data.foreach_get('uv', a)
-    a = a.reshape(-1, 3, 2) * p['density']
-    if p['keep'] is not None:
-        # Faces and hands get more of the sheet.
-        root = list(range(len(a)))
-
-        def find(i):
-            while root[i] != i:
-                root[i] = root[root[i]]
-                i = root[i]
-            return i
-
-        edges = {}
-        for i, (c, u) in enumerate(zip(p['f'], np.round(a * 8192).astype(int))):
-            for x, y in ((0, 1), (1, 2), (2, 0)):
-                k = tuple(sorted([(c[x], *u[x]), (c[y], *u[y])]))
-                if k in edges:
-                    root[find(i)] = find(edges[k])
-                else:
-                    edges[k] = i
-        label = np.array([find(i) for i in range(len(a))])
-        fine = p['w'][:, [I[q] for q in ('head', 'jaw')]].sum(1) + 0.45 * p['w'][:, [I[q + s] for s in 'LR' for q in ('hand', 'grip')]].sum(1)
-        for q in np.unique(label):
-            m_ = label == q
-            a[m_] = a[m_] * (1 + 0.75 * fine[p['f'][m_]].mean())
-    lo.data.uv_layers[0].data.foreach_set('uv', a.ravel())
-edit((bpy.ops.uv.pack_islands, dict(margin=0.003, rotate=True)))
-print('unwrapped', round(time.time() - t0, 1), flush=True)
-
-# --- bake ------------------------------------------------------------------------------------
-scene = bpy.context.scene
-scene.render.engine = 'CYCLES'
-scene.cycles.device = 'CPU'
-scene.cycles.use_denoising = False
-world = bpy.data.worlds.new('w')
-scene.world = world
-world.light_settings.distance = 0.16
-target = bpy.data.materials.new('target')
-target.use_nodes = True
-slot = target.node_tree.nodes.new('ShaderNodeTexImage')
-target.node_tree.nodes.active = slot
-show = {}
-for n in ('col', 'mat'):
-    mt = show[n] = bpy.data.materials.new(n)
-    mt.use_nodes = True
-    N, L = mt.node_tree.nodes, mt.node_tree.links
-    e, a = N.new('ShaderNodeEmission'), N.new('ShaderNodeVertexColor')
-    a.layer_name = n
-    L.new(a.outputs['Color'], e.inputs['Color'])
-    L.new(e.outputs[0], N['Material Output'].inputs['Surface'])
-highs = []
-for lo, p in zip(lows, parts):
-    lo.data.materials.append(target)
-    lo.hide_render = True
-    hi = surface(p, 'high-' + p['name'])
-    hi.data.materials.append(show['col'])
-    highs.append(hi)
-
-
-def bake(what, samples, paint=None, **kw):
-    img = bpy.data.images.new(what + str(paint), size, size, float_buffer=True)
-    img.colorspace_settings.name = 'Non-Color'
-    slot.image = img
-    scene.cycles.samples = samples
-    for i, (lo, hi) in enumerate(zip(lows, highs)):
-        for ob in bpy.data.objects:
-            ob.select_set(False)
-        for h in highs:
-            h.hide_render = what != 'AO' and h is not hi
-        if paint:
-            hi.data.materials[0] = show[paint]
-        lo.hide_render = False
-        hi.select_set(True)
-        lo.select_set(True)
-        bpy.context.view_layer.objects.active = lo
-        bpy.ops.object.bake(type=what, use_selected_to_active=True, cage_extrusion=0.02, max_ray_distance=0.05, margin=8, use_clear=i == 0, **kw)
-        lo.hide_render = True
-    a = np.empty(size * size * 4, np.float32)
-    img.pixels.foreach_get(a)
-    print(what, paint, round(time.time() - t0, 1), flush=True)
-    return a.reshape(size, size, 4)[::-1]
-
-
-from PIL import Image, ImageFilter
-normal = bake('NORMAL', 3, normal_space='TANGENT')
-colour = bake('EMIT', 3, 'col')
-mat = bake('EMIT', 3, 'mat')
-ao = bake('AO', 12)
-shade = np.asarray(Image.fromarray((np.clip(ao[..., 0], 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1)), np.float32)[..., None] / 255
-lin = np.clip(colour[..., :3], 0, 1) * (0.18 + 0.82 * shade ** 1.2)
-srgb = np.where(lin <= 0.0031308, lin * 12.92, 1.055 * np.maximum(lin, 1e-9) ** (1 / 2.4) - 0.055)
-empty = (mat[..., 3] < 0.5) | (mat[..., 0] < 0.01)
-bad = empty | (normal[..., :2].sum(-1) < 0.02)
-nr = np.concatenate([np.where(bad[..., None], 0.5, normal[..., :2]), np.where(empty, 0.8, mat[..., 0])[..., None]], -1)
-srgb[empty] = srgb[~empty].mean(0)
-alpha = np.where(empty, 1, mat[..., 1])
-u8 = lambda a: (np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8)
-Image.fromarray(np.concatenate([u8(srgb), u8(alpha)[..., None]], -1)).save(f'{work}/{kind}-colour.png')
-Image.fromarray(u8(nr)).save(f'{work}/{kind}-normal.png')
-out = dict(joints=b.J, ends=b.ends, eyes=b.eyes, mouth=b.mouth, parts=[])
-for lo, p in zip(lows, parts):
-    uv = np.empty(len(lo.data.uv_layers[0].data) * 2)
-    lo.data.uv_layers[0].data.foreach_get('uv', uv)
-    out['parts'].append(dict(name=p['name'], v=p['v'], f=p['f'], uv=uv.reshape(-1, 3, 2), n=kit.normals(p['v'], [tuple(q) for q in p['f']]), w=p['w'], eye=p['eye'], cloth=p['cloth']))
+atlas.finish(parts, size, f'{work}/{kind}', weigh, fine)
+out = dict(joints=b.J, ends=b.ends, eyes=b.eyes, mouth=b.mouth, parts=[dict(name=p['name'], v=p['v'], f=p['f'], uv=p['uv'], n=p['n'], w=p['w'], eye=p['eye'], cloth=p['cloth']) for p in parts])
 pickle.dump(out, open(f'{work}/{kind}.pkl', 'wb'))
-print('done', round(time.time() - t0, 1), flush=True)

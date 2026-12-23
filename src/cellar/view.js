@@ -84,23 +84,38 @@ export async function createView(renderer, progress) {
   const p3 = new T.Vector3(),
     dir = new T.Vector3()
   const view = {
-    scene, camera, house, room, dead, lamp, bounce, post, held, rooms: new Set(), scale: 1, wide: 1, far: 5,
+    scene, camera, house, room, dead, lamp, bounce, post, held, rooms: new Set(), scale: 1, wide: 1, far: 5, near: 1, aim: 0, down: 0, jolt: { x: 0, y: 0, vx: 0, vy: 0 },
     resize(w, h, ratio) {
       camera.aspect = w / h
-      camera.fov = clamp(62 - (w / h - 1.4) * 9, 50, 74)
+      view.fov = clamp(62 - (w / h - 1.4) * 9, 50, 74)
+      camera.fov = view.fov
       camera.updateProjectionMatrix()
       const k = Math.min(1, Math.sqrt(1.5e6 / (w * h * ratio * ratio))) * ratio * view.scale
       target.setSize(Math.round(w * k), Math.round(h * k))
       post.uSize.value.set(target.width, target.height)
     },
     // Where the player looks from, and where the lamp points: a little late.
+    // `look` carries the smooth place between two steps of the rules.
     place(s, dt, look) {
-      const p = s.p
-      const swing = Math.sin(p.bob * Math.PI),
-        lift = Math.abs(Math.cos(p.bob * Math.PI))
-      const k = Math.min(1, p.moving * 1.4)
-      camera.position.set(p.x + Math.cos(look.yaw) * swing * 0.016 * k, eye - 0.035 * k + lift * 0.035 * k - (s.over === 'dead' ? 1.1 : 0), p.z + Math.sin(look.yaw) * swing * 0.016 * k)
-      camera.rotation.set(look.pitch, -look.yaw, swing * 0.004 * k + (s.over === 'dead' ? 0.6 : 0))
+      const p = s.p,
+        bob = look.bob ?? p.bob
+      const swing = Math.sin(bob * Math.PI),
+        lift = Math.abs(Math.cos(bob * Math.PI))
+      const k = Math.min(1, p.moving * 1.4) * (1 - view.aim * 0.7)
+      // Knocks from recoil and claws come back by themselves.
+      const j = view.jolt
+      for (const a of ['x', 'y']) {
+        j['v' + a] += (-j[a] * 190 - j['v' + a] * 19) * Math.min(dt, 0.03)
+        j[a] += j['v' + a] * Math.min(dt, 0.03)
+      }
+      view.down += ((s.over === 'dead' ? 1 : 0) - view.down) * (1 - Math.exp(-dt * 4.5))
+      const f = view.fov * (1 - view.aim * 0.2)
+      if (Math.abs(f - camera.fov) > 0.01) {
+        camera.fov = f
+        camera.updateProjectionMatrix()
+      }
+      camera.position.set((look.x ?? p.x) + Math.cos(look.yaw) * swing * 0.016 * k, eye - 0.035 * k + lift * 0.035 * k - view.down * 1.32, (look.z ?? p.z) + Math.sin(look.yaw) * swing * 0.016 * k)
+      camera.rotation.set(look.pitch + j.y + view.down * 0.35, -look.yaw - j.x, swing * 0.004 * k + view.down * 1.05 + j.x * 0.6)
       if (!held.set) Object.assign(held, { yaw: look.yaw, pitch: look.pitch, set: true })
       const lag = 1 - Math.exp(-dt * 13)
       held.yaw = wrap(held.yaw + wrap(look.yaw - held.yaw) * lag)

@@ -1,0 +1,392 @@
+/* Down there the picture is nearly everything. Chalk for what is written,
+   red for what is wrong, nothing else. */
+#cellar {
+  position: fixed;
+  inset: 0;
+  text-shadow: 0 1px 3px #000c;
+  transition: opacity 0.5s;
+}
+#cellar.away > :not(.field) {
+  opacity: 0;
+  pointer-events: none;
+}
+#cellar .field {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+}
+#cellar button {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  padding: 0;
+  border-radius: 50%;
+  background: #0a0f1366;
+  color: #f1f4f2d9;
+  touch-action: none;
+}
+#cellar button[hidden] {
+  display: none;
+}
+#cellar button > svg:first-child {
+  width: 48%;
+  height: 48%;
+}
+#cellar button:active,
+#cellar button.on {
+  background: #f1f4f22e;
+}
+#cellar .mark {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 1.5px solid #f1f4f270;
+  pointer-events: none;
+  transition: opacity 0.15s;
+}
+#cellar .mark::after {
+  content: '';
+  position: absolute;
+  inset: calc(50% - 1px);
+  border-radius: 50%;
+  background: #f1f4f2;
+}
+#cellar .mark.off {
+  opacity: 0;
+}
+#cellar .from {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  opacity: 0;
+  transition: opacity 0.5s;
+  pointer-events: none;
+}
+#cellar .from::after {
+  content: '';
+  position: absolute;
+  width: 34vh;
+  height: 34vh;
+  left: -17vh;
+  top: -31vh;
+  background: radial-gradient(ellipse 50% 14% at 50% 12%, #d22b1acc, #d22b1a00);
+}
+#cellar .from.on {
+  opacity: 1;
+  transition-duration: 0.05s;
+}
+#cellar .round {
+  position: absolute;
+  left: calc(var(--left) - 2px);
+  top: 12px;
+  height: 1em;
+  font-size: 30px;
+  line-height: 0;
+  pointer-events: none;
+}
+#cellar .round svg {
+  height: 1em;
+  overflow: visible;
+}
+#cellar .round path {
+  fill: none;
+  stroke: var(--chalk);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+}
+#cellar .round.fresh {
+  animation: chalk 3.6s ease-out;
+}
+@keyframes chalk {
+  0%,
+  8% {
+    opacity: 0;
+    color: var(--red);
+  }
+  20%,
+  60% {
+    opacity: 1;
+    transform: translate(3vw, 5vh) scale(1.9);
+  }
+  100% {
+    opacity: 1;
+  }
+}
+#cellar .round svg {
+  transform-origin: left top;
+}
+#cellar .goal {
+  position: absolute;
+  left: var(--left);
+  top: 52px;
+  max-width: 34vw;
+  font-size: 14px;
+  color: #dfe5e4;
+  opacity: 0.62;
+  transition: opacity 1.2s;
+  pointer-events: none;
+}
+#cellar .goal.new {
+  opacity: 1;
+  transition-duration: 0.2s;
+}
+#cellar .say {
+  position: absolute;
+  left: 50%;
+  bottom: 15%;
+  transform: translateX(-50%);
+  max-width: 44vw;
+  text-align: center;
+  font: 700 18px/1.25 Besley, serif;
+  opacity: 0;
+  transition: opacity 0.4s;
+  pointer-events: none;
+}
+#cellar .say.on {
+  opacity: 1;
+}
+#cellar .pause {
+  right: calc(var(--right) - 6px);
+  top: 10px;
+  width: 44px;
+  height: 44px;
+}
+#cellar .stick {
+  position: absolute;
+  left: calc(var(--left) + 6px);
+  bottom: 24px;
+  width: min(34vh, 150px);
+  aspect-ratio: 1;
+  border: 2px solid #f1f4f23a;
+  border-radius: 50%;
+  pointer-events: none;
+}
+#cellar .stick i {
+  position: absolute;
+  inset: 29%;
+  border-radius: 50%;
+  background: #f1f4f23a;
+}
+#cellar .stick.run {
+  border-color: #f1f4f2a0;
+}
+#cellar .stick.winded {
+  border-color: #d22b1a;
+}
+/* The lamp is in the left hand, so its button is too. */
+#cellar .lamp {
+  left: calc(var(--left) + min(34vh, 150px) + 22px);
+  bottom: 26px;
+  width: 54px;
+  height: 54px;
+}
+#cellar .lamp .arc {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+#cellar .lamp circle {
+  fill: none;
+  stroke: #f1f4f2b0;
+  stroke-width: 2;
+  stroke-dasharray: 100 200;
+}
+#cellar .lamp.low circle {
+  stroke: #ec4a30;
+}
+#cellar .lamp b,
+#cellar .dress b {
+  position: absolute;
+  right: 2px;
+  top: -4px;
+  font-size: 13px;
+}
+#cellar .fire {
+  right: calc(var(--right) + 8px);
+  bottom: 74px;
+  width: min(24vh, 100px);
+  height: min(24vh, 100px);
+  background: #c9301f66;
+}
+#cellar .fire:active {
+  background: #c9301fb0;
+}
+#cellar .aim {
+  right: calc(var(--right) + 118px);
+  bottom: 96px;
+  width: min(15vh, 60px);
+  height: min(15vh, 60px);
+}
+#cellar .reload {
+  right: calc(var(--right) + 14px);
+  bottom: 18px;
+  width: 92px;
+  height: 44px;
+  border-radius: 3px;
+  font-variant-numeric: tabular-nums;
+}
+#cellar .reload.low b {
+  color: #ff8b78;
+}
+#cellar .reload.busy b {
+  opacity: 0.35;
+}
+#cellar .other {
+  right: calc(var(--right) + 122px);
+  bottom: 24px;
+  width: 50px;
+  height: 50px;
+}
+#cellar .dress {
+  right: calc(var(--right) + 18px);
+  bottom: calc(86px + min(24vh, 100px));
+  width: 54px;
+  height: 54px;
+}
+#cellar .dress.now {
+  background: #c9301f99;
+}
+#cellar .act {
+  left: 50%;
+  bottom: 27%;
+  transform: translateX(-50%);
+  min-width: 132px;
+  height: 48px;
+  padding: 0 20px;
+  border-radius: 3px;
+  background: #0a0f13a6;
+  font-weight: 600;
+  overflow: hidden;
+}
+#cellar .act i {
+  position: absolute;
+  inset: 0;
+  background: #f1f4f23d;
+  transform: scaleX(0);
+  transform-origin: left;
+}
+#cellar .act span {
+  position: relative;
+}
+#cellar .act.mere {
+  background: none;
+  pointer-events: none;
+  font-weight: 500;
+  opacity: 0.85;
+}
+body:not(.touch) #cellar :is(.stick, .fire, .aim, .other, .dress) {
+  display: none;
+}
+body:not(.touch) #cellar .act:not(.mere) span::before {
+  content: 'E  ';
+  opacity: 0.6;
+}
+body.touch #cellar .act {
+  left: auto;
+  right: calc(var(--right) + 200px);
+  bottom: 92px;
+  transform: none;
+}
+
+/* before and after */
+#below {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 18px var(--right) 18px calc(var(--left) + 14px);
+  background: linear-gradient(90deg, #06090ce8, #06090cb0 36%, #06090c22 74%);
+}
+#below h1 {
+  font-size: min(15vh, 62px);
+}
+#below p {
+  max-width: 46ch;
+}
+#below .soft {
+  font-size: 14px;
+}
+#below .row {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  margin-top: 8px;
+}
+#below button.primary {
+  min-width: 190px;
+}
+#below .load {
+  width: 190px;
+  height: 3px;
+  background: #ffffff1f;
+}
+#below .load i {
+  display: block;
+  height: 100%;
+  background: var(--chalk);
+  transform-origin: left;
+  transform: scaleX(0);
+}
+#below .tally {
+  font-size: min(13vh, 46px);
+  line-height: 0;
+}
+#below .tally svg {
+  height: 1em;
+  overflow: visible;
+}
+#below .tally path {
+  fill: none;
+  stroke: var(--chalk);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+@media (max-height: 430px) {
+  #below {
+    gap: 7px;
+  }
+}
+
+/* something somebody wrote */
+#paper {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #000000a8;
+}
+#paper div {
+  width: min(430px, 60vw);
+  padding: 30px 32px 24px;
+  color: #26211a;
+  background: #cfc3a3 radial-gradient(ellipse at 20% 15%, #ded4b8 0, #cfc3a300 55%), #cfc3a3;
+  background-image: radial-gradient(ellipse 60% 40% at 85% 90%, #7a5a3466, #7a5a3400), radial-gradient(ellipse 30% 22% at 12% 82%, #5a231966, #5a231900), radial-gradient(ellipse at 25% 15%, #e2d8bd, #c6b995 80%);
+  font: 500 17px/1.5 Besley, serif;
+  transform: rotate(-1.2deg);
+  box-shadow: 0 14px 50px #000;
+}
+#paper button {
+  margin-top: 14px;
+  color: #26211a;
+  background: #26211a1c;
+  font: 600 14px/1 'Libre Franklin', sans-serif;
+}
+#veil {
+  position: fixed;
+  inset: 0;
+  background: #000;
+  pointer-events: none;
+  transition: opacity 1.4s;
+}
