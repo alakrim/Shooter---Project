@@ -7,7 +7,7 @@ Y up, the middle of the grip at the origin.
 """
 import os, pickle, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from flesh import *
+from limb import *
 import atlas
 
 work = sys.argv[1]
@@ -16,8 +16,6 @@ look = len(sys.argv) > 3
 t0 = time.time()
 kit.clear()
 parts = []
-unit = lambda v: np.asarray(v, float) / np.linalg.norm(v)
-game = lambda v: np.stack([-v[..., 0], v[..., 2], v[..., 1]], -1)
 
 
 def add(name, m, paint, tris, density=1.0, keep=None, group='', **kw):
@@ -25,63 +23,43 @@ def add(name, m, paint, tris, density=1.0, keep=None, group='', **kw):
 
 
 # --- hands ------------------------------------------------------------------------
-SHAPE = [('macrodetails', 'caucasian-male-young', 1), ('macrodetails', 'universal-male-young-averagemuscle-averageweight', 1)]
+L = Limb(work + '/arm.npz')
+D = np.pi / 180
+deg = lambda q: [tuple(a * D for a in b) for b in q]
 
 
-def hand(side, curls, thumb, wrist=(0, 0), spread=0.0):
-    """One arm from the elbow down. curls: bends of index, middle, ring, little
-    finger; thumb: (bend1, bend2, bend3, across). Returns a mesh in a frame of
-    its own: palm centre at the origin, fingers to +X, out of the palm +Y, index side +Z."""
-    V, F, G = human.body(SHAPE)
-    J = human.rig(V, F, G)
-    _, full = human.weights(len(V))
-    s = side.lower()
-    sign = 1 if s == 'l' else -1
-    kn = lambda q, k=1: J[f'{q}_0{k}_{s}'][0]
-    W = J['hand_' + s][0]
-    palm = -unit(np.cross(kn('index') - W, kn('pinky') - W) * sign)
-    ahead = unit((kn('middle') + kn('ring')) / 2 - W)
-    index = unit(kn('index') - kn('pinky'))
-    for q, bends in zip(('index', 'middle', 'ring', 'pinky'), curls):
-        # One hinge line for the whole finger: past a right angle its own direction no longer tells.
-        hinge = np.cross(J[f'{q}_01_{s}'][1] - J[f'{q}_01_{s}'][0], palm)
-        for k, a in enumerate(bends, 1):
-            n = f'{q}_0{k}_{s}'
-            V, J = human.bend(V, full, J, n, hinge, a, [f'{q}_0{i}_{s}' for i in range(k + 1, 4)])
-    # The thumb swings across the palm, then bends.
-    n = f'thumb_01_{s}'
-    kids = [f'thumb_0{i}_{s}' for i in (2, 3)]
-    V, J = human.bend(V, full, J, n, unit(np.cross(J[n][1] - J[n][0], palm)), thumb[3], kids)
-    for k, a in enumerate(thumb[:3], 1):
-        n = f'thumb_0{k}_{s}'
-        d = J[n][1] - J[n][0]
-        V, J = human.bend(V, full, J, n, np.cross(d, unit(-index + 0.35 * palm)), a, [f'thumb_0{i}_{s}' for i in range(k + 1, 4)])
-    fingers = [f'{q}_0{k}_{s}' for q in ('thumb', 'index', 'middle', 'ring', 'pinky') for k in '123']
-    # The wrist: towards the palm, towards the little finger. The arm moves, not the hand.
-    keep = sum(full[k] for k in ['hand_' + s, 'lowerarm_' + s] + fingers)
-    arm = full['lowerarm_' + s] + full['upperarm_' + s]
-    for axis, a in ((np.cross(ahead, palm), wrist[0]), (palm * sign, wrist[1])):
-        if a:
-            c, q = np.cos(a), np.sin(a)
-            p = V - W
-            r = p * c + np.cross(axis, p) * q + np.outer(p @ axis, axis) * (1 - c)
-            V = V + (r - p) * arm[:, None]
-    # Nothing further up the sleeve than anyone can see.
-    far = V[arm > 0.9]
-    up_ = unit(far[np.argsort(-np.linalg.norm(far - W, axis=1))[:40]].mean(0) - W)
-    deep = (V - W) @ up_
-    faces = [f for f in G['body'] if np.mean([keep[i] for i in F[f]]) > 0.35 and max(deep[i] for i in F[f]) < 0.105]
-    used = np.unique([i for f in faces for i in F[f]])
-    back = {int(o): i for i, o in enumerate(used)}
-    out = unit(np.cross(index, ahead) * sign)
-    frame = np.stack([ahead, out if out @ palm > 0 else -out, unit(index - ahead * (index @ ahead))])
-    centre = (kn('middle') + kn('ring')) / 2 - ahead * 0.02
-    joints = {k: frame @ (np.array(J[k][0]) - centre) for k in ['hand_' + s, 'lowerarm_' + s] + fingers}
-    tips = {q: frame @ (np.array(J[f'{q}_03_{s}'][1]) - centre) for q in ('thumb', 'index', 'middle', 'ring', 'pinky')}
-    m = Mesh((V[used] - centre) @ frame.T, [tuple(back[i] for i in F[f]) for f in faces], finger=sum(full[k] for k in fingers)[used], arm=arm[used])
-    # Where the elbow went with the wrist bent.
-    joints['elbow'] = joints['hand_' + s] + 0.25 * (frame @ up_)
-    return m, joints, tips
+def turned(ahead, palm, side):
+    """From the hand's own frame into the game's."""
+    x = unit(ahead)
+    y = unit(np.asarray(palm, float) - x * (np.asarray(palm, float) @ x))
+    return np.stack([x, y, np.cross(x, y) * (1 if side == 'R' else -1)], 1)
+
+
+def arm(name, side, ahead, palm, at, elbow, thumb, bends, most=None, held=None, spread=(0, 0, 0, 0), touch=None):
+    """ahead, palm: where the fingers and the palm look; elbow: the way the arm
+    goes from the wrist; held: a solid for the fingers to close on."""
+    R, at = turned(ahead, palm, side), np.asarray(at, float)
+    flip = np.linalg.det(R) < 0
+    bends = deg(bends)
+    if held is not None:
+        v, f = held
+        held = ((v - at) @ R, f[:, ::-1] if flip else f)
+        spread = list(spread)
+        bends = L.grip(held, bends, deg(most), np.array(spread) * D)
+        for q, to in (touch or {}).items():
+            i = QS.index(q)
+            x, left = L.reach(q, held, (np.asarray(to, float) - at) @ R, [*bends[i], spread[i] * D])
+            bends[i], spread[i] = tuple(x[:3]), x[3] / D
+            print(name, q, 'reaches to', round(float(left) ** 0.5, 2), 'mm, spread', round(spread[i]), flush=True)
+        print(name, 'closed at', [tuple(int(round(a / D)) for a in q) for q in bends], flush=True)
+    way, nail, t2, t3 = thumb
+    bones, ends = L.bones(bends, (np.asarray(way, float), np.asarray(nail, float), t2 * D, t3 * D), np.asarray(elbow, float) @ R, np.array(spread) * D)
+    v, f = L.pose(bones)
+    move = lambda q: np.asarray(q) @ R.T + at
+    m = Mesh(move(v), f[:, ::-1] if flip else f)
+    ends = {k: move(q) for k, q in ends.items()}
+    ends['wrist'] = move(L.W)
+    return m, ends, bones, R
 
 
 def living(m, joints, tips, side, seed):
@@ -186,37 +164,6 @@ def sleeve(m, joints, side, seed, start=0.055, radius=0.044):
     paint.lay(0.75 * step(0.3, 0.45, fbm(p, 26, 4, seed=seed + 9)) * step(start + 0.09, start + 0.02, l), 0x34120d, 0.6)
     paint.c *= (1 + 0.2 * fine)[:, None]
     return c, paint
-
-
-def place(m, joints, tips, ahead, palm, at, side):
-    """Turn a hand so that its fingers point along `ahead`, the palm looks along
-    `palm`, and move the middle of the palm to `at`."""
-    x = unit(ahead)
-    y = unit(np.asarray(palm, float) - x * (np.asarray(palm, float) @ x))
-    z = np.cross(x, y) * (1 if side == 'R' else -1)
-    R = np.stack([x, y, z], 1)
-    move = lambda q: np.asarray(q) @ R.T + at
-    if np.linalg.det(R) < 0:
-        m.f = m.f[:, ::-1]
-    m.v = move(m.v)
-    return m, {k: move(q) for k, q in joints.items()}, {k: move(q) for k, q in tips.items()}
-
-
-D = np.pi / 180
-
-
-def arm(name, side, curls, thumb, wrist, ahead, palm, at, seed, tris=1500, **kw):
-    m, j, t = hand(side, np.array(curls) * D, np.array(thumb) * D, np.array(wrist) * D)
-    # The source looks down -Y with z up; its hands are mirror images in game space.
-    m, j, t = place(m, j, t, ahead, palm, np.asarray(at, float), side)
-    e = unit(j['elbow'] - j['hand_' + side.lower()])
-    print(name, 'arm goes', e.round(2), 'fingers', np.round(unit(ahead), 2), flush=True)
-    m, paint = living(m, j, t, side, seed)
-    keep = np.clip(m.a['finger'], 0, 1) * 0.8
-    add(name, m, paint, tris, 1.3, keep=keep, group=name)
-    c, cp = sleeve(m, j, side, seed + 40, **kw)
-    add(name + '-sleeve', c, cp, 620, 0.62, group=name)
-    return m, j, t
 
 
 # --- the revolver ---------------------------------------------------------------------
@@ -413,30 +360,16 @@ def lamp():
     add('lamp', m, paint, 1300, 1.15, group='lamp', cage=0.006)
 
 
-# Fist round a grip, one finger at the trigger.
-grip = dict(curls=[(10, 48, 26), (58, 82, 40), (64, 84, 42), (70, 84, 42)], thumb=(-10, 28, 24, 58), wrist=(12, 56))
-arm('right', 'R', ahead=(0.04, -0.34, -0.94), palm=(-1, 0, 0.02), at=(0.0275, -0.010, 0.021), seed=3, **grip)
-revolver()
-# Thumb on the near side, fingers round the far one.
-hold = dict(curls=[(46, 36, 20), (50, 38, 22), (54, 38, 22), (58, 36, 20)], thumb=(4, 18, 14, 22), wrist=(8, 40))
-arm('left', 'L', ahead=(0.10, 0.02, -0.99), palm=(1, 0, 0.1), at=(-0.049, 0.03, -0.005), seed=11, **hold)
-lamp()
-# Under a fore-end: the wood lies in the palm, the thumb along its near side.
-under = dict(curls=[(24, 42, 26), (28, 44, 28), (32, 46, 28), (36, 46, 28)], thumb=(-4, 8, 10, 6), wrist=(12, 14))
-arm('under', 'L', ahead=(0.62, 0.38, -0.68), palm=(-0.05, 1, 0.05), at=(-0.004, -0.030, 0.012), seed=23, tris=1300, **under)
-print('sculpted', round(time.time() - t0, 1), [(p['name'], len(p['m'].f)) for p in parts], flush=True)
-if look:
-    # Seen the way the player will, from the side, and from the front.
-    # Blender looks with z up; game space is turned over for the pictures only.
-    off = dict(right=0, revolver=0, left=-0.36, lamp=-0.36, under=0.5)
-    v, f = kit.box((0.034, 0.30, 0.036), 0.012)
-    q = Mesh(np.stack([v[:, 0], v[:, 2] + 0.0, v[:, 1]], 1), f)
-    add('wood', q, Paint(len(q.v), 0x5b3a22, 0.5), 10, group='under')
-    for p in parts:
-        v = p['m'].v
-        p['m'].v = np.stack([v[:, 0] + off[p['group']], -v[:, 2], v[:, 1]], 1)
-    atlas.preview(parts, [((-0.16, -0.42, 0.17), (-0.17, 0.06, 0.02), 30, 3), ((-0.35, 0.18, 0.12), (0, 0.02, 0.02), 45, 4), ((0.32, 0.2, 0.1), (0, 0.02, 0.02), 45, 4), ((-0.70, 0.25, 0.1), (-0.36, 0.02, 0.0), 45, 4), ((0.40, -0.40, 0.22), (0.5, 0.02, 0.0), 40, 4), ((0.16, 0.12, 0.08), (0.5, 0.02, -0.02), 45, 4)], f'{work}/hands', size=(600, 400))
-    print('looked', round(time.time() - t0, 1))
-    sys.exit()
-atlas.finish(parts, size, f'{work}/hands', None, None, cage=0.008, reach=0.02, margin=6, ao=0.05)
-pickle.dump([dict(name=p['name'], group=p['group'], v=p['v'], f=p['f'], uv=p['uv'], n=p['n']) for p in parts], open(f'{work}/hands.pkl', 'wb'))
+def solid_of(m):
+    """Triangles of a mesh, for the fingers to feel."""
+    f = m.f
+    return m.v, np.concatenate([f[:, [0, 1, 2]], f[f[:, 2] != f[:, 3]][:, [0, 2, 3]]])
+
+
+def rod(r, length, squash=1.0):
+    v, f = kit.lathe([(0.0001, -length / 2), (r, -length / 2), (r, length / 2), (0.0001, length / 2)], 28)
+    v = np.asarray(v)
+    return solid_of(Mesh(np.stack([v[:, 0], v[:, 1] * squash, v[:, 2]], 1), [tuple(q) if len(q) == 4 else tuple(q) + (q[-1],) for q in f]))
+
+
+# --- all of it -----------------------------------------------------------------------
