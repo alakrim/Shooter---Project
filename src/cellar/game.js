@@ -115,6 +115,7 @@ export async function cellar({ leave }) {
   // --- the loop
   let slow = 0,
     frames = 0
+  let stopped = false
   const world = {
     enter() {
       view.scale = kept.scale ?? 1
@@ -123,6 +124,7 @@ export async function cellar({ leave }) {
       view.resize(innerWidth, innerHeight, stageRenderer().getPixelRatio())
     },
     step(dt) {
+      if (stopped) return
       clock += dt
       if (phase === 'above') {
         s.time += dt
@@ -398,15 +400,20 @@ export async function cellar({ leave }) {
   world.resize()
   // For tests: the state, and time that passes without a picture.
   window.cellarGame = {
+    // Time only passes when it is told to.
+    set stopped(v) { stopped = v },
     controls, look, world, begin, hud, sound,
     get s() { return s },
     get view() { return view },
     get phase() { return phase },
     pass(seconds, each) {
+      const was = stopped
+      stopped = false
       for (let t = 0; t < seconds; t += 1 / 60) {
         world.step(1 / 60)
         each?.(t)
       }
+      stopped = was
     },
   }
 }

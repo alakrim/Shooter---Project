@@ -4,6 +4,9 @@ Two arms, the ordnance revolver and the lamp. Each arm is sculpted, painted and
 made light once, in one grip, and then carried into all the others (grips.py).
 Game space straight away: muzzle to -Z, Y up, the middle of the grip at the origin.
   -> <work>/hands.pkl, hands-colour.png, hands-normal.png
+
+python hands.py <work> right.bolt,left.shell does only those grips again, on the
+skin that is already painted. A few seconds instead of minutes.
 """
 import os, pickle, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -11,7 +14,8 @@ from grips import *
 import atlas
 
 work = sys.argv[1]
-size = int(sys.argv[2]) if len(sys.argv) > 2 else 1024
+again = sys.argv[2].split(',') if len(sys.argv) > 2 and not sys.argv[2].isdigit() else None
+size = int(sys.argv[2]) if len(sys.argv) > 2 and not again else 1024
 t0 = time.time()
 kit.clear()
 parts = []
@@ -316,18 +320,20 @@ class Carried:
                 some = [q[1] for q in t.find_n(Vector(v[i]), 200)]
                 rest[i] = min((fine.a['rest'][q] for q in some), key=lambda r: np.linalg.norm(r - home))
         self.c, self.k, _ = L.spots(REST[0], REST[1], rest)
-        self.off = 0
-        at, n = self.on(base)
+        at, n = self.on((self.c, self.k), base)
         self.off = ((v - at) * n).sum(1)
-        print('  tied', len(v), 'points,', len(lost), 'to the right finger,', len(far), 'doubtful, off by', np.round(1000 * np.percentile(np.linalg.norm(v - self.to(base), axis=1), (50, 95, 100)), 2).tolist(), 'mm', flush=True)
+        print('  tied', len(v), 'points,', len(lost), 'to the right finger,', len(far), 'doubtful, off by', np.round(1000 * np.percentile(np.linalg.norm(v - self.to((self.c, self.k, self.off), base), axis=1), (50, 95, 100)), 2).tolist(), 'mm', flush=True)
 
-    def on(self, m):
-        n = (m.normals()[self.c] * self.k[..., None]).sum(1)
-        return (m.v[self.c] * self.k[..., None]).sum(1), n / np.linalg.norm(n, axis=1, keepdims=True)
+    @staticmethod
+    def on(tie, m):
+        c, k = tie[:2]
+        n = (m.normals()[c] * k[..., None]).sum(1)
+        return (m.v[c] * k[..., None]).sum(1), n / np.linalg.norm(n, axis=1, keepdims=True)
 
-    def to(self, m):
-        at, n = self.on(m)
-        return at + n * self.off[:, None]
+    @staticmethod
+    def to(tie, m):
+        at, n = Carried.on(tie, m)
+        return at + n * tie[2][:, None]
 
 
 def shade(v, n, solids, far=0.05, rays=56):
@@ -372,7 +378,33 @@ def around(name):
 
 
 # --- all of it -----------------------------------------------------------------------
-only = os.environ.get('POSES', '').split(',') if os.environ.get('POSES') else None
+frame = lambda got: (got[3] @ got[2]['fore'][0], got[1]['wrist'])
+
+
+def grips(q, name):
+    """One more grip for a skin that knows where it belongs."""
+    got = G.pose(name)
+    M, w = frame(got)
+    M0, w0 = q['frame']
+    f = q['f']
+    v = np.concatenate([Carried.to(q['tie'], got[0]), (q['wool'] - w0) @ (M @ np.linalg.inv(M0)).T + w])
+    n = kit.normals(v, [tuple(a) for a in f])
+    # Shade from the thing in the hand, the hand itself and the cuff.
+    o = shade(v, n, around(name) + [(v, f)])
+    R = got[3] @ np.diag([1, 1, np.sign(np.linalg.det(got[3]))])
+    q['poses'][name.split('.')[1]] = dict(v=(v - got[4]) @ R, n=n @ R, shade=o, at=got[4], R=R)
+    print('  ', name, 'light', round(float(o.mean()), 2), round(time.time() - t0, 1), flush=True)
+
+
+if again:
+    out = pickle.load(open(f'{work}/hands.pkl', 'rb'))
+    G.tin = out['tin']
+    for name in again:
+        grips(out['sides'][name.split('.')[0]], name)
+    pickle.dump(out, open(f'{work}/hands.pkl', 'wb'))
+    print('done', round(time.time() - t0, 1), flush=True)
+    sys.exit()
+
 parts += pistol.pistol()
 for p in parts:
     p['by'] = ('right',)
@@ -386,30 +418,12 @@ worn('left', base['left'], 2)
 print('sculpted', round(time.time() - t0, 1), [(p['name'], len(p['m'].f)) for p in parts], flush=True)
 atlas.finish(parts, size, f'{work}/hands', None, None, cage=0.008, reach=0.012, margin=8, ao=0.05)
 by = {p['name']: p for p in parts}
-plain = lambda p: dict(name=p['name'], group=p['group'], v=p['v'], f=p['f'], uv=p['uv'], n=p['n'])
-out = dict(things=[plain(p) for p in parts if p['group'] not in base], sides={})
+out = dict(things=[dict(name=p['name'], group=p['group'], v=p['v'], f=p['f'], uv=p['uv'], n=p['n']) for p in parts if p['group'] not in base], tin=G.tin, sides={})
 for side, names in (('right', RIGHT), ('left', LEFT)):
     skin, wool = by[side], by[side + '-sleeve']
     tied = Carried((skin['v'], skin['f']), skin['m'], base[side][0])
-    frame = lambda got: (got[3] @ got[2]['fore'][0], got[1]['wrist'])
-    M0, w0 = frame(base[side])
-    f = np.concatenate([skin['f'], wool['f'] + len(skin['v'])])
-    poses = {}
+    q = out['sides'][side] = dict(f=np.concatenate([skin['f'], wool['f'] + len(skin['v'])]), uv=np.concatenate([skin['uv'], wool['uv']]), tie=(tied.c, tied.k, tied.off), wool=wool['v'], frame=frame(base[side]), poses={})
     for what in names:
-        name = f'{side}.{what}'
-        if only and what not in only and what not in ('revolver', 'lamp'):
-            continue
-        got = G.pose(name)
-        M, w = frame(got)
-        v = np.concatenate([tied.to(got[0]), (wool['v'] - w0) @ (M @ np.linalg.inv(M0)).T + w])
-        n = kit.normals(v, [tuple(q) for q in f])
-        # Shade from the thing in the hand, the hand itself and the cuff.
-        k = len(skin['v'])
-        o = shade(v, n, around(name) + [(v, f)])
-        R = got[3] @ np.diag([1, 1, np.sign(np.linalg.det(got[3]))])
-        poses[what] = dict(v=(v - got[4]) @ R, n=n @ R, shade=o, at=got[4], R=R)
-        l0, l = (np.linalg.norm(q[f[:, 0]] - q[f[:, 1]], axis=1) for q in (poses[names[0]]['v'], poses[what]['v']))
-        print('  ', name, 'stretched', round(float((l / np.maximum(l0, 1e-4)).max()), 1), 'light', round(float(o.mean()), 2), round(time.time() - t0, 1), flush=True)
-    out['sides'][side] = dict(f=f, uv=np.concatenate([skin['uv'], wool['uv']]), skin=len(skin['f']), poses=poses)
+        grips(q, f'{side}.{what}')
 pickle.dump(out, open(f'{work}/hands.pkl', 'wb'))
 print('done', round(time.time() - t0, 1), flush=True)

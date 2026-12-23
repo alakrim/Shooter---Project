@@ -5,5 +5,5 @@ exports.go = (js) => `(() => { const g = window.cellarGame, s = g.s, p = s.p, c 
   const look = (x, z, yaw, pitch = 0) => { Object.assign(p, { x, z, vx: 0, vz: 0 }); c.yaw = yaw; c.pitch = pitch; view.held.set = false; };
   const pull = (sec = 0.05) => { c.fire = true; g.pass(sec); c.fire = false; };
   const quiet = () => { s.queue.length = 0; s.until = 1e9; s.phase = 'quiet'; s.fear.next = s.fear.omen = 1e9; s.fear.search = s.fear.act = s.nine = null };
-  const clean = () => { g.view.post.uGrain.value = 0.02; document.querySelector('#cellar').classList.add('away') };
+  const clean = () => { g.stopped = true; g.view.post.uGrain.value = 0.02; document.querySelector('#cellar').classList.add('away') };
   ${js} })()`

@@ -95,12 +95,12 @@ export function createWorks(piece) {
         [up, back] = q >= 0 ? l.bolt(q) : after(t)
       bolt.rotation.z = up * 1.48
       bolt.position.z = back * 0.08
-      // The hand goes with the knob, but turns less than it.
+      // The hand goes with the knob but does not turn with it: the arm stays below.
       const a = -0.877 + up * 1.48
       g.right[0] = 0.0572 * Math.cos(a) - 0.0366
       g.right[1] = 0.0572 * Math.sin(a) + 0.044
       g.right[2] = back * 0.08
-      g.right[5] = up * 0.55
+      g.right[5] = up * -0.3
       g.grip = q >= 0 ? q > l.hold[0] && q < l.hold[1] : t > 0.13 && t < 1.0
       if (!g.grip) g.right.fill(0)
       g.rock = q >= 0 ? 0 : bump(0.27, 0.45, 0.8, 1.05, t)
