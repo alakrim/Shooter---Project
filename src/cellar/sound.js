@@ -82,7 +82,7 @@ const treads = {
   nine: null,
 }
 
-export function createSound() {
+export function createSound(one = null) {
   let ctx = null,
     master, end_, outside, inside, ears, hall, room_, dry, ring, breath, note, live = false, s = null
   const voices = new Set(),
@@ -205,7 +205,11 @@ export function createSound() {
   // What the comrade does sounds from where he stands. Metal is high, boots are low.
   let theirs = null
   const boots = new Set(['step', 'wet', 'drop'])
+  // Two halves of one screen share the loudspeaker: each sounds only for what is
+  // nearer to its own man, and the first one keeps the house going.
+  const elsewhere = (at) => one && at && s.men.length > 1 && (theirs || hypot(at.x - s.men[1 - s.p.id].x, at.z - s.men[1 - s.p.id].z) < hypot(at.x - s.p.x, at.z - s.p.z))
   function play(name, o = {}) {
+    if (one && (theirs || (!o.loop && elsewhere(o.at)))) return null
     if (o.own && theirs) o = { ...o, own: false, at: { x: theirs.x, y: boots.has(name) ? -1.5 : theirs.down ? -1.2 : -0.3, z: theirs.z }, gain: (o.gain ?? 1) * 1.25, wet: (o.wet ?? 0.5) + 0.25, head: true }
     const takes = cues?.[name]
     if (!ctx || !bank || !takes || !live || voices.size >= (o.vital ? 36 : 26)) return null
@@ -741,24 +745,25 @@ export function createSound() {
       a = random() * 2 * PI,
       room = roomAt(p.x, p.z),
       damp = ['wash', 'drain'].includes(room?.skin)
+    const second = one && !one.lead
     const about = (r, y = 0.8) => ({ x: p.x + sin(a) * r, y, z: p.z - cos(a) * r })
-    if (clock > drip) {
+    if (clock > drip && !second) {
       play('drip', { at: about(between(2, 8), -1.4), gain: damp ? 1.3 : 0.8, wet: 1.3 })
       drip = clock + (damp ? between(0.5, 2.4) : between(2.5, 11))
     }
-    if (clock > pipe) {
+    if (clock > pipe && !second) {
       play('pipe', { at: about(between(5, 12), 1.2), gain: 0.55, rate: between(0.7, 1.05), wet: 1.4 })
       pipe = clock + between(16, 46)
     }
-    if (clock > groan) {
+    if (clock > groan && !second) {
       play('groan', { gain: 0.6, rate: between(0.75, 1.05), wet: 1.2 })
       groan = clock + between(24, 60)
     }
-    if (clock > rat) {
+    if (clock > rat && !second) {
       play('rat', { at: about(between(4, 9), -1.5), gain: 0.9, wet: 0.9 })
       rat = clock + between(35, 90)
     }
-    if (clock > far) {
+    if (clock > far && !second) {
       if (s.tone) play('far', { gain: 0.55, rate: between(0.85, 1), wet: 1.7 })
       far = clock + between(60, 150)
     }
@@ -769,16 +774,16 @@ export function createSound() {
         delete loops[name]
       }
     }
-    want('air', true, () => play('air', { loop: true, gain: airy, wet: 0, vital: true, vary: 0, fade: 1.2 }))
-    want('bad', true, () => play('bad', { loop: true, gain: 0.001, wet: 0.2, vital: true, vary: 0 }))
-    want('engine', s.power && clock > engineAt, () => play('running', { at: spot(engine), loop: true, gain: 0.75, wet: 0.9, vital: true, vary: 0, fade: 0.8 }))
+    want('air', !second, () => play('air', { loop: true, gain: airy, wet: 0, vital: true, vary: 0, fade: 1.2 }))
+    want('bad', !second, () => play('bad', { loop: true, gain: 0.001, wet: 0.2, vital: true, vary: 0 }))
+    want('engine', !second && s.power && clock > engineAt, () => play('running', { at: spot(engine), loop: true, gain: 0.75, wet: 0.9, vital: true, vary: 0, fade: 0.8 }))
     if (!s.power) engineAt = clock + 3.7
-    want('hoist', s.lift === 'coming', () => play(map.fall ? 'trickle' : 'hoist', { at: spot(cage, 1.5), loop: true, gain: 0.3, wet: 0.9, vital: true, vary: 0, fade: 0.8 }))
+    want('hoist', !second && s.lift === 'coming', () => play(map.fall ? 'trickle' : 'hoist', { at: spot(cage, 1.5), loop: true, gain: 0.3, wet: 0.9, vital: true, vary: 0, fade: 0.8 }))
     // What you hold sings while it burns, and what you burnt goes on burning.
     want('flame', clock - lit_ < 0.16 && !s.over, () => play('flame', { own: true, loop: true, gain: 1, wet: 0.9, vital: true, vary: 0, fade: 0.05 }))
     if (s.men.length > 1) {
       const o = s.men[1 - p.id]
-      want('fire', clock - his < 0.16 && !s.over, () => play('flame', { at: o, loop: true, gain: 1.2, wet: 0.9, vital: true, vary: 0, fade: 0.05 }))
+      want('fire', !one && clock - his < 0.16 && !s.over, () => play('flame', { at: o, loop: true, gain: 1.2, wet: 0.9, vital: true, vary: 0, fade: 0.05 }))
       // On the floor he can be found by ear.
       if (o.down && !o.out && clock > moan && !s.over) {
         play(random() < 0.6 ? 'breath' : 'hurt', { at: { x: o.x, y: -1.2, z: o.z }, gain: between(0.9, 1.4), rate: between(0.72, 0.86), wet: 0.6, head: true })
@@ -795,7 +800,7 @@ export function createSound() {
     }
     // The guns behind the horizon. The flash comes first, if you can see it.
     const g = guns(s.time)
-    if (g.n >= 0 && g.n !== salvo) {
+    if (g.n >= 0 && g.n !== salvo && !second) {
       salvo = g.n
       const open_ = room?.sky || room?.windows || room?.open
       play('front', { gain: open_ ? 1.5 : 0.35, wet: open_ ? 0.6 : 1, delay: 2.6, rate: between(0.85, 1.05), vital: true })
@@ -811,7 +816,7 @@ export function createSound() {
     loops.air?.near.gain.setTargetAtTime(airy * (s.phase === 'silence' ? 0.12 : 1 - 0.3 * threat), t, 0.9)
     // The note is in every wall and loudest where it comes from.
     const w = whence(s, machine.x, machine.z)
-    note.gain.setTargetAtTime(s.tone && !s.over ? 0.006 + 0.16 / (1 + (w.d / 4) ** 1.7) : 0, t, s.tone ? 0.5 : 0.015)
+    note.gain.setTargetAtTime(s.tone && !s.over && !second ? 0.006 + 0.16 / (1 + (w.d / 4) ** 1.7) : 0, t, s.tone ? 0.5 : 0.015)
     note.cut.setTargetAtTime(240 + 2200 / (1 + w.d * 0.22), t, 0.5)
     note.side.setTargetAtTime(clamp(sin(atan2(w.x - p.x, p.z - w.z) - p.yaw) * 0.7, -0.8, 0.8), t, 0.12)
   }

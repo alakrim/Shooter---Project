@@ -14,9 +14,9 @@ import { icon } from './icons.js'
 import { manNames, muster, observed, planFor, resize, squadNames } from './orders.js'
 import { Planner } from './planner.js'
 import { onLeave, prepareWorld, quit, start } from './play.js'
-import { by, watch } from './pad.js'
+import { ask, by, drive, watch } from './pad.js'
 import { Relief } from './relief.js'
-import { enable, friend, knock } from './room.js'
+import { enable, friend, knock, sit } from './room.js'
 import { Bench } from './bench.js'
 import { createMenuBackdrop } from './backdrop.js'
 import { maps, records } from './cellar/kept.js'
@@ -24,7 +24,7 @@ import { loadArmy } from './army.js'
 import { weapon, weaponIndex, issue } from './arsenal.js'
 import { audio } from './sound.js'
 import { show, stageRenderer } from './stage.js'
-import { $, button, dialog, el, remember, settings, sure } from './ui.js'
+import { $, button, dialog, el, remember, seated, settings, sure } from './ui.js'
 import { language, languages, later, onLanguage, speak, t } from './words.js'
 
 for (const node of document.querySelectorAll('[data-icon]')) node.innerHTML = icon(node.dataset.icon)
@@ -91,6 +91,7 @@ let chosen = 'war',
   // Set once there is a way to reach somebody else.
   coop = null
 function title() {
+  if (seated) return screen('')
   screen('title')
   const c = hub.campaign
   $('#where').textContent = t('Black Ridge, Picardy. November 1917.')
@@ -479,6 +480,12 @@ const together = {
   plan: () => ({ plan: battle.plans.bases.orders, size: battle.perSide }),
   field: () => prepareWorld(true),
   quit,
+  home: () => title(),
+  // Nothing of ours in the way of what comes now.
+  clear() {
+    screen('')
+    show(null)
+  },
   cellar: ({ map, pair }) => below(map, pair),
   battle(msg, socket, done) {
     audio.init()
@@ -495,8 +502,8 @@ function meet(port) {
   coop = friend
   if (!$('#title').hidden) title()
 }
-if (door) meet(null)
-if (location.origin === 'https://appassets.androidplatform.net') {
+if (door && !seated) meet(null)
+if (!seated && location.origin === 'https://appassets.androidplatform.net') {
   window.addEventListener('message', (e) => {
     if (e.data === 'ashline-lan' && e.ports.length === 1) meet(e.ports[0])
   })
@@ -524,4 +531,10 @@ function guest() {
 }
 void fit
 title()
-if (door === 'guest') guest()
+if (seated) {
+  // Half a page: both.js holds the other half and hands out the controllers.
+  const n = location.hash === '#seat=1' ? 1 : 0,
+    { pads, far, say, over, sit: down } = parent.ashlineSeats
+  n ? drive(far) : ask(pads)
+  down(n, sit(together, { first: !n, say: (text) => say(n, text), over }))
+} else if (door === 'guest') guest()

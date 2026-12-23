@@ -10,7 +10,7 @@ import { waiting } from './staff.js'
 import { icon } from './icons.js'
 import { sections } from './campaign.js'
 import { show, stageRenderer } from './stage.js'
-import { button, dialog, el, settings, sure } from './ui.js'
+import { button, dialog, el, seated, settings, sure } from './ui.js'
 import { receive } from './protocol.js'
 import { World } from './world.js'
 import {
@@ -42,7 +42,7 @@ import {
 import { footfall } from './stride.js'
 import { height } from './ground.js'
 import { audio } from './sound.js'
-import { by, pad, plays } from './pad.js'
+import { by, kind, pad, plays } from './pad.js'
 import { Mud } from './mud.js'
 
 const $ = (q) => document.querySelector(q),
@@ -200,9 +200,9 @@ function pause() {
     el('h2', net ? t('The battle goes on') : t('Paused')),
     el(
       'p',
-      by.pad
+      kind() === 'pad'
         ? t('Left stick walks, press it to run. {rt} fires, {lt} aims, {x} reloads, {b} crouches, {y} changes the soldier. {rb} throws a grenade, {lb} smoke. {back} opens the map.', Object.fromEntries(['rt', 'lt', 'x', 'b', 'y', 'rb', 'lb', 'back'].map((n) => [n, pad.letter(n)])))
-        : by.touch
+        : kind() === 'glass'
         ? t('Left thumb walks, push it all the way up to run. Right thumb looks. Hold the red button to fire and slide on it to follow a target.')
         : t('W A S D to walk, Shift to run, mouse to look and fire, right click to aim. C crouches, R reloads, F throws a grenade, G smoke, M opens the map.'),
     ),
@@ -391,10 +391,12 @@ document.addEventListener('keyup', (e) => {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) pause()
 })
-window.addEventListener('blur', pause)
+if (!seated) window.addEventListener('blur', pause)
 
 // The controller. In the pause menu and on the map it moves the menus instead.
 plays({
+  name: 'battle',
+  facts: () => ({ blow: !$('#blow').hidden }),
   live: () => active && !paused && !reading && s.winner === -1,
   // The map is put away with the button that took it out.
   away: () => reading && (closeMap(), true),
@@ -415,7 +417,7 @@ plays({
 
 function tick() {
   if (pad.ly < 0.55) dash = false
-  input.sprint = stickRun || dash || keys.has('ShiftLeft') || keys.has('ShiftRight')
+  input.sprint = stickRun || dash || pad.run || keys.has('ShiftLeft') || keys.has('ShiftRight')
   input.x = stickX + Number(keys.has('KeyD')) - Number(keys.has('KeyA')) + pad.lx
   input.z = stickZ + Number(keys.has('KeyW')) - Number(keys.has('KeyS')) + pad.ly
   if (keys.has('ArrowRight')) look(17, 0)

@@ -10,6 +10,8 @@ const shapes = {
   lamp: '!M8 11h11v16H8zM10.5 11V7.5a3 3 0 0 1 6 0V11M13.5 15.2a3.8 3.8 0 1 0 .01 0M22.5 15l5-2M22.5 19h5.5M22.5 23l5 2',
   dressing: '!M5 10h22v13H5zM5 14h22M16 14v9M10.5 18.5h2M19.5 18.5h2',
   other: '!M4 12h21l-5-5M28 20H7l5 5',
+  reload: '!M25 11A10.5 10.5 0 1 0 26.5 17M26 4v8h-8',
+  swap: '!M11 8a3.6 3.6 0 1 0 .01 0M4 26c0-9 14-9 14 0M20 9h8l-3-3m3 3-3 3M28 17h-8',
   duck: '!M20 5a2 2 0 1 0 .01 0M16 11l-7 8h11l3 10M10 19l3 8H4M15 13l5 3 7-4',
 }
 // Four that came with the new front page.

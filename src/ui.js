@@ -1,4 +1,6 @@
 // The few pieces every screen is made of.
+// One of two games on one page: it has no screen of its own to go back to.
+export const seated = window.parent !== window
 export const $ = (q) => document.querySelector(q)
 export const esc = (t) =>
   String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch])
