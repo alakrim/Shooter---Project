@@ -782,6 +782,17 @@ export async function createDead(renderer, progress) {
       }
       for (let i = flying.length - 1; i >= 0; i--) if (!fly(flying[i], dt)) flying.splice(i, 1)
     },
+    clear() {
+      for (const f of [...active.values(), ...still.values()]) drop(f)
+      active.clear()
+      still.clear()
+      while (flying.length) fly(flying.pop(), 99)
+    },
+    // Where his hips came to rest.
+    where(id) {
+      const f = active.get(id)
+      return f?.fresh ? f.pose.p[B.pelvis] : null
+    },
     // Where the bullets look for him: the bones that were drawn last.
     anatomy(u) {
       const f = active.get(u.id)

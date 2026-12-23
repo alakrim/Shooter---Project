@@ -7,6 +7,7 @@ import { loadHouse, visible } from './house.js'
 import { furnish } from './room.js'
 import { createDead } from './dead.js'
 import { createHands } from './hands.js'
+import { createFx } from './fx.js'
 
 // What you see down there. The rules live in sim.js; this only looks at them.
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
@@ -57,6 +58,8 @@ export async function createView(renderer, progress) {
   ])
   scene.add(house.group, room.group, dead.group)
   camera.add(hands.group)
+  const fx = createFx()
+  scene.add(fx.group)
 
   // --- the lamp
   const lamp = new T.SpotLight(0xffe2b8, 0, 30, 0.56, 0.35, 2)
@@ -87,7 +90,7 @@ export async function createView(renderer, progress) {
   const p3 = new T.Vector3(),
     dir = new T.Vector3()
   const view = {
-    scene, camera, house, room, dead, hands, lamp, bounce, post, held, rooms: new Set(), scale: 1, wide: 1, far: 5, near: 1, aim: 0, down: 0, jolt: { x: 0, y: 0, vx: 0, vy: 0 },
+    scene, camera, house, room, dead, hands, fx, lamp, bounce, post, held, rooms: new Set(), scale: 1, wide: 1, far: 5, near: 1, aim: 0, down: 0, jolt: { x: 0, y: 0, vx: 0, vy: 0 },
     resize(w, h, ratio) {
       camera.aspect = w / h
       view.fov = clamp(62 - (w / h - 1.4) * 9, 50, 74)
@@ -144,7 +147,14 @@ export async function createView(renderer, progress) {
       const on = lampAt(s) * (0.94 + 0.06 * Math.sin(now * 23) * Math.sin(now * 7.3)) * (s.p.cell < 0.2 && Math.sin(now * 31) + Math.sin(now * 13.7) > 1.55 ? 0.35 : 1)
       view.on = on
       // The eye settles on what is lit.
-      view.wide += (clamp(0.62 + view.far * 0.13, 0.66, 1.9) - view.wide) * (1 - Math.exp(-dt * 3))
+      let want = clamp(0.62 + view.far * 0.13, 0.66, 1.9)
+      for (const u of s.dead) {
+        const dx = u.x - s.p.x,
+          dz = u.z - s.p.z,
+          d = Math.hypot(dx, dz)
+        if (d < 7 && (dx * dir.x + dz * dir.z) / Math.max(d, 0.1) > 0.93) want = Math.min(want, 0.2 + d * 0.13)
+      }
+      view.wide += (want - view.wide) * (1 - Math.exp(-dt * 3.4))
       lamp.intensity = 120 * on * view.wide
       const far = ray(lamp.position.x, lamp.position.y, lamp.position.z, dir.x, dir.y, dir.z, 14, s.doors, true)
       const box = hit.box
@@ -172,9 +182,23 @@ export async function createView(renderer, progress) {
       view.rooms = seen
       room.show(s, seen, camera)
     },
+    hear(events, s) {
+      dead.hear(events, s)
+      hands.hear(events)
+      fx.hear(events, s, view)
+    },
+    clear() {
+      dead.clear()
+      hands.reset()
+      fx.clear()
+      Object.assign(view.jolt, { x: 0, y: 0, vx: 0, vy: 0 })
+      held.set = false
+      view.down = view.aim = 0
+    },
     // Everything that moves by itself.
     update(s, dt) {
       dead.update(s, dt, camera.position, view.rooms)
+      fx.update(s, dt, view)
     },
     draw(r, s) {
       post.uTime.value = s.time % 60

@@ -80,10 +80,9 @@ export async function cellar({ leave }) {
   // A room to look at behind the words.
   function idle() {
     s = create(11)
-    view.dead.clear?.()
+    view.clear()
     Object.assign(s.p, { x: 13.5, z: 9.5, yaw: 0.6 })
     Object.assign(look, { yaw: s.p.yaw, pitch: -0.05, x: s.p.x, z: s.p.z, bob: 0 })
-    view.held.set = false
   }
 
   try {
@@ -133,8 +132,7 @@ export async function cellar({ leave }) {
         if (phase === 'live') {
           controls.drag = drag()
           advance(s, controls.read())
-          view.dead.hear(s.events, s)
-          view.hands.hear(s.events)
+          view.hear(s.events, s)
           for (const e of s.events) happen(e)
         } else advance(s, { yaw: s.p.yaw, pitch: s.p.pitch })
       }
@@ -293,16 +291,12 @@ export async function cellar({ leave }) {
     dark(true, 0.35)
     setTimeout(() => {
       s = create()
-      view.dead.clear?.()
+      view.clear()
       s.anatomy = (u) => view.dead.anatomy(u)
       Object.assign(controls, { yaw: s.p.yaw, pitch: 0 })
       controls.let()
       from = null
       left = 0
-      Object.assign(view.jolt, { x: 0, y: 0, vx: 0, vy: 0 })
-      view.held.set = false
-      view.down = 0
-      view.hands.reset()
       hud.clear()
       hud.root.hidden = false
       hud.root.classList.remove('away')
@@ -336,7 +330,7 @@ export async function cellar({ leave }) {
           crawler: 'You did not look up.', stoker: 'The stoker was still on shift.', matron: 'You looked away from Sister Agathe.',
         }
         const mark = el('div', '', 'tally')
-        mark.innerHTML = tally(Math.max(1, s.round))
+        if (s.round) mark.innerHTML = tally(s.round)
         page.replaceChildren(
           el('h1', how === 'dead' ? 'You stay down there' : how === 'done' ? 'It is quiet now' : 'You came back up'),
           mark,
@@ -367,5 +361,17 @@ export async function cellar({ leave }) {
   idle()
   show(world)
   world.resize()
-  window.cellarGame = { get s() { return s }, get view() { return view }, controls, look, get phase() { return phase }, begin, happen }
+  // For tests: the state, and time that passes without a picture.
+  window.cellarGame = {
+    controls, look, world, begin, hud,
+    get s() { return s },
+    get view() { return view },
+    get phase() { return phase },
+    pass(seconds, each) {
+      for (let t = 0; t < seconds; t += 1 / 60) {
+        world.step(1 / 60)
+        each?.(t)
+      }
+    },
+  }
 }
