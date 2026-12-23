@@ -382,9 +382,10 @@ export async function createHands() {
       const back = on * (0.16 + 0.5 / (0.8 + far * 0.55))
       shared.uSpill.value.setRGB(1, 0.86, 0.68).multiplyScalar(back * 2.6 + 0.012)
       if (flash > 0) {
-        shared.uSpill.value.r += flash * 2.6
-        shared.uSpill.value.g += flash * 1.7
-        shared.uSpill.value.b += flash * 0.9
+        const k = was.id === 'flame' ? 0.32 : 1
+        shared.uSpill.value.r += flash * 2.6 * k
+        shared.uSpill.value.g += flash * 1.7 * k
+        shared.uSpill.value.b += flash * 0.9 * k
       }
     },
   }

@@ -145,7 +145,6 @@
 #cellar .purse b {
   font: 700 21px/1.1 Besley, serif;
   color: var(--brass);
-  font-variant-numeric: tabular-nums;
 }
 #cellar .ticks {
   position: absolute;
@@ -356,7 +355,7 @@
   display: none;
 }
 #cellar .act.mere {
-  background: none;
+  background: #0b0e1299;
   pointer-events: none;
   font-weight: 500;
   opacity: 0.85;
