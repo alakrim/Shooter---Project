@@ -992,7 +992,33 @@ progress {
 .money {
   white-space: nowrap;
 }
+#menu .row {
+  justify-content: flex-start;
+}
 @media (max-width: 760px) {
+  #title header {
+    gap: 8px;
+  }
+  #where {
+    padding-left: 8px;
+    font-size: 12px;
+  }
+  #extras {
+    gap: 4px;
+  }
+  #extras .tongues {
+    margin-right: 0;
+  }
+  #extras .tongues button {
+    padding: 0 8px;
+    font-size: 12.5px;
+  }
+  #menu .row button {
+    padding: 0 14px;
+  }
+  #menu .row button.primary {
+    font-size: 17px;
+  }
   #hub header {
     padding-inline: calc(var(--left) - 8px) 8px;
     gap: 4px;

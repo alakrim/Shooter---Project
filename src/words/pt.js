@@ -274,7 +274,7 @@ export const pt = {
   'runner, {n} s': 'estafeta, {n} s',
   'waiting for you': 'esperam você',
   'Jammed': 'Travada',
-  'Too hot': 'Muito quente',
+  'Too hot': 'Quente',
   'Loading': 'Carregando',
   'Zero in {n}': 'Hora H em {n}',
   'Your squad is gone': 'Sua esquadra caiu',
