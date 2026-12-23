@@ -1,5 +1,7 @@
 import './style.css'
 import './tactics.css'
+import './screens.css'
+import { createMenuBackdrop } from './backdrop.js'
 import { benchmark } from './benchmark.js'
 import { overviewFrame, pixel, groundPoint, shade, mapTilt } from './recon.js'
 import { makeTable } from './table.js'
@@ -29,7 +31,6 @@ import {
 } from './tactics.js'
 
 audio.prepare()
-document.querySelector('#benchmark').onclick = benchmark
 
 const $ = (q) => document.querySelector(q)
 const esc = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch])
@@ -43,34 +44,47 @@ const map = $('#map'),
   modal = $('#modal')
 
 document.querySelectorAll('[data-icon]').forEach((i) => (i.innerHTML = icon(i.dataset.icon)))
-const soundButton = () => ($('#sound').innerHTML = icon(audio.enabled ? 'sound' : 'mute'))
+const soundButton = () => {
+  const glyph = icon(audio.enabled ? 'sound' : 'mute')
+  for (const id of ['#sound', '#front-sound', '#zombie-sound']) {
+    const el = $(id)
+    if (el) el.innerHTML = glyph
+  }
+}
 soundButton()
-$('#sound').onclick = () => {
-  audio.toggle()
-  soundButton()
+for (const id of ['#sound', '#front-sound', '#zombie-sound']) {
+  const el = $(id)
+  if (el) {
+    el.onclick = () => {
+      audio.toggle()
+      soundButton()
+    }
+  }
 }
 
-$('#help').onclick = () => {
+function openManual() {
   modal.innerHTML =
-    '<label>FIELD MANUAL / 01</label><h2>TAKE BLACK RIDGE</h2>' +
-    '<p><strong>Squads & Soldiers.</strong> Click any squad card to order the whole squad, or click the arrow on a squad (or the top-right people icon) to command individual soldiers. Tap any soldier figurine on the map to select them, or drag them inside the deployment zone.</p>' +
-    '<p><strong>Command Bar.</strong> Use <b>MOVE</b> to plot up to 4 custom waypoints (drag numbered nodes to curve around cover, right-click or double-tap a node to remove it). Use <b>ATTACK</b> to assault a flag, enemy lane, or sector (toggle <b>Flank</b> or <b>Suppress</b> in the bar above). Use <b>DEFEND</b> to hold ground, toggle <b>Low</b> crouch cover, or place &amp; drag a live <b>Watch</b> firing cone. Use <b>HEAL</b> to tend wounded near an ally or flag. Use <b>RETREAT</b> to assign a fallback rally point.</p>' +
-    '<p><strong>Follow Chains.</strong> Click <b>Follow</b> in the soldier bar, then tap any friendly soldier on the map. They will shadow their leader into combat (medics stay close to heal). Cycles are blocked automatically, and if the leader falls, followers adapt.</p>' +
-    '<p><strong>Optics &amp; Zoom.</strong> Scroll or use <b>+ / −</b> to zoom into trenches up to 3.6×; drag empty ground to pan. Binoculars reveal dawn fog (teal) and clear lanes (amber). <b>3D</b> toggles angled terrain. <b>Detail</b> opens the close-up cover plate.</p>' +
-    '<p><strong>Control &amp; Fight.</strong> Hold within 7 m of a flag for 1 point/sec. Reach 100, eliminate the enemy, or lead at time limit. WASD move, mouse look/fire, right-click aim, C crouch, R reload, G smoke, F frag, Q swap.</p>' +
-    '<button class="primary">RETURN TO MAP</button><button id="credits">SOUND CREDITS</button>'
+    '<label>FIELD MANUAL / BLACK RIDGE</label><h2>HOW TO PLAY</h2>' +
+    '<p><strong>Squads and individual men.</strong> Select a squad on the left to move the whole group together, or click the arrow beside its name to give orders to one soldier at a time. You can also tap any marker on the map or drag men around inside the blue deployment zone.</p>' +
+    '<p><strong>Giving orders.</strong> <b>Move</b> lays down up to four waypoints around cover (drag a numbered dot to bend the path, or right-click / double-tap to delete it). <b>Attack</b> pushes a flag or enemy line, with <b>Flank</b> and <b>Suppress</b> modifiers above the bar. <b>Defend</b> holds ground or sets a draggable <b>Watch</b> cone. <b>Heal</b> sends a medic toward an ally or flag, and <b>Retreat</b> marks a rally spot behind the line.</p>' +
+    '<p><strong>Following another soldier.</strong> Pick <b>Follow</b> in the soldier bar and tap an ally on the map to keep them paired up through the fight. If the man in front goes down, his follower carries on alone.</p>' +
+    '<p><strong>Map tools.</strong> Scroll or tap <b>+ / −</b> to zoom in on the trenches, and drag open ground to pan. The binoculars show dawn fog visibility and weapon range, <b>3D</b> switches between angled and flat map views, and <b>Detail</b> opens the close-up cover plate.</p>' +
+    '<p><strong>In combat.</strong> Hold ground within 7 m of a flag to build score at a point per second. First side to 100 points, last platoon standing, or whoever leads when the clock runs out wins. Move with WASD, click to look and shoot, right-click to aim, C to crouch, R to reload, G for smoke, F for a frag, and Q to swap soldiers.</p>' +
+    '<button class="primary">CLOSE</button><button id="credits">SOUND CREDITS</button>'
   modal.querySelector('button').onclick = () => modal.close()
   $('#credits').onclick = () => {
     modal.innerHTML =
       '<label>BLACK RIDGE / AUDIO</label><h2>SOUND CREDITS</h2>' +
-      '<p><strong>Oculus Audio Pack 01</strong> by Oculus VR, LLC. Voice, gear, footsteps and rain. Edited, filtered, mixed and converted to mono. CC BY 4.0.</p>' +
+      '<p><strong>Oculus Audio Pack 01</strong> by Oculus VR, LLC. Voice, gear, footsteps and rain, edited and mixed down to mono. CC BY 4.0.</p>' +
       '<p>developers.meta.com/vr/downloads/package/oculus-audio-pack-1/<br>creativecommons.org/licenses/by/4.0/</p>' +
       '<p><strong>The Free Firearm Sound Library</strong> by Ben Jaszczak, Brian Nelson, Kevin Heras and Matthew Nanney. Water and blast effects by rubberduck. CC0 1.0.</p>' +
-      '<button class="primary">RETURN TO MAP</button>'
+      '<button class="primary">CLOSE</button>'
     modal.querySelector('button').onclick = () => modal.close()
   }
   modal.showModal()
 }
+$('#help').onclick = openManual
+$('#front-help').onclick = openManual
 
 // ---------------------------------------------------------------------------
 // State
@@ -146,7 +160,7 @@ let table,
   surveyFrame = 0,
   boardFrame = 0
 function renderBoard(immediate = false) {
-  if (!$('#live').hidden) return
+  if (!$('#live').hidden || $('#plan').hidden) return
   if (immediate) {
     doRenderBoard()
     return
@@ -159,7 +173,7 @@ function renderBoard(immediate = false) {
   }
 }
 function doRenderBoard() {
-  if (!$('#live').hidden) return
+  if (!$('#live').hidden || $('#plan').hidden) return
   if (!table) {
     const world = benchmarkWorld()
     if (!world) return
@@ -2084,7 +2098,7 @@ function adopt(next) {
 $('#plans').onclick = () => {
   modal.innerHTML =
     '<label>BLACK RIDGE / 144 × 132 M</label><h2>BATTLE PLANS</h2><p>' +
-    'Load a tactical preset (including individual routes, overwatch cones, and follow links), or save your current deployment with every soldier’s orders.</p>'
+    'Pick a ready-made opening plan, or save your current layout along with each soldier’s routes and watch arcs.</p>'
   for (const f of formations) {
     const b = document.createElement('button')
     b.className = 'formation'
@@ -2193,13 +2207,18 @@ const hub = campaignHub({
     if (!campaign) skirmish = orders
     campaign = c
     orders = currentPlan(c).orders
+    showScreen('plan')
     mode()
   },
   onLeave: leaveCampaign,
+  onHome() {
+    showScreen('front')
+  },
 })
 function leaveCampaign() {
   if (campaign) orders = skirmish ?? defaultSkirmishPlan(perSide)
   campaign = null
+  showScreen('plan')
   mode()
 }
 function mode() {
@@ -2218,10 +2237,10 @@ function mode() {
 function lottery() {
   const lead = campaign && leader()
   $('.lottery').lastChild.textContent = !campaign
-    ? 'Random soldier on deployment'
+    ? 'Starts as a random soldier on the line'
     : lead
-      ? 'You lead ' + ranks[lead.rank].short + ' ' + lead.name
-      : 'No soldiers deployed'
+      ? 'Leading ' + ranks[lead.rank].short + ' ' + lead.name
+      : 'No fit soldiers assigned'
 }
 function leader() {
   const ready = deployed(campaign)
@@ -2235,18 +2254,145 @@ for (const b of document.querySelectorAll('[data-mode]')) {
 }
 $('#company').onclick = () => hub.open()
 
-// Initial boot
-applyZoomView()
-draw()
-window.addEventListener('resize', () => {
-  applyZoomView()
-  renderBoard()
+// ---------------------------------------------------------------------------
+// AAA Front Landing Screen (Classical / Zombie) & Screen Router
+// ---------------------------------------------------------------------------
+const stageEl = $('#stage'),
+  frontEl = $('#front'),
+  zombieEl = $('#zombie'),
+  planEl = $('#plan')
+const backdrop = createMenuBackdrop($('#front-fx'))
+
+let activeScreen = 'front' // 'front' | 'zombie' | 'plan'
+let frontSelection = 'classical' // 'classical' | 'zombie'
+
+function setFrontMode(next) {
+  frontSelection = next === 'zombie' ? 'zombie' : 'classical'
+  frontEl.classList.toggle('is-zombie', frontSelection === 'zombie')
+  for (const btn of document.querySelectorAll('[data-front-mode]')) {
+    btn.setAttribute('aria-current', String(btn.dataset.frontMode === frontSelection))
+  }
+  $('#front-enter-label').textContent = frontSelection === 'zombie' ? 'OPEN ZOMBIE' : 'ENTER CLASSICAL'
+  $('#front-cue b').textContent =
+    frontSelection === 'zombie' ? 'MILL CELLAR · LIGHTS FAILING' : 'BLACK RIDGE · ARTILLERY ACTIVE'
+  backdrop.setMode(frontSelection, activeScreen === 'zombie')
+}
+
+function showScreen(next) {
+  activeScreen = next
+  const onStage = next === 'front' || next === 'zombie'
+  stageEl.hidden = !onStage
+  frontEl.hidden = next !== 'front'
+  zombieEl.hidden = next !== 'zombie'
+  planEl.hidden = next !== 'plan'
+  if (next !== 'plan') $('#hub').hidden = true
+
+  if (onStage) {
+    backdrop.setMode(next === 'zombie' ? 'zombie' : frontSelection, next === 'zombie')
+    backdrop.start()
+  } else {
+    backdrop.stop()
+    applyZoomView()
+    draw()
+    requestAnimationFrame(() => {
+      if (!$('#plan').hidden) renderBoard(true)
+    })
+  }
+}
+
+function openSelectedFrontMode() {
+  showScreen(frontSelection === 'zombie' ? 'zombie' : 'plan')
+}
+
+for (const btn of document.querySelectorAll('[data-front-mode]')) {
+  btn.addEventListener('pointerenter', (e) => {
+    if (e.pointerType === 'mouse' || e.pointerType === 'pen') {
+      setFrontMode(btn.dataset.frontMode)
+    }
+  })
+  btn.addEventListener('focus', () => {
+    setFrontMode(btn.dataset.frontMode)
+  })
+  btn.addEventListener('click', (e) => {
+    const target = btn.dataset.frontMode
+    const coarse = e.pointerType === 'touch' || (e.detail > 0 && matchMedia('(pointer:coarse)').matches)
+    if (coarse && target !== frontSelection) {
+      // On touch screens, first tap previews the live background scene; second tap (or CTA) enters
+      setFrontMode(target)
+      return
+    }
+    setFrontMode(target)
+    openSelectedFrontMode()
+  })
+}
+
+$('#front-enter').onclick = openSelectedFrontMode
+$('#plan-back').onclick = () => {
+  selectSquad(-1)
+  setFrontMode('classical')
+  showScreen('front')
+}
+$('#zombie-back').onclick = () => {
+  setFrontMode('zombie')
+  showScreen('front')
+}
+$('#zombie-return').onclick = () => {
+  setFrontMode('zombie')
+  showScreen('front')
+}
+$('#zombie-to-classical').onclick = () => {
+  setFrontMode('classical')
+  showScreen('plan')
+}
+$('#zombie-breaker').onclick = () => {
+  backdrop.surgeLights()
+}
+
+function openBenchmark() {
+  const origin = activeScreen
+  benchmark({
+    onStart() {
+      stageEl.hidden = true
+      frontEl.hidden = true
+      zombieEl.hidden = true
+      planEl.hidden = true
+      backdrop.stop()
+    },
+    onRestore() {
+      showScreen(origin)
+    },
+  })
+}
+$('#benchmark').onclick = openBenchmark
+$('#front-benchmark').onclick = openBenchmark
+
+window.addEventListener('keydown', (e) => {
+  if (modal.open || !$('#live').hidden || !$('#hub').hidden) return
+  if (activeScreen === 'front') {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'w' || e.key === 's' || e.key === 'W' || e.key === 'S') {
+      e.preventDefault()
+      setFrontMode(frontSelection === 'classical' ? 'zombie' : 'classical')
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      if (document.activeElement?.closest('.front-utils')) return
+      e.preventDefault()
+      openSelectedFrontMode()
+    }
+  } else if (activeScreen === 'zombie' && e.key === 'Escape') {
+    e.preventDefault()
+    setFrontMode('zombie')
+    showScreen('front')
+  }
 })
-requestAnimationFrame(() =>
-  requestAnimationFrame(() => {
-    if (!table) renderBoard(true)
-  }),
-)
+
+// Initial boot onto the Classical / Zombie front screen
+setFrontMode('classical')
+showScreen('front')
+window.addEventListener('resize', () => {
+  if (!$('#plan').hidden) {
+    applyZoomView()
+    renderBoard()
+  }
+})
 
 $('#start').onclick = () => {
   selectSquad(-1)

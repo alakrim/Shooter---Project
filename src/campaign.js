@@ -26,7 +26,7 @@ export const missions = [
     id: 'first',
     name: 'First Light',
     brief:
-      'You have taken over the Ashline from a battalion that left in a hurry. A German patrol is probing the ridge. Hold the line, take the flags if you can, and bring the men home.',
+      'We relieved a regular infantry battalion at dawn and they barely stopped to hand over the trench maps before marching south. A German patrol has already been spotted feeling out the chalk slopes, so get your men into cover, push for the flags when you see an opening, and keep casualties down.',
     ratio: 1,
     tier: 0,
     reward: 110,
@@ -36,7 +36,7 @@ export const missions = [
     id: 'crates',
     name: 'The Quarry Crates',
     brief:
-      'Our engineers found crates in the quarry stencilled in Cyrillic and sealed with lead. The Bureau wants them. So, it seems, does the enemy. Hold the ridge while they are carried out.',
+      'Sappers digging drainage in the western quarry uncovered half a dozen lead-sealed boxes stencilled in Russian lettering. Bureau couriers are bringing a wagon up the sunken road to collect them, and German riflemen started shelling the lip of the pit twenty minutes ago. Hold the ridge until the haul is clear.',
     ratio: 1.15,
     tier: 0,
     reward: 130,
@@ -46,7 +46,7 @@ export const missions = [
     id: 'relay',
     name: 'The Relay',
     brief:
-      'The old signal station at the crest is picking up a transmission on a wavelength nobody uses. German engineers are stringing wire to it. Take the relay intact.',
+      'The signalman at the crest has been logging a strange carrier hum since midnight on a band none of our sets transmit on. Spotters just saw German wire-layers crawling up the far slope toward the station, so push up to the Relay and keep them off the switchboard.',
     ratio: 1.25,
     tier: 1,
     reward: 160,
@@ -56,7 +56,7 @@ export const missions = [
     id: 'lights',
     name: 'Lights at the Mill',
     brief:
-      'Sentries report lights in the mill every night, and no sound at all. Whoever is in there has machine guns covering the road. Find out who they are.',
+      'Night sentries keep spotting pale lamp glow behind the boarded windows of the eastern mill, even when the whole ridge is dead quiet. Whoever moved in there has set up overlapping machine guns covering the road, and the Bureau wants them flushed out before dark.',
     ratio: 1.35,
     tier: 1,
     reward: 190,
@@ -66,7 +66,7 @@ export const missions = [
     id: 'nordlicht',
     name: 'Nordlicht',
     brief:
-      'The men opposite are no longer line infantry. A special detachment arrived overnight with marksmen and light machine guns. Prisoners call it Nordlicht and will say nothing else. Expect them to be good.',
+      'The tired line regiment opposite us pulled out during the rain and a picked German unit calling itself Nordlicht took over their trench. They have scoped rifles on the high ground and fresh automatic weapons in the craters, so expect a sharper fight than last week.',
     ratio: 1.4,
     tier: 2,
     reward: 220,
@@ -76,7 +76,7 @@ export const missions = [
     id: 'russian',
     name: 'The Russian',
     brief:
-      'A captain of the disbanded Russian Expeditionary Force crossed to our wire last night carrying a map of the ridge and asking for the Bureau by name. Nordlicht wants him back. Hold until he is clear.',
+      'Just before stand-to, a Russian captain from the disbanded brigades crawled through our wire with a folded survey of Black Ridge and asked for the Bureau courier by name. Nordlicht realised he was missing an hour later and is pushing hard across the centre to grab him back. Keep them off our line until we get him south.',
     ratio: 1.45,
     tier: 2,
     reward: 260,
@@ -86,7 +86,7 @@ export const missions = [
     id: 'counterstroke',
     name: 'Counterstroke',
     brief:
-      'Nordlicht has brought up everything it has: machine guns, raiders, marksmen. If we hold the ridge today, we hold it for good.',
+      'Nordlicht is throwing its whole detachment at the ridge at once — storm sections, scoped rifles, and heavy guns braced along their parapet. Break this push and they will not have enough men left in the sector to try again.',
     ratio: 1.45,
     tier: 3,
     reward: 300,
@@ -96,7 +96,7 @@ export const missions = [
     id: 'ridge',
     name: 'Black Ridge',
     brief:
-      'Take all three flags. The Bureau wants the mill cellar opened before anyone else reaches it, and it will not tell us why. Whatever is down there, this ends today.',
+      'Orders came straight from the Bureau with a fresh seal: take the Quarry, the Relay, and the Mill so their engineers can finally break open the cellar hatch on the eastern flank. Nordlicht knows what we are moving on and has dug in around every approach.',
     ratio: 1.5,
     tier: 3,
     reward: 400,
@@ -110,7 +110,7 @@ export function mission(c) {
   return {
     id: 'hold' + n,
     name: 'Holding Action ' + n,
-    brief: 'The ridge is ours, and someone keeps coming back for it. Another night, another line to hold.',
+    brief: 'More enemy sections moved up into the northern trench before dawn and are probing the chalk again. Keep them off our flags.',
     ratio: Math.min(1.9, 1.5 + n * 0.05),
     tier: 3,
     reward: 300 + n * 20,

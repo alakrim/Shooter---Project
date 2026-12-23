@@ -81,7 +81,7 @@ header {
   position: relative;
   background:
     linear-gradient(0deg, #171c1f 0%, #10141770 35%, transparent 78%),
-    url(/line.webp) center 22% / cover;
+    url(/classical-front.webp) 78% 36% / cover;
 }
 h1 {
   display: flex;
@@ -1695,7 +1695,7 @@ dialog.debrief {
   background:
     linear-gradient(115deg, #0d1418ee 12%, #11191eba 56%, #131c22a8),
     linear-gradient(180deg, #0b1318bc, transparent 58%, #0b1216bd),
-    url(/line.webp) center / cover;
+    url(/classical-front.webp) center / cover;
   padding: max(1.2vh, env(safe-area-inset-top)) max(2vw, env(safe-area-inset-right)) 1.2vh
     max(2vw, env(safe-area-inset-left));
   gap: 1vh;
@@ -1773,9 +1773,7 @@ dialog.debrief {
   flex: none;
   width: 5.2em;
   aspect-ratio: 144 / 176;
-  background:
-    url(/portraits.webp) var(--column) var(--row) / 400% 200%,
-    linear-gradient(124deg, #aba492 2%, #485962 56%, #16222c);
+  background: linear-gradient(145deg, #2b353b 0%, #162026 100%);
   box-shadow: inset -1px 0 #ffffff17;
 }
 .portrait svg {
@@ -1956,9 +1954,7 @@ dialog button:disabled {
   gap: 1.5em;
   align-items: center;
   padding: 0.9em 1.1em;
-  background:
-    linear-gradient(99deg, #1b1b19 4%, #202326f5 54%, #13181b66 86%),
-    url(/line.webp) center 30% / cover;
+  background: linear-gradient(99deg, #1b1b19 4%, #202326f5 54%, #13181bd9 86%);
   border: 1px solid #ffaf4655;
   border-left: 3px solid var(--amber);
   border-radius: 3px;

@@ -77,7 +77,7 @@ async function copy(button, report) {
   }
 }
 
-export function benchmark() {
+export function benchmark(hooks = {}) {
   const modal = $('#modal'),
     plan = $('#plan'),
     live = $('#live')
@@ -96,32 +96,33 @@ export function benchmark() {
       world.resize()
       world = null
     }
-    plan.hidden = false
+    if (hooks.onRestore) hooks.onRestore()
+    else plan.hidden = false
     live.hidden = true
     live.classList.remove('testing')
     modal.classList.remove('running')
   }
   function interrupt() {
     restore()
-    panel('Interrupted. Keep the same screen size and stay in the app.')
+    panel('Test interrupted. Leave the window open and keep the same screen size while it runs.')
   }
   function panel(message = '') {
     modal.innerHTML =
-      '<label>FIELD TEST / ASHLINE ' +
+      '<label>HARDWARE BENCHMARK / ASHLINE ' +
       version +
       '</label><h2>BENCHMARK</h2><p id="method"></p>' +
-      '<div class="benchActions"><select id="size" aria-label="Soldiers per side"><option value="0">Full sweep · 75 s</option>' +
+      '<div class="benchActions"><select id="size" aria-label="Soldiers per side"><option value="0">Full sweep · ~75 s</option>' +
       sizes.map((n) => '<option value="' + n + '">' + n + ' vs ' + n + '</option>').join('') +
       '</select><button class="primary" id="run">RUN TEST</button><button id="cancel">RETURN</button></div><div id="results"></div>'
     $('#method').textContent =
       message ||
-      '5 to 50 soldiers per side. Fixed resolution, live AI and a close blast. Each round warms up for 1.5 s, then records 6 s. Keep the phone in landscape.'
+      'Runs 5 to 50 soldiers per side at fixed resolution with full AI and a close shell blast. Each step warms up for 1.5 s and records 6 s. Keep phones in landscape.'
     $('#cancel').onclick = () => modal.close()
     $('#run').onclick = () => run(Number($('#size').value))
     modal.classList.toggle('has-results', !!saved)
     if (!saved) return
     $('#results').innerHTML =
-      '<div class="benchActions"><span></span><button id="copy">COPY CSV</button></div><table><thead><tr><th>SIDE</th><th>FPS</th><th>P95 MS</th><th>&gt;33 MS</th><th>DRAWS</th><th>TRIS</th></tr></thead><tbody></tbody></table><small>Last run on this device · P95 is the frame time 95% of frames met. Lower is better.</small>'
+      '<div class="benchActions"><span></span><button id="copy">COPY CSV</button></div><table><thead><tr><th>SIDE</th><th>FPS</th><th>P95 MS</th><th>&gt;33 MS</th><th>DRAWS</th><th>TRIS</th></tr></thead><tbody></tbody></table><small>Last run on this device · P95 is the frame time 95% of frames stayed under (lower is smoother).</small>'
     $('#results span').textContent =
       saved.device + ' · ' + saved.resolution + ' · ' + new Date(saved.date).toLocaleString()
     for (const r of saved.rows) {
@@ -134,7 +135,7 @@ export function benchmark() {
   }
   function run(size) {
     if (innerWidth < innerHeight) {
-      $('#method').textContent = 'Rotate to landscape and start the test again.'
+      $('#method').textContent = 'Rotate to landscape before starting the benchmark.'
       return
     }
     world = benchmarkWorld()
@@ -149,7 +150,8 @@ export function benchmark() {
       resolution: view.width + '×' + view.height,
       rows: [],
     }
-    plan.hidden = true
+    if (hooks.onStart) hooks.onStart()
+    else plan.hidden = true
     live.hidden = false
     live.classList.add('testing')
     modal.classList.add('running')
@@ -157,7 +159,7 @@ export function benchmark() {
       '<section><label id="phase"></label><strong id="perf"></strong><progress max="1"></progress></section><button id="cancel">STOP</button>'
     $('#cancel').onclick = () => {
       restore()
-      panel('Stopped. Only complete tests are saved.')
+      panel('Stopped early. Only completed sweeps are saved.')
     }
     window.addEventListener('blur', interrupt)
     window.addEventListener('resize', interrupt)

@@ -11,9 +11,111 @@
     <title>Ashline • Black Ridge</title>
   </head>
   <body>
-    <main id="plan">
+    <div id="stage" aria-hidden="true">
+      <canvas id="front-fx"></canvas>
+      <div class="stage-grain"></div>
+    </div>
+
+    <section id="front" aria-label="Mode select">
+      <div class="front-top">
+        <div class="front-brand">
+          <span class="front-logo"><i class="brand"></i>ASHLINE</span>
+          <span class="front-meta">PICARDY · NOVEMBER 1917</span>
+        </div>
+        <div class="front-utils">
+          <button id="front-sound" class="util-btn" aria-label="Toggle audio" title="Audio"></button>
+          <button id="front-help" class="util-btn" aria-label="Field manual" title="Field manual" data-icon="help"></button>
+          <button id="front-benchmark" class="util-btn" aria-label="Benchmark" title="Benchmark" data-icon="gauge"></button>
+        </div>
+      </div>
+
+      <div class="front-body">
+        <nav class="mode-rail" aria-label="Game modes">
+          <button class="mode-choice" data-front-mode="classical" aria-current="true">
+            <span class="mode-idx">01</span>
+            <span class="mode-copy">
+              <strong>CLASSICAL</strong>
+              <small>Hold Black Ridge in Skirmish battles or run your own company across the 1917 campaign.</small>
+            </span>
+          </button>
+          <button class="mode-choice" data-front-mode="zombie" aria-current="false">
+            <span class="mode-idx">02</span>
+            <span class="mode-copy">
+              <strong>ZOMBIE</strong>
+              <small>Under the eastern mill. Whatever they sealed behind that iron door has stopped staying quiet.</small>
+            </span>
+          </button>
+        </nav>
+
+        <div class="front-actions">
+          <button id="front-enter" class="aaa-cta">
+            <span id="front-enter-label">ENTER CLASSICAL</span>
+            <i data-icon="next"></i>
+          </button>
+          <span class="front-hint">↑ ↓ SWITCH · ENTER OPEN</span>
+        </div>
+      </div>
+
+      <div class="front-foot">
+        <span id="front-cue" class="front-cue"><i class="cue-dot"></i><b>BLACK RIDGE · ARTILLERY ACTIVE</b></span>
+        <span class="front-ver">BUILD 0.9.2</span>
+      </div>
+    </section>
+
+    <section id="zombie" hidden aria-label="Zombie mode">
+      <div class="front-top">
+        <div class="front-brand">
+          <button id="zombie-back" class="ghost-back"><i data-icon="back"></i><span>MODES</span></button>
+          <span class="front-divider"></span>
+          <span class="front-logo small"><i class="brand"></i>ASHLINE</span>
+        </div>
+        <div class="front-utils">
+          <button id="zombie-sound" class="util-btn" aria-label="Toggle audio" title="Audio"></button>
+        </div>
+      </div>
+
+      <div class="zombie-body">
+        <span class="eyebrow">SECTOR C · MILL SUB-CELLAR</span>
+        <h2>ZOMBIE</h2>
+        <span class="sealed-stamp">SEALED · IN DEVELOPMENT</span>
+        <p class="zombie-lead">
+          The hatch beneath the eastern mill has been welded shut since October. Two Bureau engineers ran an auxiliary line down there before the ridge went hot, and the wire still trips whenever something brushes the far bulkhead.
+        </p>
+        <p class="zombie-sub">
+          This mode is still being built and cannot be deployed yet. Head back up to the line to play Classical Skirmish or Campaign.
+        </p>
+
+        <div class="dossier-rows">
+          <div><span>LOCATION</span><b>Eastern Mill Cellar, Sector C</b></div>
+          <div>
+            <span>CELLAR POWER</span>
+            <b class="warn-line">
+              Auxiliary line failing
+              <button id="zombie-breaker" class="inline-chip" title="Cycle cellar breaker"><i data-icon="bolt"></i>CYCLE BREAKER</button>
+            </b>
+          </div>
+          <div><span>DEPLOYMENT</span><b>Locked for a future update</b></div>
+        </div>
+
+        <div class="zombie-actions">
+          <button id="zombie-to-classical" class="aaa-cta"><span>PLAY CLASSICAL</span><i data-icon="next"></i></button>
+          <button id="zombie-return" class="aaa-ghost">BACK TO MODES</button>
+        </div>
+      </div>
+
+      <div class="front-foot">
+        <span class="front-cue zombie-cue"><i class="cue-dot"></i><b>AUXILIARY CIRCUIT · UNSTABLE</b></span>
+        <span class="front-ver">SECTOR C</span>
+      </div>
+    </section>
+
+    <main id="plan" hidden>
       <aside>
         <header>
+          <div class="aside-top">
+            <button id="plan-back" class="ghost-back" aria-label="Back to mode select"><i data-icon="back"></i><span>MODES</span></button>
+            <span class="aside-tag">CLASSICAL</span>
+          </div>
           <h1><i class="brand"></i>ASHLINE</h1>
         </header>
         <section>

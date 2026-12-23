@@ -29,7 +29,7 @@ export const weapons = [
     recoil: 0.6,
     price: 0,
     tier: 0,
-    detail: 'Eight rounds in the tube, fed one at a time. Fire at any point during a reload.',
+    detail: 'Holds eight rounds in an under-barrel tube that you top up one cartridge at a time, so you can snap off a shot mid-reload if someone jumps the trench.',
   },
   {
     id: 'mosin',
@@ -48,7 +48,7 @@ export const weapons = [
     recoil: 0.62,
     price: 45,
     tier: 0,
-    detail: 'Rugged and cheap. A stiff bolt and a single five-round clip.',
+    detail: 'Cheap, heavy, and stubborn in the mud. The bolt takes a firm palm, though the five-round stripper clip refills quicker than a Lebel tube.',
   },
   {
     id: 'smle',
@@ -67,7 +67,7 @@ export const weapons = [
     recoil: 0.55,
     price: 140,
     tier: 1,
-    detail: 'The fastest bolt on the front and ten rounds before a reload.',
+    detail: 'Carries ten rounds in the box and cycles faster than any other bolt rifle out here — a trained rifleman can keep a whole squad ducking.',
   },
   {
     id: 'gew98',
@@ -86,7 +86,7 @@ export const weapons = [
     recoil: 0.62,
     price: 150,
     tier: 1,
-    detail: 'Long barrel, heavy round. The most accurate service rifle at range.',
+    detail: 'Long barrel and a flat-shooting cartridge that groups tighter across open ground than the Allied rifles, as long as you give yourself room to swing it.',
   },
   {
     id: 'berthier',
@@ -106,7 +106,7 @@ export const weapons = [
     speed: 1.05,
     price: 70,
     tier: 0,
-    detail: 'Short and light. Quick on the move, weaker past thirty metres.',
+    detail: 'Easy to sling and fast to shoulder while crossing muddy ground, though its lighter punch drops off quickly past thirty metres.',
   },
   {
     id: 'kar98az',
@@ -126,7 +126,7 @@ export const weapons = [
     speed: 1.05,
     price: 90,
     tier: 1,
-    detail: 'Cavalry carbine pressed into trench service. Light and handy.',
+    detail: 'Originally meant for cavalry and storm engineers, so it handles nicely inside narrow traverses without snagging on timber props.',
   },
   {
     id: 'trenchgun',
@@ -145,7 +145,7 @@ export const weapons = [
     recoil: 0.72,
     price: 210,
     tier: 1,
-    detail: 'Nine buckshot pellets per shell. Devastating in a trench, wasted beyond twenty metres.',
+    detail: 'Throws nine buckshot pellets per pump and clears a dugout corner in one pull, but the pattern opens up too wide once you are shooting past twenty metres.',
   },
   {
     id: 'mp18',
@@ -165,7 +165,7 @@ export const weapons = [
     speed: 1.04,
     price: 320,
     tier: 2,
-    detail: 'A drum of pistol rounds on full automatic. Built for storming trenches.',
+    detail: 'Feeds thirty-two pistol rounds out of a side snail drum and sweeps tight trenches better than anything else Corrigan can get hold of.',
   },
   {
     id: 'ovp',
@@ -185,7 +185,7 @@ export const weapons = [
     speed: 1.05,
     price: 280,
     tier: 2,
-    detail: 'A top-fed carbine that empties its magazine in two seconds. Feed it often.',
+    detail: 'An Italian top-fed automatic carbine that chews through a full magazine in about two seconds flat, so keep an eye on your spare boxes.',
   },
   {
     id: 'chauchat',
@@ -208,7 +208,7 @@ export const weapons = [
     speed: 0.93,
     price: 150,
     tier: 0,
-    detail: 'Light enough to carry in the assault. Twenty rounds, and it jams. Often.',
+    detail: 'Light enough for one soldier to haul forward with an assault section, though the open-sided crescent magazine invites grit and causes frequent stoppages.',
   },
   {
     id: 'lewis',
@@ -231,7 +231,7 @@ export const weapons = [
     speed: 0.88,
     price: 360,
     tier: 2,
-    detail: 'A 47-round pan and a cooling shroud. Fire in bursts or it overheats.',
+    detail: 'Top-mounted 47-round pan magazine wrapped in an aluminium cooling shroud; keep your bursts short so the barrel does not cook off.',
   },
   {
     id: 'mg0815',
@@ -254,7 +254,7 @@ export const weapons = [
     speed: 0.78,
     price: 480,
     tier: 3,
-    detail: 'Water-cooled, belt-fed, heavy. Unstoppable once set down. Useless fired standing.',
+    detail: 'A heavy water-jacketed belt gun that slows down whoever carries it, yet once braced behind sandbags it locks down an entire approach.',
   },
   {
     id: 'vickers',
@@ -277,7 +277,7 @@ export const weapons = [
     speed: 0.78,
     price: 470,
     tier: 3,
-    detail: 'Water-jacketed and belt-fed. It will fire all day, but not on the move.',
+    detail: 'Water-cooled and belt-fed with a hundred rounds per box. Take the time to set the tripod down first, because firing it offhand sprays everywhere.',
   },
   {
     id: 'lebelapx',
@@ -296,7 +296,7 @@ export const weapons = [
     recoil: 0.9,
     price: 260,
     tier: 1,
-    detail: 'A telescopic sight on the tube-fed Lebel. Patient and deadly.',
+    detail: 'A standard tube-fed Lebel fitted with an offset French artillery scope. Slow between shots, yet lethal from the back ridge.',
   },
   {
     id: 'gew98scope',
@@ -316,7 +316,7 @@ export const weapons = [
     recoil: 0.9,
     price: 300,
     tier: 2,
-    detail: 'The sniper’s rifle of the front. Loaded through the action, a round at a clip.',
+    detail: 'German marksman issue with clear glass mounted high over the receiver, reloading cleanly in five-round clips once the magazine runs dry.',
   },
   {
     id: 'tgewehr',
@@ -337,8 +337,7 @@ export const weapons = [
     speed: 0.82,
     price: 420,
     tier: 3,
-    detail:
-      'Built to kill tanks. One round punches through sandbags and timber, and through the man behind them.',
+    detail: 'Single-shot 13 mm anti-armour rifle with a savage kick. Needs a bipod rest, but its round tears straight through sandbags and timber cover.',
   },
 ]
 export const weapon = (id) => weapons.find((w) => w.id === id) ?? weapons[0]
@@ -374,25 +373,25 @@ export const gear = [
     id: 'helmet',
     name: 'Steel helmet',
     price: 35,
-    detail: 'Adrian or Brodie pattern. Headshots do a quarter less damage.',
+    detail: 'Pressed Adrian or Brodie steel shell that shaves a quarter off headshot damage.',
   },
   {
     id: 'armour',
     name: 'Sappenpanzer plates',
     price: 120,
-    detail: 'Trench armour. Body hits do a fifth less damage, but you move slower.',
+    detail: 'Lobstered iron chest plates that cut torso damage by a fifth at the cost of a heavier stride.',
   },
   {
     id: 'pouch',
     name: 'Grenade pouch',
     price: 40,
-    detail: 'Carry two stick grenades instead of one.',
+    detail: 'Canvas hip pouch with room for a second fragmentation grenade.',
   },
   {
     id: 'canister',
     name: 'Extra smoke canister',
     price: 30,
-    detail: 'Carry two smoke canisters instead of one.',
+    detail: 'Adds a second smoke canister for screening open crossings.',
   },
 ]
 

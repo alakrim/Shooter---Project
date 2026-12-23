@@ -1,0 +1,1050 @@
+/* AAA Menu & Screen Architecture — Classical / Zombie front screens, character-free Classical war room & Campaign HQ */
+
+:root {
+  --ink: #f3f1e9;
+  --muted: #98a2a8;
+  --subtle: #667178;
+  --obsidian: #0a0e11;
+  --panel: #0f1418;
+  --panel-2: #151c21;
+  --hairline: rgba(255, 255, 255, 0.1);
+  --hairline-strong: rgba(255, 255, 255, 0.2);
+  --brass: #e8a238;
+  --brass-hi: #f7be5d;
+  --crimson: #d95848;
+  --crimson-soft: rgba(217, 88, 72, 0.18);
+}
+
+/* ==========================================================================
+   Shared Live Backdrop Stage (Classical explosions / Zombie failing lights)
+   ========================================================================== */
+#stage {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  background: #060809;
+  overflow: hidden;
+  pointer-events: none;
+}
+#front-fx {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.stage-grain {
+  position: absolute;
+  inset: 0;
+  opacity: 0.055;
+  pointer-events: none;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.45) 0.5px, transparent 0.5px);
+  background-size: 3px 3px;
+  mix-blend-mode: overlay;
+}
+
+/* ==========================================================================
+   Front Landing Screen (Classical / Zombie Selector) & Zombie Lobby Screen
+   ========================================================================== */
+#front,
+#zombie {
+  position: fixed;
+  inset: 0;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: max(2.8vh, env(safe-area-inset-top)) max(3.6vw, env(safe-area-inset-right))
+    max(2.6vh, env(safe-area-inset-bottom)) max(4.2vw, env(safe-area-inset-left));
+  color: var(--ink);
+  animation: screenFadeIn 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes screenFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.front-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.2em;
+}
+.front-brand {
+  display: flex;
+  align-items: center;
+  gap: 1em;
+}
+.front-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28em;
+  font: 800 clamp(1.65rem, 2.9vw, 2.7rem) / 1 var(--head);
+  letter-spacing: 0.06em;
+  color: var(--ink);
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.7);
+}
+.front-logo.small {
+  font-size: clamp(1.2rem, 1.9vw, 1.65rem);
+}
+.front-meta {
+  font: 500 0.72em var(--mono);
+  letter-spacing: 0.18em;
+  color: rgba(235, 232, 222, 0.56);
+  padding-left: 1em;
+  border-left: 1px solid rgba(255, 255, 255, 0.16);
+}
+.front-divider {
+  width: 1px;
+  height: 1.2em;
+  background: rgba(255, 255, 255, 0.16);
+}
+.front-utils {
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+}
+.util-btn {
+  width: 2.55em;
+  height: 2.55em;
+  border-radius: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(10, 14, 17, 0.62);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: rgba(240, 238, 230, 0.85);
+  transition:
+    border-color 0.16s,
+    color 0.16s,
+    background 0.16s;
+}
+.util-btn svg {
+  width: 1.2em;
+  height: 1.2em;
+}
+.util-btn:hover {
+  border-color: rgba(232, 162, 56, 0.72);
+  color: var(--brass-hi);
+  background: rgba(18, 22, 26, 0.82);
+  filter: none;
+}
+
+.ghost-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42em;
+  height: 2.2em;
+  padding: 0 0.78em 0 0.58em;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 2px;
+  background: rgba(10, 14, 17, 0.62);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  font: 700 0.84em var(--head);
+  letter-spacing: 0.14em;
+  color: rgba(242, 240, 232, 0.86);
+  transition:
+    border-color 0.15s,
+    color 0.15s,
+    background 0.15s;
+}
+.ghost-back svg {
+  width: 1em;
+  height: 1em;
+}
+.ghost-back:hover {
+  border-color: var(--brass);
+  color: var(--brass-hi);
+  background: rgba(22, 26, 30, 0.84);
+  filter: none;
+}
+
+/* Front Left Mode Selector Rail */
+.front-body {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  max-width: min(30em, 56vw);
+  margin: auto 0;
+  gap: 2.1em;
+}
+.mode-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65em;
+}
+.mode-choice {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  text-align: left;
+  gap: 1.05em;
+  padding: 0.95em 1.2em 1.05em 1.25em;
+  border: 0;
+  border-left: 2px solid rgba(255, 255, 255, 0.12);
+  background: transparent;
+  color: rgba(238, 236, 228, 0.48);
+  transition:
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    color 0.2s,
+    border-color 0.2s,
+    background 0.22s;
+}
+.mode-choice:hover {
+  filter: none;
+  color: rgba(244, 242, 234, 0.82);
+}
+.mode-choice .mode-idx {
+  font: 500 0.78em var(--mono);
+  letter-spacing: 0.14em;
+  margin-top: 0.55em;
+  opacity: 0.62;
+  flex: none;
+}
+.mode-choice .mode-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.32em;
+  min-width: 0;
+}
+.mode-choice strong {
+  display: block;
+  font: 800 clamp(2.35rem, 5.1vw, 4.4rem) / 0.94 var(--head);
+  letter-spacing: 0.045em;
+  text-transform: uppercase;
+  text-shadow: 0 3px 20px rgba(0, 0, 0, 0.65);
+}
+.mode-choice small {
+  display: block;
+  font:
+    500 0.88em/1.48 Barlow,
+    sans-serif;
+  color: rgba(215, 220, 222, 0.56);
+  max-width: 31ch;
+  transition:
+    color 0.2s,
+    opacity 0.2s;
+}
+.mode-choice[aria-current='true'] {
+  transform: translateX(0.55em);
+  color: var(--ink);
+  border-left-width: 3px;
+  border-left-color: var(--brass);
+  background: linear-gradient(90deg, rgba(232, 162, 56, 0.13) 0%, rgba(16, 20, 24, 0.22) 68%, transparent 100%);
+}
+.mode-choice[aria-current='true'] .mode-idx {
+  color: var(--brass);
+  opacity: 1;
+}
+.mode-choice[aria-current='true'] small {
+  color: rgba(238, 236, 228, 0.88);
+}
+
+/* Zombie active tint — restrained cold rust-crimson, never neon */
+.mode-choice[data-front-mode='zombie'][aria-current='true'] {
+  border-left-color: var(--crimson);
+  background: linear-gradient(90deg, rgba(185, 58, 44, 0.16) 0%, rgba(12, 10, 10, 0.26) 68%, transparent 100%);
+}
+.mode-choice[data-front-mode='zombie'][aria-current='true'] .mode-idx {
+  color: var(--crimson);
+}
+
+.front-actions {
+  display: flex;
+  align-items: center;
+  gap: 1.35em;
+  padding-left: 1.25em;
+}
+.aaa-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.7em;
+  height: 2.85em;
+  padding: 0 1.65em;
+  border-radius: 2px;
+  border: 1px solid rgba(255, 226, 168, 0.35);
+  background: var(--brass);
+  color: #11120e;
+  font: 800 1.12em var(--head);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  transition:
+    background 0.16s,
+    transform 0.16s,
+    box-shadow 0.16s;
+}
+.aaa-cta svg {
+  width: 0.92em;
+  height: 0.92em;
+}
+.aaa-cta:hover {
+  background: var(--brass-hi);
+  filter: none;
+  transform: translateY(-1px);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+}
+#front.is-zombie .aaa-cta {
+  background: #c94c3d;
+  border-color: rgba(255, 198, 188, 0.3);
+  color: #faf6f4;
+}
+#front.is-zombie .aaa-cta:hover {
+  background: #de5a4a;
+}
+.aaa-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 2.85em;
+  padding: 0 1.35em;
+  border-radius: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(12, 16, 19, 0.65);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: var(--ink);
+  font: 700 1.02em var(--head);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  transition:
+    border-color 0.16s,
+    background 0.16s;
+}
+.aaa-ghost:hover {
+  border-color: var(--brass);
+  background: rgba(22, 28, 32, 0.85);
+  filter: none;
+}
+
+.front-hint {
+  font: 500 0.72em var(--mono);
+  letter-spacing: 0.14em;
+  color: rgba(220, 224, 226, 0.48);
+}
+@media (pointer: coarse) {
+  .front-hint {
+    display: none;
+  }
+}
+
+.front-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1em;
+  padding-top: 0.9em;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.front-cue {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65em;
+  font: 500 0.72em var(--mono);
+  letter-spacing: 0.16em;
+  color: rgba(235, 232, 222, 0.66);
+}
+.front-cue b {
+  font-weight: 500;
+}
+.cue-dot {
+  width: 0.52em;
+  height: 0.52em;
+  border-radius: 50%;
+  background: var(--brass);
+  box-shadow: 0 0 10px rgba(232, 162, 56, 0.8);
+}
+#front.is-zombie .cue-dot,
+.zombie-cue .cue-dot {
+  background: var(--crimson);
+  box-shadow: 0 0 10px rgba(217, 88, 72, 0.85);
+  animation: dyingLed 2.4s steps(2, end) infinite;
+}
+@keyframes dyingLed {
+  0%,
+  36%,
+  44%,
+  72%,
+  100% {
+    opacity: 0.95;
+  }
+  39%,
+  75%,
+  84% {
+    opacity: 0.12;
+  }
+}
+.front-ver {
+  font: 500 0.72em var(--mono);
+  letter-spacing: 0.16em;
+  color: rgba(235, 232, 222, 0.42);
+}
+
+/* ==========================================================================
+   Zombie Cellar Screen (Screen 2B)
+   ========================================================================== */
+.zombie-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  max-width: min(31em, 56vw);
+  margin: auto 0;
+  gap: 0.95em;
+}
+.zombie-body .eyebrow {
+  font: 500 0.75em var(--mono);
+  letter-spacing: 0.18em;
+  color: rgba(226, 128, 114, 0.9);
+}
+.zombie-body h2 {
+  font: 800 clamp(2.6rem, 5.2vw, 4.4rem) / 0.92 var(--head);
+  letter-spacing: 0.05em;
+  color: var(--ink);
+  text-shadow: 0 3px 22px rgba(0, 0, 0, 0.75);
+}
+.sealed-stamp {
+  display: inline-block;
+  font: 500 0.72em var(--mono);
+  letter-spacing: 0.16em;
+  color: #f0b2a8;
+  padding: 0.3em 0.72em;
+  border: 1px solid rgba(217, 88, 72, 0.48);
+  background: rgba(96, 22, 16, 0.42);
+  border-radius: 2px;
+}
+.zombie-lead {
+  font:
+    500 0.96em/1.58 Barlow,
+    sans-serif;
+  color: rgba(236, 234, 226, 0.88);
+  max-width: 44ch;
+}
+.zombie-sub {
+  font:
+    500 0.88em/1.55 Barlow,
+    sans-serif;
+  color: rgba(190, 196, 198, 0.72);
+  max-width: 44ch;
+}
+.dossier-rows {
+  width: 100%;
+  max-width: 28em;
+  border-top: 1px solid rgba(255, 255, 255, 0.11);
+  margin-top: 0.25em;
+}
+.dossier-rows > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1em;
+  padding: 0.58em 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+  font-size: 0.84em;
+}
+.dossier-rows span {
+  font: 500 0.82em var(--mono);
+  letter-spacing: 0.14em;
+  color: rgba(196, 202, 205, 0.56);
+}
+.dossier-rows b {
+  font-weight: 500;
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7em;
+}
+.dossier-rows .warn-line {
+  color: #ef9c8e;
+}
+.inline-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  padding: 0.22em 0.56em;
+  border: 1px solid rgba(232, 162, 56, 0.42);
+  border-radius: 2px;
+  background: rgba(24, 20, 14, 0.7);
+  color: var(--brass-hi);
+  font: 700 0.78em var(--head);
+  letter-spacing: 0.1em;
+}
+.inline-chip svg {
+  width: 0.9em;
+  height: 0.9em;
+}
+.inline-chip:hover {
+  border-color: var(--brass-hi);
+  background: rgba(54, 38, 18, 0.85);
+  filter: none;
+}
+.zombie-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75em;
+  margin-top: 0.5em;
+}
+
+/* ==========================================================================
+   Classical Screen (#plan) — Character-Free AAA Tactical War Room
+   ========================================================================== */
+aside {
+  width: clamp(23.5%, 41vh, 30.5%);
+  background: linear-gradient(180deg, #101519 0%, #0b0f12 64%, #080b0e 100%);
+  border-right: 1px solid var(--hairline);
+  box-shadow: 12px 0 40px rgba(0, 0, 0, 0.58);
+}
+
+/* REMOVE line.webp character completely! Use character-free battlefield horizon + dark obsidian framing */
+aside header {
+  height: auto;
+  min-height: 17.5%;
+  padding: 0.85em 6.5% 0.85em;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.75em;
+  border-bottom: 1px solid var(--hairline);
+  background:
+    linear-gradient(180deg, rgba(9, 13, 16, 0.78) 0%, rgba(9, 13, 16, 0.58) 50%, #101519 100%),
+    linear-gradient(90deg, rgba(9, 13, 16, 0.84) 0%, rgba(9, 13, 16, 0.25) 100%),
+    url(/classical-front.webp) 78% 36% / cover;
+}
+.aside-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5em;
+}
+.aside-top .ghost-back {
+  height: 1.95em;
+  padding: 0 0.62em 0 0.45em;
+  font-size: 0.76em;
+  background: rgba(9, 13, 16, 0.72);
+}
+.aside-tag {
+  font: 500 0.68em var(--mono);
+  letter-spacing: 0.16em;
+  color: rgba(232, 162, 56, 0.88);
+}
+aside h1 {
+  position: static;
+  font: 800 clamp(1.9rem, 3.2vw, 3.1rem) / 0.96 var(--head);
+  letter-spacing: 0.045em;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.7);
+}
+
+/* Refined Skirmish / Campaign underline selector */
+.modes {
+  margin-top: 0.7em;
+  gap: 0;
+  border-bottom: 1px solid var(--hairline);
+  min-height: 2.35em;
+}
+.modes button {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  padding: 0.5em 0.4em;
+  font: 700 0.94em var(--head);
+  letter-spacing: 0.15em;
+  transition:
+    color 0.15s,
+    border-color 0.15s,
+    background 0.15s;
+}
+.modes button:hover {
+  color: var(--ink);
+  filter: none;
+}
+.modes [aria-pressed='true'] {
+  color: var(--ink);
+  border-bottom-color: var(--brass);
+  background: linear-gradient(180deg, transparent, rgba(232, 162, 56, 0.09));
+}
+
+.roster {
+  min-height: 2.65em;
+  padding: 0.2em 0;
+  color: var(--muted);
+  font-size: 0.92em;
+}
+#strength,
+#company {
+  background: #121a20;
+  border: 1px solid rgba(102, 208, 255, 0.3);
+  border-radius: 2px;
+  color: #8dd6f7;
+}
+
+.role {
+  background: linear-gradient(108deg, rgba(28, 36, 42, 0.88) 0%, rgba(16, 21, 25, 0.92) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 2px;
+}
+.role.active {
+  background: linear-gradient(100deg, rgba(66, 48, 22, 0.92), rgba(24, 21, 16, 0.96));
+  border-color: rgba(232, 162, 56, 0.78);
+  box-shadow: inset 3px 0 var(--brass);
+}
+.role.active strong,
+.role.active > svg {
+  color: var(--brass-hi);
+}
+.soldier-row {
+  background: linear-gradient(108deg, rgba(24, 30, 35, 0.9), rgba(14, 19, 23, 0.94));
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-left: 3px solid var(--tone, #4bb8ff);
+  border-radius: 2px;
+}
+
+#start,
+.primary {
+  background: var(--brass);
+  color: #11120e;
+  border: 1px solid rgba(255, 232, 184, 0.32);
+  border-radius: 2px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.42);
+  transition:
+    background 0.15s,
+    transform 0.12s;
+}
+#start:hover,
+.primary:hover {
+  background: var(--brass-hi);
+  filter: none;
+}
+
+/* Crisp NATO-inspired hex tactical chits on the map (no stick-man figurines) */
+.s-token {
+  width: 2.35em;
+  height: 2.35em;
+  justify-content: center;
+}
+#dynamic-markers > .s-token {
+  transform: translate(-50%, -50%);
+}
+#dynamic-markers > .s-token.selected {
+  transform: translate(-50%, -50%) scale(1.2);
+}
+.s-token .ring {
+  bottom: 50%;
+  transform: translate(-50%, 50%);
+  width: 2.35em;
+  height: 2.35em;
+  border-width: 1.5px;
+  background: radial-gradient(circle, color-mix(in srgb, var(--tone) 22%, transparent) 0%, transparent 72%);
+}
+.s-token .fig {
+  width: 1.88em;
+  height: 1.88em;
+  margin-bottom: 0;
+  color: color-mix(in srgb, var(--tone) 82%, #f4f6f7);
+}
+.s-token.minor {
+  width: 1.65em;
+  height: 1.65em;
+  opacity: 0.85;
+}
+.s-token.minor .ring {
+  width: 1.65em;
+  height: 1.65em;
+  border-width: 1.2px;
+}
+.s-token.minor .fig {
+  width: 1.34em;
+  height: 1.34em;
+  margin-bottom: 0;
+}
+
+/* Refined map floating chrome */
+.tools button,
+.zoom-bar button,
+footer #plans,
+footer #benchmark,
+#command-bar,
+#sub-bar,
+#form-pop {
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-radius: 2px;
+}
+.tools button,
+.zoom-bar button,
+footer #plans,
+footer #benchmark {
+  background: rgba(11, 16, 20, 0.82);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+#command-bar {
+  background: rgba(10, 14, 18, 0.9);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+.callout {
+  background: rgba(10, 15, 19, 0.92);
+  border-radius: 2px;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+/* ==========================================================================
+   Campaign HQ (#hub) — Character-Free AAA Company Command Screen
+   ========================================================================== */
+#hub {
+  z-index: 8;
+  /* REMOVE line.webp soldier background! Replace with dark war-room character-free ridge plate */
+  background:
+    linear-gradient(125deg, rgba(8, 12, 15, 0.94) 10%, rgba(11, 16, 20, 0.88) 58%, rgba(8, 12, 15, 0.92)),
+    linear-gradient(#ffffff05 1px, transparent 1px) center / 3.2em 3.2em,
+    linear-gradient(90deg, #ffffff05 1px, transparent 1px) center / 3.2em 3.2em,
+    url(/classical-front.webp) center / cover;
+  padding: max(1.6vh, env(safe-area-inset-top)) max(2.6vw, env(safe-area-inset-right))
+    max(1.6vh, env(safe-area-inset-bottom)) max(2.6vw, env(safe-area-inset-left));
+  gap: 1.1vh;
+}
+#hub .bar {
+  padding-bottom: 0.7em;
+  border-bottom: 1px solid var(--hairline);
+  gap: 1em;
+}
+#hub .bar h1 {
+  font: 800 1.75em / 1 var(--head);
+  letter-spacing: 0.055em;
+}
+#hub .bar .bar-stat {
+  font: 500 0.86em var(--mono);
+  letter-spacing: 0.1em;
+  color: var(--muted);
+}
+#hub .bar .funds {
+  color: var(--brass-hi);
+  font: 500 1.05em var(--mono);
+  letter-spacing: 0.08em;
+}
+#hub .bar button {
+  background: rgba(16, 22, 26, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 2px;
+  padding: 0.42em 0.9em;
+  font: 700 0.9em var(--head);
+  letter-spacing: 0.13em;
+  color: var(--ink);
+}
+#hub .bar button:hover {
+  border-color: var(--brass);
+  color: var(--brass-hi);
+  filter: none;
+}
+
+/* Clean AAA underline nav tabs */
+#hub nav {
+  gap: 0.25em;
+  border-bottom: 1px solid var(--hairline);
+}
+#hub nav button {
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  padding: 0.58em 1em;
+  font: 700 0.98em var(--head);
+  letter-spacing: 0.15em;
+  color: var(--muted);
+  transition:
+    color 0.15s,
+    border-color 0.15s,
+    background 0.15s;
+}
+#hub nav button:hover {
+  color: var(--ink);
+  filter: none;
+}
+#hub nav [aria-pressed='true'] {
+  color: var(--ink);
+  border-bottom-color: var(--brass);
+  background: linear-gradient(180deg, transparent, rgba(232, 162, 56, 0.1));
+}
+#hub nav button em {
+  font: 500 0.78em var(--mono);
+  font-style: normal;
+  color: var(--subtle);
+  margin-left: 0.3em;
+}
+#hub nav [aria-pressed='true'] em {
+  color: var(--brass);
+}
+
+#hub .lead {
+  color: #b7c0c4;
+  font-size: 0.94em;
+  line-height: 1.5;
+  max-width: 62ch;
+  margin: 0.35em 0 1em;
+}
+
+/* Character-Free Military Service Card & Rank/Role Patch (ZERO portraits.webp faces!) */
+.soldier {
+  padding: 0 1em 0 0;
+  background: linear-gradient(110deg, rgba(26, 33, 38, 0.92), rgba(14, 19, 23, 0.96));
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 2px;
+  gap: 0.95em;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+.soldier:hover {
+  border-color: rgba(232, 162, 56, 0.6);
+  background: linear-gradient(110deg, rgba(35, 42, 46, 0.94), rgba(18, 23, 27, 0.98));
+  filter: none;
+}
+.insignia {
+  position: relative;
+  flex: none;
+  width: 4.9em;
+  min-height: 5.2em;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.22em;
+  padding: 0.45em 0.3em;
+  background:
+    linear-gradient(160deg, rgba(44, 52, 56, 0.65), rgba(15, 20, 24, 0.92)),
+    repeating-linear-gradient(
+      -45deg,
+      rgba(255, 255, 255, 0.022) 0px,
+      rgba(255, 255, 255, 0.022) 2px,
+      transparent 2px,
+      transparent 6px
+    );
+  border-right: 1px solid rgba(255, 255, 255, 0.1);
+  color: #d6dde0;
+}
+.insignia.veteran {
+  background:
+    linear-gradient(160deg, rgba(72, 54, 28, 0.58), rgba(18, 17, 15, 0.94)),
+    repeating-linear-gradient(
+      -45deg,
+      rgba(232, 162, 56, 0.04) 0px,
+      rgba(232, 162, 56, 0.04) 2px,
+      transparent 2px,
+      transparent 6px
+    );
+  border-right-color: rgba(232, 162, 56, 0.28);
+}
+.insignia.wounded {
+  border-left: 3px solid var(--crimson);
+}
+.insignia .ins-rank {
+  width: 1.75em;
+  height: 1.25em;
+  color: var(--brass);
+  display: grid;
+  place-items: center;
+}
+.insignia .ins-rank svg {
+  width: 100%;
+  height: 100%;
+}
+.insignia .ins-role {
+  width: 1.45em;
+  height: 1.45em;
+  color: #dce3e6;
+  display: grid;
+  place-items: center;
+  opacity: 0.9;
+}
+.insignia .ins-role svg {
+  width: 100%;
+  height: 100%;
+}
+.insignia .ins-serial {
+  font: 500 0.62em var(--mono);
+  letter-spacing: 0.1em;
+  color: rgba(182, 194, 200, 0.62);
+}
+
+/* Quartermaster Ordnance Cards */
+.gun,
+.recruit {
+  background: linear-gradient(120deg, rgba(22, 29, 34, 0.92), rgba(13, 18, 22, 0.96));
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 2px;
+  padding: 0.95em;
+}
+.profile {
+  border-block: 1px solid rgba(255, 255, 255, 0.09);
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px) center / 1.4em 1.4em,
+    linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px) center / 1.4em 1.4em,
+    radial-gradient(ellipse at center, #2c373e 0%, #182026 62%, #101519 100%);
+}
+.buy {
+  background: var(--brass);
+  color: #11120e;
+  border-radius: 2px;
+}
+.buy:hover:not(:disabled) {
+  background: var(--brass-hi);
+  filter: none;
+}
+
+/* Archive Editorial Dossier */
+#hub article {
+  max-width: 54em;
+  padding: 1.1em 1.35em;
+  background: rgba(14, 19, 23, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-left: 2px solid rgba(232, 162, 56, 0.55);
+  border-radius: 2px;
+  margin-bottom: 0.9em;
+}
+#hub article h3 {
+  font: 700 1.25em var(--head);
+  letter-spacing: 0.12em;
+  color: var(--brass-hi);
+  margin: 0 0 0.45em;
+}
+#hub article p {
+  color: #cfd6d9;
+  line-height: 1.62;
+  margin: 0.5em 0;
+}
+
+/* Mission Briefing Footer Bar (NO line.webp character!) */
+#hub .brief {
+  background:
+    linear-gradient(98deg, rgba(16, 20, 23, 0.96) 0%, rgba(20, 25, 29, 0.94) 64%, rgba(28, 22, 15, 0.92) 100%);
+  border: 1px solid rgba(232, 162, 56, 0.34);
+  border-left: 3px solid var(--brass);
+  border-radius: 2px;
+  padding: 0.95em 1.2em;
+}
+#hub .brief .primary {
+  padding: 0.75em 1.55em;
+  font-size: 1.2em;
+  letter-spacing: 0.1em;
+}
+
+/* ==========================================================================
+   AAA Dialog Modals (Field Manual, Soldier Sheet, Debrief, Pause, Plans)
+   ========================================================================== */
+dialog {
+  background: linear-gradient(155deg, #161d22 0%, #0d1216 100%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-top: 2px solid var(--brass);
+  border-radius: 2px;
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.78);
+  color: var(--ink);
+}
+dialog::backdrop {
+  background: rgba(4, 7, 10, 0.8);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+dialog button {
+  border-radius: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(20, 27, 32, 0.72);
+  transition:
+    border-color 0.14s,
+    background 0.14s;
+}
+dialog button:hover:not(:disabled) {
+  border-color: rgba(232, 162, 56, 0.65);
+  filter: none;
+}
+dialog .primary {
+  background: var(--brass);
+  color: #11120e;
+  border-color: rgba(255, 232, 184, 0.35);
+}
+dialog .primary:hover:not(:disabled) {
+  background: var(--brass-hi);
+}
+
+/* ==========================================================================
+   Responsive Mobile Landscape & Portrait Polish
+   ========================================================================== */
+@media (max-height: 560px) and (orientation: landscape) {
+  #front,
+  #zombie {
+    padding: 2.2vh 3.4vw;
+  }
+  .front-body {
+    gap: 1.15em;
+    max-width: min(29em, 60vw);
+  }
+  .mode-choice {
+    padding: 0.55em 1em;
+  }
+  .mode-choice strong {
+    font-size: clamp(1.85rem, 7.6vh, 3rem);
+  }
+  .mode-choice small {
+    font-size: 0.82em;
+    line-height: 1.35;
+  }
+  .zombie-body {
+    gap: 0.55em;
+    max-width: min(32em, 62vw);
+  }
+  .zombie-body h2 {
+    font-size: clamp(1.95rem, 8vh, 3rem);
+  }
+  .zombie-lead,
+  .zombie-sub {
+    font-size: 0.84em;
+    line-height: 1.4;
+  }
+  .dossier-rows > div {
+    padding: 0.36em 0;
+  }
+  aside header {
+    min-height: 15%;
+    padding: 0.55em 5.5%;
+    gap: 0.45em;
+  }
+  aside h1 {
+    font-size: clamp(1.5rem, 6.2vh, 2.3rem);
+  }
+}
+
+@media (orientation: portrait) {
+  #front,
+  #zombie {
+    padding: max(3vh, env(safe-area-inset-top)) 5vw max(3vh, env(safe-area-inset-bottom));
+  }
+  .front-meta {
+    display: none;
+  }
+  .front-body,
+  .zombie-body {
+    max-width: 100%;
+    margin: auto 0 2vh;
+  }
+  .mode-choice strong,
+  .zombie-body h2 {
+    font-size: clamp(2.4rem, 11vw, 4rem);
+  }
+  .front-actions {
+    padding-left: 0;
+  }
+  aside header {
+    min-height: 22%;
+    padding: 0.5em 3%;
+    gap: 0.3em;
+  }
+  aside h1 {
+    font-size: 4.5vh;
+  }
+}
