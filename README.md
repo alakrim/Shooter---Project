@@ -96,7 +96,7 @@ Each gun has its own damage, range, accuracy, rate, recoil and handling. Some lo
 
 | | |
 | --- | --- |
-| ![Your comrade in the quarry, his lamp towards you](docs/v130/comrade.webp) | ![He is down and somebody kneels next to him](docs/v130/help.webp) |
+| ![Your comrade in the quarry, his lamp towards you](docs/v130/comrade.webp) | ![He is down, with 45 seconds and a revolver](docs/v130/help.webp) |
 
 One of you needs the app. The other one needs a browser on the same Wi-Fi: a handheld PC, a laptop, a second phone. No Wi-Fi? Turn on the hotspot of the phone and let the other device join that.
 
