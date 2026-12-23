@@ -155,8 +155,10 @@ function nine(s) {
         door.slow = 0.35
         tell(s, 'door', { id, x: ways[id].x, z: ways[id].z, how: 'creep' })
       }
-      u.pace += (1.22 - u.pace) * 0.05
-      turn(bearing(u, next), 3.2)
+      // Slow where he turns, or he would circle what he is after.
+      const to = bearing(u, next)
+      u.pace += (1.22 * max(0.12, cos(wrap(to - u.yaw))) - u.pace) * 0.08
+      turn(to, 3.2)
       u.x += sin(u.yaw) * u.pace * step
       u.z -= cos(u.yaw) * u.pace * step
       // The feet, bare and wet.

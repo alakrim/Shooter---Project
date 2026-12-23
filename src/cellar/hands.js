@@ -145,6 +145,8 @@ export async function createHands() {
   const pistol = piece('revolver', 'grip', 'ring'),
     hinge = new T.Group(),
     drum = piece('cylinder'),
+    rounds = piece('rounds'),
+    crane = piece('crane'),
     hammer = piece('hammer')
   const low = 0.0425,
     axis = 0.0685
@@ -152,8 +154,10 @@ export async function createHands() {
   const turn = new T.Group()
   turn.position.set(0, axis - low, 0)
   drum.position.set(0, -axis, 0)
-  turn.add(drum)
-  hinge.add(turn)
+  rounds.position.set(0, -axis, 0)
+  turn.add(drum, rounds)
+  crane.position.set(0, -low, 0)
+  hinge.add(turn, crane)
   const pin = new T.Group()
   pin.position.set(0, 0.066, 0.008)
   hammer.position.set(0, -0.066, -0.008)
@@ -369,6 +373,10 @@ export async function createHands() {
         under.rotation.set(-reach * 0.5, 0, reach * 0.3)
       } else {
         hinge.rotation.z = -open * 1.45
+        // The old ones slide out of their own weight, the new ones go in.
+        const fell = max(0, q - 0.25) * self.reload
+        rounds.position.z = q < 0 ? 0 : q < 0.5 ? min(0.4, 4.2 * fell * fell) : 0.07 * (1 - smooth(0.55, 0.68, q))
+        rounds.visible = q < 0.45 || q > 0.55
         drumTurn += (drumGoal - drumTurn) * (1 - exp(-dt * 26))
         turn.rotation.z = drumTurn * (PI / 3)
         const cocked = since < 0.3 ? bump(0.05, 0.14, 0.2, 0.26, since) : 0

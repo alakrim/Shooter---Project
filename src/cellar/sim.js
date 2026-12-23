@@ -784,6 +784,9 @@ function think(s, u) {
     d = distance(u, p),
     toward = atan2(p.x - u.x, u.z - p.z)
   const open = d < 12 && u.state !== 'dig' && sees(u.x, u.z, p.x, p.z, s.doors, u.low || u.kind === 'crawler' ? 0.5 : 1.5)
+  // He sees you over a bed and through a gate, but he cannot walk there.
+  if ((s.tick + u.id) % 8 === 0 || u.clear === undefined) u.clear = d < 0.6 || ray(u.x, 0.4, u.z, (p.x - u.x) / d, 0, (p.z - u.z) / d, d, s.doors) > d - 0.05
+  const free = open && u.clear
   switch (u.state) {
     case 'sleep': {
       sitting(s, u)
@@ -916,7 +919,7 @@ function think(s, u) {
       if (u.t > 0.3) {
         u.state = 'hunt'
         // Straight at you while you are still looking at where he was.
-        if (d < 4.2 && s.rng() < 0.55) {
+        if (d < 4.2 && free && s.rng() < 0.55) {
           u.state = 'leap'
           u.t = 0
           u.struck = false
@@ -1033,7 +1036,7 @@ function think(s, u) {
     }
     if (u.stays <= 0 && !seen(s, u)) return vanish(s, u, 35)
     if (d < k.reach && open) return strike(s, u)
-    if (d < 5 && open) return walk(s, u, p.x, p.z, u.speed)
+    if (d < 5 && free) return walk(s, u, p.x, p.z, u.speed)
     const door = blocking(s, u)
     if (door >= 0) s.doors[door].open = true
     const to = ahead(s.field, u.x, u.z, 3)
@@ -1057,7 +1060,7 @@ function think(s, u) {
       return
     }
     u.y = 0
-    if (u.high < 0.1 && d < 3 && d > 1.4 && open && u.cd <= 0 && u.calm <= 0 && abs(wrap(toward - u.yaw)) < 0.35 && !(u.gone & (part.legL | part.legR))) {
+    if (u.high < 0.1 && d < 3 && d > 1.4 && free && u.cd <= 0 && u.calm <= 0 && abs(wrap(toward - u.yaw)) < 0.35 && !(u.gone & (part.legL | part.legR))) {
       u.state = 'leap'
       u.t = 0
       u.struck = false
@@ -1087,7 +1090,7 @@ function think(s, u) {
   const speed = u.low ? min(0.62, u.speed) : u.speed * (u.gone & (part.legL | part.legR) && u.kind === 'crawler' ? 0.55 : 1)
   // In sight and nothing between: straight on. A little to the side, so they
   // do not come in single file.
-  if (open && d < 7) {
+  if (free && d < 7) {
     if (d < k.reach * 0.8) {
       u.pace = 0
       turn(u, toward, k.turn)

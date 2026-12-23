@@ -9,6 +9,7 @@ import os, pickle, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from limb import *
 import atlas
+import pistol
 
 work = sys.argv[1]
 size = int(sys.argv[2]) if len(sys.argv) > 2 else 1024
@@ -263,153 +264,6 @@ def sleeve(ends, seed, start=0.012):
 
 
 # --- the revolver ---------------------------------------------------------------------
-def metal(m, tone, seed, worn=0.6, rust=0.35, rough=0.34):
-    p = m.v
-    mid, fine = fbm(p, 60, 4, seed=seed), fbm(p, 500, 2, seed=seed + 1)
-    paint = Paint(len(p), tone, rough)
-    # Bright where a holster rubs: edges stand out of the smoothed form.
-    n = m.normals()
-    edge = np.zeros(len(p))
-    np.add.at(edge, m.f.ravel(), 0)
-    s = kit.smooth(p, [tuple(q) for q in m.f], 4, 0.5)
-    out = ((p - s) * n).sum(1)
-    paint.lay(0.5 * step(-0.1, 0.5, mid), np.array(hexa(tone)) * 1.7)
-    paint.lay(worn * step(0.00012, 0.0006, out) * step(-0.6, 0.2, mid), 0x8d9092, 0.28)
-    paint.lay(rust * step(0.2, 0.5, fbm(p, 90, 4, seed=seed + 5)), 0x4a2a18, 0.8)
-    paint.lay(0.5 * step(-0.00005, -0.0005, out), 0x0c0b0a, 0.8)
-    m.push(0.00008 * mid + 0.00004 * fine)
-    paint.r += 0.12 * mid
-    return paint
-
-
-def solid(outline, width, bevel=0.0012, cuts=None):
-    """A side view (z, y) given a thickness: width may be a number a point."""
-    o = np.asarray(outline, float)
-    w = np.broadcast_to(np.asarray(width, float), len(o))
-    c = o.mean(0)
-    rings = []
-    for x, k in ((-1, 0.0), (-1, bevel), (-0.0, None), (1, bevel), (1, 0.0)):
-        rings.append((x, k))
-    v, f, n = [], [], len(o)
-
-    def shrink(q, k):
-        d = np.roll(q, -1, 0) - np.roll(q, 1, 0)
-        nrm = np.stack([d[:, 1], -d[:, 0]], 1)
-        nrm /= np.maximum(1e-9, np.linalg.norm(nrm, axis=1, keepdims=True))
-        area = 0.5 * np.sum(q[:, 0] * np.roll(q[:, 1], -1) - np.roll(q[:, 0], -1) * q[:, 1])
-        return q - nrm * k * (1 if area > 0 else -1)
-
-    layers = [(-1, bevel * 1.0, 1.0), (-1, 0.0, 1 - 0), (1, 0.0, 1), (1, bevel, 1)]
-    for side, inset, _ in layers:
-        q = shrink(o, inset)
-        x = side * (w / 2 - (bevel if inset == 0 else 0))
-        for (z, y), xx in zip(q, x):
-            v.append((xx, y, z))
-    for a in range(3):
-        for i in range(n):
-            j = (i + 1) % n
-            f.append((a * n + i, a * n + j, (a + 1) * n + j, (a + 1) * n + i))
-    for a, flip in ((0, True), (3, False)):
-        v.append((np.mean([v[a * n + i][0] for i in range(n)]), c[1], c[0]))
-        k = len(v) - 1
-        for i in range(n):
-            j = (i + 1) % n
-            f.append((a * n + i, k, k, a * n + j) if not flip else (a * n + j, k, k, a * n + i))
-    m = Mesh(np.array(v), f)
-    # Right way out.
-    vol = sum(np.dot(m.v[q[0]], np.cross(m.v[q[1]], m.v[q[2]])) + np.dot(m.v[q[0]], np.cross(m.v[q[2]], m.v[q[3]])) for q in m.f)
-    if vol < 0:
-        m.f = m.f[:, ::-1]
-    return m
-
-
-def barrel(profile, at, n=32):
-    """profile: (z, radius) along the bore."""
-    v, f = kit.lathe([(r, z) for z, r in profile], n)
-    v = np.asarray(v)
-    return Mesh(np.stack([v[:, 0] + at[0], v[:, 1] + at[1], v[:, 2] + at[2]], 1), [tuple(q) if len(q) == 4 else tuple(q) + (q[-1],) for q in f])
-
-
-def glue(*ms):
-    v, f, k = [], [], 0
-    for m in ms:
-        v.append(m.v)
-        f.append(m.f + k)
-        k += len(m.v)
-    return Mesh(np.concatenate(v), [tuple(q) for q in np.concatenate(f)])
-
-
-def dense(m, step_):
-    """Split until no edge is longer than `step_`."""
-    for _ in range(6):
-        e = np.linalg.norm(m.v[m.f] - np.roll(m.v[m.f], -1, 1), axis=2).max()
-        if e < step_ or len(m.f) > 60000:
-            break
-        m = m.finer(False)
-    return m
-
-
-BORE = 0.074
-
-
-def revolver():
-    # Frame: a strap over the cylinder, the back plate, down into the grip.
-    frame = solid([(-0.066, BORE + 0.0175), (-0.02, BORE + 0.0185), (-0.004, BORE + 0.017), (0.010, BORE + 0.010), (0.018, BORE - 0.004), (0.022, BORE - 0.022), (0.0195, BORE - 0.036), (0.012, 0.024), (-0.012, 0.030), (-0.020, BORE - 0.030), (-0.040, BORE - 0.0305), (-0.066, BORE - 0.027), (-0.071, BORE - 0.012), (-0.071, BORE + 0.010)], 0.0195, 0.002)
-    ring = barrel([(-0.0165, 0.0075), (-0.0165, 0.0145), (-0.012, 0.0165), (-0.004, 0.0165), (0.0, 0.015)], (0, BORE - 0.004, 0))
-    cyl = barrel([(-0.0605, 0.004), (-0.0605, 0.0185), (-0.0585, 0.0205), (-0.040, 0.0208), (-0.022, 0.0208), (-0.0205, 0.0195), (-0.0205, 0.004)], (0, BORE - 0.0055, 0), 72)
-    p = cyl.v
-    a = np.arctan2(p[:, 1] - BORE + 0.0055, p[:, 0])
-    cyl = dense(cyl, 0.0022)
-    p = cyl.v
-    a = np.arctan2(p[:, 1] - (BORE - 0.0055), p[:, 0])
-    r = np.hypot(p[:, 0], p[:, 1] - (BORE - 0.0055))
-    flute = np.maximum(0, np.cos(a * 6)) ** 3 * step(-0.030, -0.042, p[:, 2]) * step(0.012, 0.019, r)
-    notch = np.maximum(0, np.cos(a * 6 + np.pi)) ** 40 * bell(p[:, 2], -0.0262, 0.0022) * step(0.018, 0.02, r)
-    holes = np.zeros(len(p))
-    for k in range(6):
-        t = (k + 0.5) / 6 * 2 * np.pi
-        holes = np.maximum(holes, step(0.0052, 0.0044, np.hypot(p[:, 0] - 0.0128 * np.cos(t), p[:, 1] - (BORE - 0.0055) - 0.0128 * np.sin(t))))
-    d = np.stack([np.cos(a), np.sin(a), 0 * a], 1)
-    cyl.v = p - d * (0.0048 * flute + 0.0022 * notch)[:, None]
-    face = np.abs(p[:, 2] + 0.0205) < 0.0006
-    cyl.v[:, 2] -= 0.0016 * holes * face
-    tube_ = barrel([(-0.196, 0.0042), (-0.196, 0.0076), (-0.1945, 0.0084), (-0.186, 0.0084), (-0.12, 0.0088), (-0.088, 0.0102), (-0.074, 0.0125), (-0.0655, 0.0128)], (0, BORE + 0.0045, 0), 48)
-    rib = solid([(-0.190, BORE + 0.0125), (-0.0655, BORE + 0.0165), (-0.0655, BORE + 0.010), (-0.190, BORE + 0.009)], 0.0056, 0.0008)
-    sight = solid([(-0.189, BORE + 0.0115), (-0.187, BORE + 0.0215), (-0.182, BORE + 0.0215), (-0.170, BORE + 0.0125)], 0.0026, 0.0006)
-    rod = barrel([(-0.121, 0.002), (-0.121, 0.0042), (-0.116, 0.0048), (-0.112, 0.0036), (-0.066, 0.0036)], (0, BORE - 0.0125, 0), 24)
-    guard = Mesh(*kit.tube([[0, 0.043, -0.0655], [0, 0.022, -0.0625], [0, 0.009, -0.051], [0, 0.0045, -0.036], [0, 0.008, -0.021], [0, 0.0185, -0.0135], [0, 0.028, -0.0125]], 0.0031, 14, 0.0022))
-    guard.v[:, 0] *= 1.5
-    trig = solid([(-0.0395, 0.043), (-0.0355, 0.030), (-0.0375, 0.019), (-0.0425, 0.0125), (-0.0405, 0.0118), (-0.0335, 0.019), (-0.0305, 0.030), (-0.0315, 0.043)], 0.0058, 0.0012)
-    ham = solid([(0.004, BORE + 0.002), (0.0085, BORE + 0.019), (0.0165, BORE + 0.0265), (0.0245, BORE + 0.0275), (0.0265, BORE + 0.0245), (0.0195, BORE + 0.0195), (0.0165, BORE + 0.008), (0.0185, BORE - 0.006)], 0.0068, 0.0014)
-    steel = glue(dense(frame, 0.004), dense(ring, 0.004), dense(tube_, 0.004), dense(rib, 0.004), dense(sight, 0.003), dense(rod, 0.003), dense(guard, 0.003), dense(trig, 0.003))
-    paint = metal(steel, 0x26292d, 7)
-    p = steel.v
-    paint.lay(0.55 * step(-0.16, -0.196, p[:, 2]) + 0.35 * bell(p[:, 2], -0.0635, 0.004), 0x0b0a0a, 0.7)
-    add('revolver', steel, paint, 2000, 1.7, group='revolver', cage=0.004)
-    add('cylinder', cyl, metal(cyl, 0x26292d, 17), 640, 1.7, group='revolver', cage=0.003)
-    ham = dense(ham, 0.003)
-    add('hammer', ham, metal(ham, 0x34373a, 19, worn=0.9), 160, 1.7, group='revolver', cage=0.003)
-    # The grip: chequered walnut either side of the strap.
-    outline = [(-0.0065, 0.030), (0.012, 0.026), (0.0235, 0.010), (0.0325, -0.012), (0.0395, -0.034), (0.0425, -0.050), (0.0365, -0.0575), (0.0215, -0.0565), (0.0135, -0.050), (0.0095, -0.034), (0.0035, -0.014), (-0.0035, 0.008)]
-    g = dense(solid(outline, 0.0275, 0.0062), 0.0021)
-    for _ in range(2):
-        g.v = kit.smooth(g.v, [tuple(q) for q in g.f], 2, 0.4)
-    p = g.v
-    k1, k2 = (p[:, 1] * 0.83 + p[:, 2] * 0.55) / 0.0021, (p[:, 1] * 0.83 - p[:, 2] * 0.55) / 0.0021
-    area = step(0.0105, 0.0125, np.abs(p[:, 0])) * step(0.018, 0.012, p[:, 1]) * step(-0.052, -0.045, p[:, 1])
-    cut = np.maximum(np.exp(-(((k1 % 1) - 0.5) / 0.17) ** 2), np.exp(-(((k2 % 1) - 0.5) / 0.17) ** 2)) * area
-    g.push(-0.00055 * cut)
-    wood = Paint(len(p), 0x4d2f1c, 0.55)
-    grain = fbm(p * [9, 1, 1.6], 60, 4, seed=3)
-    wood.lay(0.7 * step(-0.1, 0.4, grain), 0x2c1a0f).lay(0.75 * cut, 0x150d08, 0.8).lay(0.4 * step(0.1, 0.5, fbm(p, 60, 3, seed=8)), 0x7a5433, 0.4)
-    strap_ = step(0.0045, 0.0035, np.abs(p[:, 0]))
-    wood.lay(strap_, 0x2a2c2f, 0.35).lay(0.6 * strap_ * step(-0.2, 0.3, fbm(p, 70, 3, seed=9)), 0x77797a, 0.3)
-    add('grip', g, wood, 700, 1.7, group='revolver', cage=0.004)
-    v, f = kit.tube([[0, -0.056, 0.031], [0.006, -0.0625, 0.0315], [0.0062, -0.070, 0.0325], [0, -0.0745, 0.033], [-0.0062, -0.070, 0.0325], [-0.006, -0.0625, 0.0315], [0, -0.056, 0.031]], 0.0016, 10, 0.002)
-    l = Mesh(v, f)
-    add('ring', l, metal(l, 0x3b3d3f, 9), 120, 0.8, group='revolver', cage=0.004)
-
-
 def lamp():
     """Poly Haven's signal lamp: a pocket battery in a tin with a bull's eye."""
     from PIL import Image
@@ -482,13 +336,15 @@ def worn(name, group, got, seed, start=0.012, tris=3000, **kw):
     print(name, 'painted', round(time.time() - t0, 1), flush=True)
 
 
-revolver()
+parts += pistol.pistol()
+print('revolver', round(time.time() - t0, 1), {p['name']: len(p['low'][1]) for p in parts}, flush=True)
 lamp()
 by = {p['name']: p['m'] for p in parts}
+gun = pistol.cast(pistol.glue([pistol.frame(0), pistol.grip(0)]), 0.0011)
 # Fist round the grip, one finger at the trigger.
 worn('right', 'revolver', arm('right', 'R', ahead=(0.0, -0.40, -0.915), palm=(-1, 0, -0.06), at=(0.0270, -0.0085, 0.016), elbow=(0.30, -0.36, 0.88),
     thumb=((0.62, 0.62, 0.48), (-0.35, -0.35, 0.87), 24, 20), bends=[(14, 42, 22), (30, 40, 20), (30, 40, 20), (30, 40, 20)], most=[(14, 42, 22), (82, 104, 55), (84, 100, 55), (84, 96, 55)],
-    held=solid_of(glue(by['grip'], by['revolver'])), spread=(0, 0, 2, 6), touch=dict(index=(0.002, 0.0235, -0.0485))), 1, soot=0.5)
+    held=solid_of(gun), spread=(0, 0, 2, 6), touch=dict(index=(0.002, 0.0235, -0.0485))), 1, soot=0.5)
 # Thumb over the top of the lamp, fingers round its front, clear of the lens.
 worn('left', 'lamp', arm('left', 'L', ahead=(0.10, 0.02, -0.99), palm=(1, 0, 0.1), at=(-0.050, 0.012, 0.006), elbow=(-0.30, -0.40, 0.86),
     thumb=((0.50, 0.62, 0.60), (-0.1, -0.35, 0.93), 10, 10), bends=[(20, 20, 10)] * 4, most=[(80, 72, 42)] * 4, held=solid_of(by['lamp']), spread=(-6, 0, 2, 6)), 2)

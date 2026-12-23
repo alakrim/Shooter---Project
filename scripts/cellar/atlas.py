@@ -67,6 +67,12 @@ def finish(parts, size, path, weigh=None, fine=None, cage=0.02, reach=0.05, marg
     lows = []
     for p in parts:
         m = p['m']
+        if p.get('low'):
+            # Built light from the start.
+            p['v'], p['f'] = np.asarray(p['low'][0], float), np.asarray(p['low'][1])
+            lows.append(kit.make(p['name'], p['v'], tup(p['f'])))
+            p['eye'] = np.zeros(len(p['v']))
+            continue
         ob = kit.make('low-' + p['name'], m.v, tup(m.f))
         ob.modifiers.new('t', 'TRIANGULATE')
         count = sum(len(q) - 2 for q in tup(m.f))
