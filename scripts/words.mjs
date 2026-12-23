@@ -37,7 +37,7 @@ export function keys() {
   for (const g of gear) (add(g.name, 'kit'), add(g.detail, 'kit'))
   for (const e of codex) for (const k of [e.title, ...e.text]) add(k, 'papers')
   // Under the mill.
-  for (const k of notes) add(k, 'cellar notes')
+  for (const k of Object.values(notes).flat()) add(k, 'cellar notes')
   for (const [id, a] of Object.entries(arms)) (add(a.name, 'cellar arms'), add(called(id), 'cellar arms'))
   for (const b of Object.values(bottles)) (add(b.name, 'cellar bottles'), add(b.does, 'cellar bottles'))
   for (const id of plan.names) {
