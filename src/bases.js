@@ -165,6 +165,7 @@ const outposts = [
   { x: -12, z: 20.4 },
   { x: 22, z: 19.6 },
 ]
+export const outpostCount = outposts.length
 export const outpost = (side, i) => turned(side, outposts[i])
 // The way in that a man coming from here would find first.
 export function nearestDoor(side, from) {

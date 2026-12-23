@@ -1103,6 +1103,19 @@ function bot(s, u) {
     x = u.hunt.x
     z = u.hunt.z
   }
+  // Working round to the side of somebody the others are holding down, or
+  // being one of the others.
+  const flanking = u.task && !waiting && !following
+  const pinning = u.pin > s.tick && !flanking && !u.storm
+  if (flanking) {
+    x = u.task.x
+    z = u.task.z
+  }
+  if (pinning) {
+    u.prop ??= shelter(u, danger0(target, threat, u), s.obstacles) ?? { x: u.x, z: u.z }
+    x = u.prop.x
+    z = u.prop.z
+  } else u.prop = null
   if (!holding && !staging && !lead && !u.storm && (u.role === 4 || u.action === 'heal')) {
     let best = u.action === 'heal' ? (following ? 12 : 24) : 16
     for (const t of s.units) {
@@ -1152,6 +1165,14 @@ function bot(s, u) {
       if (s.rng() < (u.action === 'attack' ? 0.62 : 0.45)) lob(s, u, target)
     }
   }
+  // Somebody behind that wall who will not come out: post him one.
+  if (!s.drill && s.teams && !target && threat && threat !== u.heard && !hush && u.frag && u.role < 2 && s.tick >= (u.lobAt ?? 0) && (s.tick + u.id) % 30 === 0) {
+    const d = distance(u, threat)
+    if (d > 9 && d < 21 && s.tick - threat.tick < 100 && s.rng() < 0.3) {
+      u.lobAt = s.tick + 300
+      lob(s, u, threat)
+    }
+  }
   const danger = target ?? threat
   if (
     !s.drill &&
@@ -1169,7 +1190,7 @@ function bot(s, u) {
     u.coverUntil = s.tick + (staging ? 110 : 48)
     if (staging) u.dove = s.tick
   }
-  const diving = u.shelter && s.tick < u.coverUntil && !holding && !following && !u.storm
+  const diving = u.shelter && s.tick < u.coverUntil && !holding && !following && !u.storm && !flanking && !pinning
   if (diving) {
     x = u.shelter.x
     z = u.shelter.z
@@ -1212,6 +1233,8 @@ function bot(s, u) {
     !probing &&
     !u.hunt &&
     !u.stroll &&
+    !flanking &&
+    !pinning &&
     !target &&
     (u.role !== 4 || s.teams)
   ) {
@@ -1248,10 +1271,11 @@ function bot(s, u) {
     !holding &&
     !u.storm &&
     !following &&
+    !(flanking && distance(u, target) > 13) &&
     u.action !== 'attack' &&
     u.action !== 'retreat' &&
     d > 2 &&
-    bounding
+    (bounding || flanking)
   const stop =
     !diving &&
     !dodging &&
@@ -1320,9 +1344,13 @@ function bot(s, u) {
                   ? (Math.abs(u.z) > 28 ? 0.61 : 0.36) + (u.id % 5) * 0.012
                   : target
                     ? 0.62
-                    : u.hush
-                      ? 0.55
-                      : 0.83
+                    : flanking
+                      ? 0.95
+                      : u.hush
+                        ? 0.55
+                        : s.teams && s.tick > u.alertUntil
+                          ? 0.62
+                          : 0.83
     let speed =
       r.speed * (w.speed ?? 1) * u.pace * (u.armour ? 0.9 : 1) * step * pace * (1 - 0.4 * u.suppression) * going(u)
     // Keep the squad together. A man well ahead of the rest slows to let them close up.
@@ -1371,6 +1399,7 @@ function bot(s, u) {
     }
   }
 }
+const danger0 = (target, threat, u) => target ?? threat ?? { x: u.x + Math.sin(u.yaw) * 12, z: u.z - Math.cos(u.yaw) * 12 }
 // What the ground and his wounds leave of a man's pace.
 const going = (u) => (0.72 + 0.28 * Math.min(1, u.hp / (0.55 * u.maxHp))) * (tangled(u.x, u.z) ? 0.27 : 1)
 const ready = (u) => u.cd <= 0 && !u.load && u.ammo > 0 && !u.jam && !u.overheat
@@ -1379,7 +1408,7 @@ const ready = (u) => u.cd <= 0 && !u.load && u.ammo > 0 && !u.jam && !u.overheat
 function suppress(s, u, w, threat) {
   if (u.crouch || u.suppression > 0.6 || !ready(u) || s.tick < u.readyAt) return
   // Rifles answer incoming fire. Automatic weapons and explicit suppress orders sweep the lane.
-  if (!w.auto && u.action !== 'suppress' && (u.suppression < 0.05 || (u.role !== 0 && u.role !== 3))) return
+  if (!w.auto && u.action !== 'suppress' && !(u.pin > s.tick) && (u.suppression < 0.05 || (u.role !== 0 && u.role !== 3))) return
   const td = distance(u, threat)
   if (td < 5 || td > w.range) return
   const yaw = Math.atan2(threat.x - u.x, u.z - threat.z)

@@ -1,8 +1,8 @@
 // How a squad takes a post and how a garrison keeps one, for both sides, and
 // how the enemy commander decides between the two. battle.js moves the single
 // man; this file tells him where the squad is in its task.
-import { door, doors, garrisonPosts, homePost, nearestDoor, outpost, postOf, raidPost, reach, way, wayCount } from './bases.js'
-import { clamp, cover, distance, move, objectives, walkable } from './navigation.js'
+import { door, doors, garrisonPosts, homePost, outpost, outpostCount, raidPost, reach, way, wayCount } from './bases.js'
+import { clamp, cover, distance, move, objectives } from './navigation.js'
 
 // --- what there is to hold ---------------------------------------------------
 // Every place that can be fought over has four ways in, places to stand and a
@@ -94,6 +94,7 @@ function lookouts(at, side) {
 
 // --- the enemy's plans -------------------------------------------------------
 const attack = (way, how, late = 0) => ({ job: 'attack', way, how, late })
+const feint = (late = 0) => ({ job: 'feint', way: 0, how: 'steady', late })
 const watch = (place) => ({ job: 'watch', place })
 const guard = { job: 'guard' },
   reserve = { job: 'reserve' },
@@ -101,7 +102,7 @@ const guard = { job: 'guard' },
 // In order: rifles, raiders, guns, marksmen, reserve.
 export const schemes = [
   { name: 'Pincers', about: 'came down two saps at once', teams: [attack(2, 'steady', 14), attack(1, 'quiet'), guard, watch(0), reserve] },
-  { name: 'A noise in the middle', about: 'made a noise in the middle and sent the raiders round the west', teams: [attack(0, 'steady'), attack(3, 'quiet'), watch(4), guard, reserve] },
+  { name: 'A noise in the middle', about: 'made a noise in the middle and sent the raiders round the west', teams: [feint(6), attack(3, 'quiet'), watch(0), guard, reserve] },
   { name: 'One hard blow', about: 'put three squads down the western sap', teams: [attack(1, 'steady', 16), attack(1, 'fast', 24), guard, watch(1), attack(1, 'steady', 26)] },
   { name: 'Let them come', about: 'waited behind the wire for us to come', counter: 120, teams: [watch(0), patrol, guard, watch(1), reserve] },
   { name: 'The long way round', about: 'sent the raiders the long way round the east', teams: [watch(1), attack(4, 'quiet'), guard, watch(0), attack(2, 'steady', 40)] },
@@ -120,8 +121,11 @@ export function scheme(rng, mode) {
   const roll = rng()
   const list = mode === 'hold' ? waves : mode === 'bases' ? schemes : [keepers]
   const index = Math.floor(roll * list.length)
-  const orders = list[index].teams.map((task, role) => {
-    if (task.job !== 'attack') return { x: [0, 14, 9, -12, 9][role], z: -40, tactic: 'Hold', task }
+  // Nobody lies beside the same lane two nights running.
+  const beds = Array.from({ length: outpostCount }, (_, i) => ({ i, r: rng() })).sort((a, b) => a.r - b.r).map((v) => v.i)
+  const orders = list[index].teams.map((model, role) => {
+    const task = model.job === 'watch' ? { ...model, place: beds[model.place] } : model
+    if (task.job !== 'attack' && task.job !== 'feint') return { x: [0, 14, 9, -12, 9][role], z: -40, tactic: 'Hold', task }
     const lane = way(1, task.way).points[0]
     return { x: clamp(lane.x + (role - 2) * 1.5, -60, 60), z: -31 - (role % 2) * 3, flag: homePost.name, via: [], wait: task.late, task }
   })
@@ -180,6 +184,21 @@ function team(s, men) {
     task,
   }
   if (q.job === 'attack') route(s, q, men, plan)
+  else if (q.job === 'feint') {
+    // Down in the shell holes in the middle, making a lot of noise.
+    q.phase = 'feint'
+    const at = { x: side ? -4 : 4, z: side ? -3 : 3 }
+    men.forEach((u, i) => {
+      u.gx = at.x + (i - (men.length - 1) / 2) * 3.4
+      u.gz = at.z + (i % 2) * (side ? -2 : 2)
+      move({ x: u.gx, z: u.gz }, 0, 0, s.obstacles)
+      const lane = way(side, 0).points[0]
+      u.waypoints = [{ x: lane.x + ((i % 3) - 1) * 0.7, z: lane.z }]
+      u.tactic = 'Advance'
+      u.precise = false
+      u.locked = true
+    })
+  }
   else if (q.job === 'watch') {
     const at = outpost(side, task.place)
     men.forEach((u, i) => station(s, u, at.x + (i - (men.length - 1) / 2) * 2.3, at.z))
@@ -331,10 +350,98 @@ export function direct(s) {
     })
     if (!q.blown && q.how === 'quiet' && men.some((u) => u.suppression > 0.3 || u.hp < u.maxHp || u.seen > s.tick - 15)) expose(s, q, men)
     if (led) follow(s, q, free, lead)
-    else stages[q.phase]?.(s, q, free, men)
+    else {
+      if (drills.includes(q.phase)) contact(s, q, free)
+      if (!q.fight) stages[q.phase]?.(s, q, free, men)
+    }
   }
   if (s.tick % 45 === 0) staff(s, 1)
   if (s.auto && s.tick % 45 === 15) staff(s, 0)
+}
+// Meeting the enemy on the way: half the squad goes to ground and keeps
+// their heads down, the other half works round to one side. A squad that is
+// told to hold somewhere stays there and only fires.
+const drills = ['march', 'patrol', 'hold']
+function contact(s, q, men) {
+  if (q.fight) {
+    const f = q.fight
+    const c = freshest(s, q, men, 26)
+    if (c) Object.assign(f, { x: c.x, z: c.z, last: s.tick })
+    for (const u of men) if (u.task && distance(u, u.task) < 2.4) u.task = distance(u.task, f) < 4 ? null : { x: f.x, z: f.z }
+    if (s.tick - f.last > 130 || s.tick - f.since > 700 || men.length < 2) {
+      q.fight = null
+      q.calm = s.tick + 150
+      for (const u of men) {
+        u.task = null
+        u.pin = 0
+        u.path = []
+      }
+    }
+    return
+  }
+  if (men.length < 3 || s.tick < (q.calm ?? 0) || men.some((u) => u.hush)) return
+  if (q.phase === 'hold' && (q.job !== 'watch' || !q.side)) return
+  const c = freshest(s, q, men, 28)
+  if (!c) return
+  const x = men.reduce((n, u) => n + u.x, 0) / men.length,
+    z = men.reduce((n, u) => n + u.z, 0) / men.length,
+    d = distance(c, { x, z })
+  if (d < 7) return
+  const ax = (c.x - x) / d,
+    az = (c.z - z) / d
+  const sides = [1, -1].map((k) => {
+    const p = { x: c.x - ax * 3 + az * 13 * k, z: c.z - az * 3 - ax * 13 * k }
+    const out = Math.abs(p.x) > 68 || Math.abs(p.z) > 63
+    move(p, 0, 0, s.obstacles)
+    const known = s.intel[q.side].filter((v) => s.tick - v.tick < 240 && distance(v, p) < 11).length
+    return { p, cost: known * 6 + (out ? 30 : 0) + distance(p, men[men.length - 1]) * 0.1 }
+  })
+  const best = sides[0].cost <= sides[1].cost ? sides[0] : sides[1]
+  q.fight = { x: c.x, z: c.z, since: s.tick, last: s.tick }
+  const light = men.filter((u) => u.role !== 2 && u.role !== 3).sort((a, b) => distance(a, best.p) - distance(b, best.p))
+  const go = new Set(best.cost < 24 ? light.slice(0, Math.ceil((men.length - 1) / 2)) : [])
+  men.forEach((u, i) => {
+    u.path = []
+    if (go.has(u)) u.task = { x: best.p.x + ((i % 3) - 1) * 1.6, z: best.p.z + (i % 2) * 1.4 }
+    else u.pin = s.tick + 300
+  })
+}
+// The newest thing anybody in this squad can point at.
+function freshest(s, q, men, range) {
+  let best = null
+  for (const c of s.intel[q.side]) {
+    if (s.tick - c.tick > 60 || (best && c.tick <= best.tick)) continue
+    if (men.some((u) => distance(u, c) < range && (c.by === u || !c.by || distance(u, c.by) < 14))) best = c
+  }
+  return best
+}
+// A squad on its hands and knees that sees a sentry first goes round him.
+function avoid(s, q, men) {
+  if (s.tick < (q.turned ?? 0) || (q.detours ?? 0) > 3) return
+  const lead = men[0],
+    next = lead?.waypoints[0]
+  if (!next) return
+  const c = freshest(s, q, men, 30)
+  if (!c) return
+  const l = Math.max(1, distance(lead, next)),
+    ax = (next.x - lead.x) / l,
+    az = (next.z - lead.z) / l
+  const along = clamp((c.x - lead.x) * ax + (c.z - lead.z) * az, 0, l),
+    off = (c.x - lead.x) * -az + (c.z - lead.z) * ax
+  const gap = distance(c, { x: lead.x + ax * along, z: lead.z + az * along })
+  if (gap > 15 || along < 2) return
+  const k = off > 0 ? -1 : 1
+  const p = { x: clamp(c.x - az * 19 * k, -66, 66), z: clamp(c.z + ax * 19 * k, -63, 63) }
+  if (distance(p, c) < 14) return
+  q.turned = s.tick + 240
+  q.detours = (q.detours ?? 0) + 1
+  for (const u of men) {
+    const at = { x: p.x + (u.id % 3) * 0.7, z: p.z + (u.id % 2) * 0.8 }
+    move(at, 0, 0, s.obstacles)
+    if (distance(u, next) < 8) u.waypoints.shift()
+    u.waypoints.unshift(at)
+    u.path = []
+  }
 }
 // Somebody saw them. No more creeping.
 function expose(s, q, men) {
@@ -353,8 +460,18 @@ const stages = {
     for (const u of men) u.go = s.tick
     march(s, q, men, q.points.slice(1))
   },
+  // Keep them looking the wrong way until the bell rings, then join in.
+  feint(s, q, men, all) {
+    const f = flagFor(s, q.side)
+    for (const u of men) if (!u.waypoints.length && distance(u, { x: u.gx, z: u.gz }) < 4) u.pin = s.tick + 60
+    if (!f || (!f.inside && s.tick - (s.zero ?? 0) < 2700)) return void tooFew(s, q, men, all)
+    q.job = 'attack'
+    for (const u of men) u.pin = 0
+    route(s, q, men, {})
+  },
   march(s, q, men, all) {
     if (all.every((u) => s.tick < u.go)) return
+    if (men.some((u) => u.hush)) avoid(s, q, men)
     if (tooFew(s, q, men, all)) return
     const there = men.filter((u) => !u.waypoints.length && distance(u, q.door.out) < 8.5)
     if (!there.length) return
@@ -651,4 +768,3 @@ export function whistle(s, side, u) {
   return true
 }
 export const waiting = (s, side) => s.teams?.filter((q) => q.side === side && q.phase === 'await' && alive(s, q).length).length ?? 0
-export { nearestDoor, walkable }
