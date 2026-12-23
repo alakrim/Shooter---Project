@@ -88,7 +88,7 @@ class Grips:
     def wrist(self, gun, trigger, web, at=(0.0262, 0.0070, 0.0150), **kw):
         """Round the neck of a stock, the thumb over the top."""
         return {**dict(ahead=(-0.10, -0.50, -0.86), palm=(-0.90, -0.42, 0.06), at=at, elbow=(0.36, -0.20, 0.91), thumb=((0.50, 0.74, 0.45), (-0.55, 0.20, 0.81), 12, 18),
-            bends=[(10, 30, 14), (24, 30, 14), (24, 30, 14), (24, 30, 14)], most=[(10, 30, 14), (84, 104, 55), (84, 100, 55), (84, 96, 55)],
+            bends=[(10, 30, 14), (4, 10, 4), (2, 8, 4), (0, 8, 4)], most=[(10, 30, 14), (84, 104, 55), (84, 100, 55), (84, 96, 55)],
             held=self.held(gun, 'frame', 'stock'), spread=(6, 0, 0, 2), touch=dict(index=trigger), rest=web), **kw}
 
     def right_trenchgun(self):
