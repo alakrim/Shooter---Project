@@ -30,6 +30,13 @@ CLIPS = {
     'up': ('140_09', 'cut', (0.5, 5.0, 6)),
     'push': ('140_01', 'cut', (1.9, 5.2, 6.4)),
 }
+# And how the one who is still alive walks.
+if os.environ.get('ASHLINE_ALIVE'):
+    CLIPS = {
+        'walk': ('07_01', 'loop', (0.8, 1.5)),
+        'jog': ('35_24', 'loop', (0.5, 1.5)),
+        'run': ('09_01', 'loop', (0.5, 1.5)),
+    }
 
 
 def load(path):

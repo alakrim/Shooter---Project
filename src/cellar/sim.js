@@ -698,6 +698,7 @@ export function player(s, input) {
   if (p.breath <= 0) p.spent = true
   if (p.breath > 0.35) p.spent = false
   p.running = run && m > 0.1
+  p.aiming = !!input.aim
   const speed = (flat ? 0.38 : p.running ? 3.95 : input.aim ? 1.35 : 2.35) * (march ? 1.08 : 1) * (a.heavy ?? 1) * (busy ? 0.15 : 1) * (s.time - p.hurt < 0.5 ? 0.72 : 1) / max(1, m)
   const wx = (mx * cos(p.yaw) + mz * sin(p.yaw)) * speed,
     wz = (mx * sin(p.yaw) - mz * cos(p.yaw)) * speed

@@ -4,7 +4,7 @@ import { fetched, parse, picture } from './house.js'
 import { shared, treat } from './look.js'
 import { kinds, lying, part, rising } from './sim.js'
 import { holes, props, roomAt, ways } from './plan.js'
-import { bearing, distance, wrap } from './senses.js'
+import { bearing, distance, nineOf, wrap } from './senses.js'
 
 // The dead as you see them. The rules say where somebody is and what they are
 // about; everything they do with their arms, their neck and their mouth is here.
@@ -97,9 +97,9 @@ async function digits() {
   return t
 }
 
-export async function loadDead(progress = () => {}) {
-  shared.uDigits = { value: await digits() }
-  const { head, at, data } = parse(await fetched('dead.bin'))
+export async function loadDead(progress = () => {}, name = 'dead', list = looks) {
+  shared.uDigits ??= { value: await digits() }
+  const { head, at, data } = parse(await fetched(name + '.bin'))
   progress(0.3)
   const v = head.vertices,
     raw = new Int16Array(data, at + head.position, v * 4),
@@ -120,8 +120,8 @@ export async function loadDead(progress = () => {}) {
   const stock = {}
   let done = 0
   await Promise.all(
-    looks.map(async (look) => {
-      const [map, normalMap] = await Promise.all([picture(`dead-${look}.webp`, { colour: true, repeat: false }), picture(`dead-${look}-n.jpg`, { repeat: false })])
+    list.map(async (look) => {
+      const [map, normalMap] = await Promise.all([picture(`${name}-${look}.webp`, { colour: true, repeat: false }), picture(`${name}-${look}-n.jpg`, { repeat: false })])
       const k = head.kinds[look]
       const cloth = (more) => {
         const material = new T.MeshStandardMaterial({ map, normalMap, roughness: 1, alphaTest: 0.45, side: T.DoubleSide, ...more })
@@ -151,10 +151,10 @@ export async function loadDead(progress = () => {}) {
         g.setDrawRange(first, n)
         return g
       }
-      stock[look] = { rig: makeRig(k, head, tracks), material: cloth(), body: geometry(k.first, k.count), low: k.low, full: [k.first, k.count], pieces: Object.fromEntries(Object.entries(k.pieces).map(([n, [a, c]]) => [n, geometry(a, c)])) }
+      stock[look] = { rig: makeRig(k, head, tracks), material: cloth(look === 'comrade' ? { color: new T.Color(0.3, 0.36, 0.44) } : {}), body: geometry(k.first, k.count), low: k.low, full: [k.first, k.count], pieces: Object.fromEntries(Object.entries(k.pieces).map(([n, [a, c]]) => [n, geometry(a, c)])) }
       // He keeps himself clean. Nobody knows where.
       if (look === 'patient') stock.nine = { ...stock.patient, material: cloth({ color: new T.Color(1.45, 1.6, 1.75) }) }
-      progress(0.3 + (0.7 * ++done) / looks.length)
+      progress(0.3 + (0.7 * ++done) / list.length)
     }),
   )
   return { stock, motion, unit: head.unit }
@@ -180,7 +180,7 @@ function skin(geometry, material, unit, low = null, full = null) {
   return { mesh, data, boneTexture }
 }
 
-class Figure {
+export class Figure {
   constructor(look, lib) {
     const s = lib.stock[look]
     Object.assign(this, skin(s.body, s.material, lib.unit, s.low, s.full))
@@ -220,7 +220,7 @@ class Figure {
   }
 }
 
-const facing = (yaw, out) => out.setFromAxisAngle(up, -yaw)
+export const facing = (yaw, out) => out.setFromAxisAngle(up, -yaw)
 const gone = (u, n) => (u.gone & part[n]) !== 0
 
 // --- what a body does -----------------------------------------------------------
@@ -569,7 +569,7 @@ function finish(f, u, dt, mouth, t) {
   void t
 }
 // What a hit does to somebody who does not fall.
-function knock(f, dt) {
+export function knock(f, dt) {
   const { jolt, jerk, pose: P } = f
   if (jolt.lengthSq() + jerk.lengthSq() < 1e-6) return
   for (let n = 0; n < 2; n++) {
@@ -801,7 +801,7 @@ export async function createDead(renderer, progress) {
     },
     update(s, dt, eye, seen) {
       const now = new Set()
-      for (const u of s.nine ? [...s.dead, s.nine] : s.dead) {
+      for (const u of nineOf(s) ? [...s.dead, s.nine] : s.dead) {
         now.add(u.id)
         let f = active.get(u.id)
         if (!f) {

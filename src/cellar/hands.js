@@ -135,7 +135,9 @@ export async function createHands() {
     due = 0,
     // The lamp on its way to the belt, and whether its hand is at the gun.
     down = 0,
-    busy = false
+    busy = false,
+    solid = null,
+    plainly = null
   const lend = (yes) => {
     busy = yes
     ;(yes ? gun : other).add(left.group)
@@ -146,7 +148,10 @@ export async function createHands() {
   const hands = {
     group, gun, other, works, left, right,
     // The same guns once more, for whoever has to pay for them.
-    lying: () => createWorks(createThings(armoury, metal, true)),
+    lying: () => createWorks((solid ??= createThings(armoury, metal, true))),
+    // And for the comrade: everything, and a lamp.
+    twin: () => [{ ...hands.lying(), revolver: (plainly ??= createThings(file, maps, true))('revolver', 'grip', 'ring', 'cylinder', 'rounds', 'crane', 'hammer') }, plainly('lamp')],
+    flare: fire.material.map,
     flash: 0,
     long: false,
     // In front of the camera, in metres: where the muzzle and the lens are.

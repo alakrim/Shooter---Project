@@ -22,9 +22,9 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
 let view = null,
   loading = null,
   progress = null
-async function load() {
-  loading ??= createView(stageRenderer(), (k) => progress?.(k)).then(async (v) => {
-    await v.warm(stageRenderer(), create(3))
+async function load(two) {
+  loading ??= createView(stageRenderer(), (k) => progress?.(k), two).then(async (v) => {
+    await v.warm(stageRenderer(), create(3, two ? 2 : 1))
     return v
   })
   try {
@@ -131,7 +131,7 @@ export async function cellar({ leave, map = 'mill', pair = null }) {
 
   try {
     progress = (k) => (bar.style.transform = 'scaleX(' + k * 0.92 + ')')
-    await load()
+    await load(!!pair)
   } catch (error) {
     console.error(error)
     page.append(el('p', t('The cellar could not be loaded.') + ' ' + error.message))
@@ -654,7 +654,7 @@ export async function cellar({ leave, map = 'mill', pair = null }) {
   }
   async function again() {
     view = loading = null
-    await load()
+    await load(!!pair)
     if (!page.isConnected) return unload()
     view.clear()
     show(world)

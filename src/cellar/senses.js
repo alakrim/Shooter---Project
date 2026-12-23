@@ -31,6 +31,8 @@ export const inside = (s, x, z) => s.fields.some((f, i) => !s.men[i].out && reac
 // The way from one to the other, as a yaw.
 export const bearing = (a, b) => atan2(b.x - a.x, a.z - b.z)
 
+// Nine is only ever there for one of the two.
+export const nineOf = (s) => (s.nine && s.fear.man === (s.me ?? 0) ? s.nine : null)
 export const lampAt = (s) => (s.p.lamp && s.p.dark <= 0 ? (s.p.cell > 0.2 ? 1 : 0.35 + s.p.cell * 3.25) : 0)
 // Is the beam on this spot?
 export function lit(s, u, wide = 0.4) {

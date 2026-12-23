@@ -1,4 +1,6 @@
-"""Pack the dead: python packdead.py <work folder> <motion.pkl> <out folder>
+"""Pack the dead: python packdead.py <work folder> <motion.pkl> <out folder> [name kind…]
+
+With a name, only these kinds go into <name>.bin: the comrade has a file of his own.
 
 Writes dead.bin (bodies and their motion) and two pictures a body. Layout: u32
 length of the header, JSON, raw blocks. A vertex is i16 xyz in units of
@@ -13,7 +15,8 @@ from mathutils.kdtree import KDTree
 from PIL import Image, ImageFilter
 
 work, motion, out = sys.argv[1:4]
-KINDS = ['patient', 'volunteer', 'orderly', 'runner', 'dodger', 'crawler', 'stoker', 'matron']
+NAME = sys.argv[4] if len(sys.argv) > 4 else 'dead'
+KINDS = ['patient', 'volunteer', 'orderly', 'runner', 'dodger', 'crawler', 'stoker', 'matron'] if NAME == 'dead' else sys.argv[5:]
 BONES = ['pelvis', 'spine', 'chest', 'neck', 'head', 'jaw'] + [n + s for s in 'LR' for n in ('clavicle', 'arm', 'fore', 'hand', 'grip', 'thigh', 'calf', 'foot', 'toe')]
 from importlib.util import spec_from_file_location, module_from_spec
 # The order the builder used.
@@ -130,8 +133,8 @@ for kind in KINDS:
     alpha = c.split()[3].filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.MinFilter(3))
     c = c.convert('RGB')
     c.putalpha(alpha)
-    c.save(f'{out}/dead-{kind}.webp', quality=80, method=6, exact=True)
-    Image.open(f'{work}/{kind}-normal.png').convert('RGB').save(f'{out}/dead-{kind}-n.jpg', quality=84, subsampling=0, optimize=True)
+    c.save(f'{out}/{NAME}-{kind}.webp', quality=80, method=6, exact=True)
+    Image.open(f'{work}/{kind}-normal.png').convert('RGB').save(f'{out}/{NAME}-{kind}-n.jpg', quality=84, subsampling=0, optimize=True)
 assert nv < 65536
 M = pickle.load(open(motion, 'rb'))
 clips = {}
@@ -141,5 +144,5 @@ for k, c in M['clips'].items():
 head = dict(vertices=nv, indices=nf, unit=SPAN, bones=BONES, position=block(np.concatenate(pos)), normal=block(np.concatenate(nrm)), uv=block(np.concatenate(uvs)), joints=block(np.concatenate(si)), weights=block(np.concatenate(sw)), index=block(np.concatenate(index).astype(np.uint16)), kinds=kinds, hz=M['hz'], tracks=M['bones'], dirs={k: d.round(4).tolist() for k, d in M['dirs'].items()}, clips=clips)
 j = json.dumps(head, separators=(',', ':')).encode()
 j += b' ' * (-len(j) % 4)
-open(out + '/dead.bin', 'wb').write(struct.pack('<I', len(j)) + j + b''.join(blocks))
-print('dead', nv, 'vertices', nf // 3, 'triangles', os.path.getsize(out + '/dead.bin') // 1024, 'KB')
+open(f'{out}/{NAME}.bin', 'wb').write(struct.pack('<I', len(j)) + j + b''.join(blocks))
+print(NAME, nv, 'vertices', nf // 3, 'triangles', os.path.getsize(f'{out}/{NAME}.bin') // 1024, 'KB')

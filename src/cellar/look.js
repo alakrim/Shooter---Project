@@ -38,7 +38,14 @@ export const shared = {
   uHaze: { value: new T.Color(0, 0, 0) },
   uCone: { value: new T.Vector2(0.8, 0.97) },
   uThick: { value: 0.02 },
+  // The other one's lamp, and how far it reaches before it meets a wall.
+  uLamp2: { value: new T.Vector3() },
+  uBeam2: { value: new T.Vector3(0, 0, -1) },
+  uHaze2: { value: new T.Color(0, 0, 0) },
+  uReach2: { value: 0 },
 }
+// Whether there is another one. Asked when the paints are made.
+export const company = { on: false }
 
 // Light in the air, taken at the corners of a thing: how much, and from where.
 const air = /* glsl */ `
@@ -81,6 +88,37 @@ vec3 lit(vec4 q) {
   q.x *= q.x;
   return uSky * (q.x * uGlow.x + max(0.0, q.x - 0.04) * uGuns) + uBulb * (q.y * uGlow.y) + uLast * (q.w * uGlow.w) + uFlame * (q.z * uGlow.z);
 }
+#ifdef TWO
+uniform vec3 uLamp2, uBeam2, uHaze2;
+uniform float uReach2;
+// His beam from the side: how much of the way to a point lies in the cone.
+float beside(vec3 ray, float len) {
+  if (uHaze2.r <= 0.0) return 0.0;
+  const float edge = 0.72;
+  vec3 o = uEye - uLamp2;
+  float dv = dot(ray, uBeam2), ov = dot(o, uBeam2), od = dot(o, ray), oo = dot(o, o);
+  float a = dv * dv - edge, b = dv * ov - edge * od, h = b * b - a * (ov * ov - edge * oo);
+  if (h <= 0.0) return 0.0;
+  h = sqrt(h);
+  float p = (-b - h) / a, q = (-b + h) / a, from = min(p, q), to = max(p, q);
+  if (a > 0.0) {
+    if (dv > 0.0) { from = to; to = 1e4; } else { to = from; from = -1e4; }
+  } else if (ov + 0.5 * (from + to) * dv < 0.0) return 0.0;
+  if (abs(dv) > 1e-4) {
+    float end = (uReach2 - ov) / dv;
+    if (dv > 0.0) to = min(to, end); else from = max(from, end);
+  } else if (ov > uReach2) return 0.0;
+  from = max(from, 0.0);
+  to = min(to, len);
+  if (to <= from) return 0.0;
+  // Dense in the middle, nothing at the rim.
+  float mid = clamp(-od + 0.0, from, to);
+  vec3 m = normalize(o + ray * mix(mid, 0.5 * (from + to), 0.5));
+  float soft = smoothstep(0.848, 0.985, dot(m, uBeam2));
+  float s = inversesqrt(max(oo - od * od, 0.0) + 0.02);
+  return soft * s * (atan((to + od) * s) - atan((from + od) * s));
+}
+#endif
 // Light that the dust between the eye and a point throws back.
 vec3 dusty(vec3 colour) {
   vec3 ray = vAt - uEye;
@@ -96,7 +134,11 @@ vec3 dusty(vec3 colour) {
     cone += smoothstep(uCone.x, uCone.y, dot(d, uBeam));
   }
   float swirl = 0.6 + 0.8 * texture2D(uNoise, ray.xy * 1.3 + ray.zx * 0.7 + vec2(uTime * 0.013, uTime * 0.02)).r;
-  return colour * exp(-len * uThick) + uHaze * (glow * cone * 0.333 * swirl);
+  vec3 out4 = colour * exp(-len * uThick) + uHaze * (glow * cone * 0.333 * swirl);
+  #ifdef TWO
+    out4 += uHaze2 * (beside(ray, len) * swirl);
+  #endif
+  return out4;
 }
 // What the eye gets. Kept in display values, so the dark does not band.
 vec3 develop(vec3 c) {
@@ -111,6 +153,7 @@ varying vec3 vAt;
 // Everything that is lit goes through here. `kind`: 'wall' has a light map,
 // anything else asks the air around it.
 export function treat(material, { wall = false, floor = false, packed = true, extra = null, key = '' } = {}) {
+  if (company.on) (material.defines ??= {}).TWO = 1
   material.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, shared, extra?.uniforms)
     s.vertexShader = s.vertexShader

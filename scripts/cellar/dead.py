@@ -696,7 +696,172 @@ def matron():
     return b
 
 
-b = dict(patient=patient, volunteer=volunteer, orderly=orderly, runner=runner, crawler=crawler, dodger=dodger, stoker=stoker, matron=matron)[kind]()
+def helmet(b, tone=0x3f4b55):
+    """An Adrian: a bowl, a brim that dips front and back, a comb along the top."""
+    h = b.J['head'] + [0, 0.014, 0.118]
+    prof = [(0.166, -0.034), (0.169, -0.031), (0.163, -0.022), (0.137, -0.008), (0.131, 0.004), (0.129, 0.03), (0.121, 0.062), (0.102, 0.092), (0.07, 0.113), (0.034, 0.123), (0.0, 0.126)]
+    at = lambda k, t_: np.interp(t_, np.arange(len(prof)), [q[k] for q in prof])
+    v, f = kit.lathe([(at(0, t_), at(1, t_)) for t_ in np.linspace(0, len(prof) - 1, 70)], 120, (0.86, 1.06))
+    m = Mesh(v, f).finer()
+    r = np.hypot(m.v[:, 0] / 0.86, m.v[:, 1] / 1.06)
+    brim = step(0.133, 0.165, r)
+    long = np.abs(m.v[:, 1]) / np.maximum(1e-6, np.hypot(m.v[:, 0], m.v[:, 1]))
+    m.v[:, 2] -= brim * (0.004 + 0.02 * long ** 2)
+    m.v[:, 1] *= 1 + 0.10 * brim * long ** 2
+    # The comb, from the forehead to the neck.
+    comb = bell(m.v[:, 0], 0, 0.011) * step(0.03, 0.055, m.v[:, 2]) * step(0.128, 0.11, np.abs(m.v[:, 1]))
+    m.v[:, 2] += 0.017 * comb
+    # Where the brim is riveted on.
+    seam = bell(m.v[:, 2] + 0.012 * long ** 2, 0.0, 0.0035) * (r > 0.12)
+    m.push(-0.0016 * seam)
+    badge = bell(np.hypot(m.v[:, 0], (m.v[:, 2] - 0.05) * 0.8), 0, 0.016) * (m.v[:, 1] < 0)
+    m.push(0.004 * badge)
+    m.push(-0.009 * bell(np.linalg.norm(m.v - [0.1, -0.03, 0.06], axis=1), 0, 0.022))
+    # Set low over the eyes.
+    a = 0.05
+    m.v = m.v @ np.array([[1, 0, 0], [0, np.cos(a), np.sin(a)], [0, -np.sin(a), np.cos(a)]]) + h
+    p = m.v
+    paint = Paint(len(p), tone, 0.62)
+    n, k = fbm(p, 14, 5, 0.6, seed=11), fbm(p, 70, 4, seed=12)
+    paint.lay(0.75 * seam, 0x12161a, 0.8).lay(0.55 * step(0.0, 0.45, n + 0.25 * k), np.array(hexa(tone)) * [0.62, 0.58, 0.5], 0.8)
+    paint.lay(0.8 * step(0.38, 0.52, np.abs(n) + 0.45 * k + 0.25 * comb + 0.15 * brim), 0x4d2f1d, 0.85)
+    paint.lay(0.7 * step(0.44, 0.52, k + 0.3 * comb + 0.12 * brim), 0x6f7274, 0.38)
+    paint.lay(0.6 * step(0.15, 0.5, fbm(p, 9, 4, seed=13)) * step(h[2] + 0.07, h[2] - 0.02, p[:, 2]), 0x372c1f, 0.95)
+    add('helmet', m, paint, 620, 1.2, bones=dict(head=1))
+    # And the strap under the chin.
+    s = b.skin(1)
+    side = 0.082
+    pts = [[side, h[1] - 0.02, h[2] - 0.02], [side * 0.92, h[1] - 0.035, h[2] - 0.12], [side * 0.45, h[1] - 0.07, h[2] - 0.185], [0, h[1] - 0.085, h[2] - 0.195], [-side * 0.45, h[1] - 0.07, h[2] - 0.185], [-side * 0.92, h[1] - 0.035, h[2] - 0.12], [-side, h[1] - 0.02, h[2] - 0.02]]
+    q, qp = strap(b, s, pts, 0.014, 0.003, 0x2b1d13, 0.016)
+    add('chin', q, qp, 70, 0.8, bones=dict(head=1))
+
+
+def hood(b, tone=0x5d6156):
+    """The M2: layers of muslin from the forehead to the chin, two round panes."""
+    e = (b.eyes['l'] + b.eyes['r']) / 2
+    # No nose, no mouth: one blunt snout of cloth. Round the head, then down.
+    na, nz = 150, 110
+    A, Z = np.meshgrid(np.linspace(-2.15, 2.15, na), np.linspace(0.075, -0.172, nz))
+    snout = np.exp(-(A / 0.60) ** 2) * step(0.018, -0.062, Z) * step(-0.19, -0.10, Z)
+    rad = 0.121 + 0.052 * snout - 0.016 * step(0.02, 0.08, Z) - 0.045 * step(-0.105, -0.172, Z) - 0.012 * np.exp(-(A / 0.5) ** 2) * bell(Z, 0.0, 0.022)
+    grid = np.stack([np.sin(A) * rad * (0.70 - 0.10 * step(-0.06, -0.17, Z)), 0.098 - np.cos(A) * rad, Z], -1).reshape(-1, 3)
+    f = [(j * na + i, (j + 1) * na + i, (j + 1) * na + i + 1, j * na + i + 1) for j in range(nz - 1) for i in range(na - 1)]
+    m = Mesh(grid + e, f).finer(False)
+    d = m.v - e
+    pleat = np.sin(d[:, 2] * 210 + 60 * np.abs(d[:, 0])) * step(0.025, 0.055, np.abs(d[:, 0])) * step(-0.02, -0.045, d[:, 2])
+    m.push(0.0016 * pleat + 0.0022 * fbm(m.v, 38, 3, seed=61) - 0.0016 * bell(d[:, 0], 0, 0.002) * step(-0.01, -0.03, d[:, 2]))
+    paint = linen(m, tone, 63, 0.0, 0.8, weave=1.6)
+    paint.lay(0.55 * bell(np.hypot(d[:, 0] / 0.045, (d[:, 2] + 0.075) / 0.04), 0, 0.75), 0x25271f, 0.95)
+    paint.lay(0.6 * bell(d[:, 0], 0, 0.0014) * step(0.0, -0.02, d[:, 2]), 0x17180f)
+    # The panes: a tin ring, and gelatine that has gone brown.
+    c = [np.array([s * 0.034, 0, -0.002]) for s in (-1, 1)]
+    r = np.min([np.hypot(d[:, 0] - q[0], (d[:, 2] - q[2])) for q in c], axis=0)
+    face = d[:, 1] < 0.02
+    m.push((0.005 * bell(r, 0.0275, 0.0035) - 0.003 * step(0.026, 0.023, r)) * face)
+    paint.lay(bell(r, 0.0275, 0.0035) * face, 0x54544c, 0.45)
+    lens = step(0.0255, 0.0235, r) * face
+    paint.lay(lens, 0x0b0a06, 0.07)
+    add('hood', m, paint, 760, 1.35, bones=dict(head=1))
+    for s in (0.05, -0.078):
+        pts = winding(b.J['head'] + [0, 0.035, e[2] - b.J['head'][2] + s], [0, 0, 1], 0.1, 0.1, 0.0, 1.0)[:-1]
+        q, qp = strap(b, b.skin(1), pts, 0.016, 0.0025, 0x6a6350, 0.012, closed=True)
+        add('tape' + str(int(s > 0)), q, qp, 60, 0.7, bones=dict(head=1))
+
+
+def comrade():
+    """The other one who walked in. Nobody has seen his face since."""
+    b = Body(LEAN[:1] + MACRO(('universal-male-young-averagemuscle-averageweight', 1)), claw=1.0, gape=0.0)
+    low = b.J['pelvis'][2]
+    blue = 0x5f7386
+    t = trousers(b, 0.36, low + 0.1, seed=22, bag=0.016)
+    tp = linen(t, blue, 51, 0.0, 0.7, hem=0.35)
+    solid = lambda q: (q.v, [tuple(x) if x[2] != x[3] else tuple(x[:3]) for x in q.f])
+    g, _ = coat(b, 1.04, 0.62, 0.95, loose=0.03, flare=0.36, pleats=0.03, seed=5, frames=30, bend=0.45, belt=0.015)
+    paint = linen(g, blue, 71, 0.0, 0.62, hem=0.62)
+    p = g.v
+    # Two rows of buttons down to the belt, the skirts parted in front.
+    x = np.abs(p[:, 0])
+    seam = bell(p[:, 0], 0.052, 0.003) * (p[:, 1] < 0) * (p[:, 2] > 0.70)
+    g.push(-0.003 * seam)
+    paint.lay(seam * 0.6, 0x1c222a)
+    for z in np.linspace(1.09, 1.42, 5):
+        for s in (-1, 1):
+            q = snap(g, [s * 0.062, -0.24, z])
+            d = np.linalg.norm(p - q, axis=1)
+            g.push(0.005 * step(0.0115, 0.008, d))
+            paint.lay(step(0.0115, 0.009, d), 0x4a4433, 0.5)
+    slit = np.where(p[:, 2] < 0.92, np.maximum(0, x - 0.02 - 0.16 * step(0.92, 0.62, p[:, 2])) + (p[:, 1] > -0.02) + 0.001, 1)
+    paint.a = np.minimum(paint.a, (slit > 0.0015).astype(float))
+    far = np.linalg.norm(p - b.J['armL'] * np.stack([np.where(p[:, 0] < 0, -1, 1), np.ones(len(p)), np.ones(len(p))], 1), axis=1)
+    sleeve = np.linalg.norm(b.J['foreL'] - b.J['armL']) + np.linalg.norm(b.J['handL'] - b.J['foreL'])
+    cuff = bell(far, sleeve * 0.76, 0.003) * (x > b.J['armL'][0])
+    g.push(-0.0025 * cuff)
+    paint.lay(0.6 * cuff, 0x1c222a)
+    hide = lambda q, w: 1 - ((w[:, [I[k + s] for s in 'LR' for k in ('hand', 'grip')]].sum(1) > 0.35) | ((w[:, [I['neck'], I['head']]].sum(1) > 0.35) & (q[:, 2] < b.J['head'][2] + 0.1) & (q[:, 1] > b.J['head'][1] - 0.03))).astype(float)
+    m, sk = flesh(b, 1500, [], hide, ribs_=0, spine=0, cord=0.0008, sunk=0, tone=0xa8876f, seed=31, blood=0, blue=0, eyes=False, bite=0)
+    # Cropped by the regiment.
+    sk.lay(step(b.J['neck'][2] + 0.075, b.J['neck'][2] + 0.09, m.v[:, 2]) * (0.8 + 0.2 * step(0, 0.3, fbm(m.v, 200, 2, seed=33))), 0x17110c, 0.9)
+    add('trousers', t, tp, 520, 0.6, cloth=True)
+    add('coat', g, paint, 1900, 0.85, cloth=True, skirt=(1.0, 0.24))
+    bo, bp = boots(b, 0.16)
+    add('boots', bo, bp, 420, 0.7)
+    # Puttees: three metres of cloth to a leg.
+    for s, q in (('L', 1), ('R', -1)):
+        knee, foot = b.J['calf' + s], b.J['foot' + s]
+        w1 = b.group('helper-tights', lambda c, f: 0.10 < c[2] < 0.43 and c[0] * q > 0).finer().finer()
+        turn = np.arctan2(w1.v[:, 1] - foot[1] - (knee - foot)[1] * (w1.v[:, 2] - foot[2]) / (knee - foot)[2], (w1.v[:, 0] - foot[0]) * q)
+        lap = (w1.v[:, 2] / 0.046 + turn / (2 * np.pi)) % 1
+        w1.push(0.008 + 0.0065 * lap + 0.0016 * fbm(w1.v, 30, 3, seed=30 + q))
+        wp = linen(w1, 0x55687a, 40 + q, 0.0, 0.9, hem=0.1)
+        wp.lay(0.75 * (step(0.93, 1.0, lap) + step(0.06, 0.0, lap)), 0x161a1e)
+        add('puttee' + s, w1, wp, 380, 0.75, cloth=True)
+    # Belt, braces, three pouches, what he carries on his hip.
+    belt, bp2 = strap(b, g, winding([0, 0.0, 1.04], [0, 0.02, 1], 0.2, 0.2, 0.0, 1.0)[:-1], 0.05, 0.005, 0x3a2617, closed=True)
+    add('belt', belt, bp2, 130, 0.8, bones=dict(spine=0.75, pelvis=0.25))
+    for s in (-1, 1):
+        sp, spp = strap(b, g, [[s * 0.105, -0.24, 1.06], [s * 0.115, -0.2, 1.32], [s * 0.1, -0.02, 1.52], [s * 0.05, 0.16, 1.36], [s * 0.012, 0.18, 1.06]], 0.032, 0.0045, 0x3a2617)
+        add('brace' + str(s), sp, spp, 120, 0.75)
+    s_ = kit.tree(*solid(g))
+    front = lambda x_, z_, d_=-1: s_.ray_cast(Vector((x_, d_, z_)), Vector((0, -d_, 0)))[0][1]
+    for k, (x_, d_) in enumerate(((0.105, -1), (-0.105, -1), (0.0, 1))):
+        y_ = front(x_, 1.035, d_)
+        v, f = kit.box((0.1, 0.052, 0.08), 0.010)
+        q = Mesh(v + [x_, y_ + d_ * 0.02, 1.03], f).finer().finer()
+        flap = bell(q.v[:, 2], 1.028 + 0.0, 0.0025) * ((q.v[:, 1] - y_) * d_ > 0.02)
+        q.push(-0.002 * flap + 0.001 * fbm(q.v, 40, 3, seed=k))
+        qp = Paint(len(q.v), 0x3f2a1a, 0.55).lay(0.8 * flap, 0x120b06).lay(0.6 * step(0, 0.5, fbm(q.v, 26, 4, seed=81 + k)), 0x6a4a30, 0.7)
+        add('pouch' + str(k), q, qp, 90, 0.75, bones=dict(spine=0.6, pelvis=0.4))
+    # A haversack on the left, slung from the other shoulder.
+    y_ = 0.05
+    hx = s_.ray_cast(Vector((1, y_, 0.93)), Vector((-1, 0, 0)))[0][0]
+    v, f = kit.box((0.09, 0.24, 0.21), 0.03)
+    q = Mesh(v + [hx + 0.03, y_, 0.90], f).finer().finer()
+    q.push(0.006 * fbm(q.v, 9, 3, seed=91) + 0.003 * fbm(q.v, 30, 3, seed=92))
+    lid = bell(q.v[:, 2] - 0.02 * np.cos((q.v[:, 1] - y_) * 18), 0.875, 0.004)
+    q.push(-0.004 * lid)
+    qp = linen(q, 0x6d6651, 93, 0.0, 0.9)
+    qp.lay(0.6 * lid, 0x1d1a12)
+    add('bag', q, qp, 190, 0.75, bones=dict(pelvis=0.75, thighL=0.25))
+    sl, slp = strap(b, g, [[hx - 0.01, y_ - 0.05, 1.0], [0.1, -0.24, 1.2], [-0.05, -0.22, 1.36], [-0.12, -0.05, 1.5], [-0.05, 0.16, 1.36], [0.12, 0.17, 1.12], [hx - 0.01, y_ + 0.05, 1.0]], 0.03, 0.003, 0x6d6651, 0.009)
+    add('sling', sl, slp, 150, 0.7)
+    # The scarf his mother sent, over the collar.
+    n = b.J['neck']
+    na, nb = 160, 44
+    A, B_ = np.meshgrid(np.linspace(0, 2 * np.pi, na, endpoint=False), np.linspace(0, 2 * np.pi, nb, endpoint=False), indexing='ij')
+    fold = 0.010 * np.sin(2 * B_ + A + 0.5) + 0.006 * np.sin(3 * B_ - 2 * A) + 0.005 * np.sin(5 * A + 2 * B_)
+    out = 0.036 + fold
+    R_ = 0.092 + np.cos(B_) * out
+    ring = np.stack([np.sin(A) * R_ * 0.98, -np.cos(A) * R_ * 1.05, np.sin(B_) * (0.043 + fold) - 0.016 * np.cos(A)], -1).reshape(-1, 3)
+    f = [(i * nb + j, ((i + 1) % na) * nb + j, ((i + 1) % na) * nb + (j + 1) % nb, i * nb + (j + 1) % nb) for i in range(na) for j in range(nb)]
+    sc = Mesh(ring + n + [0, -0.020, 0.012], f).finer()
+    scp = linen(sc, 0x54504a, 55, 0.0)
+    add('scarf', sc, scp, 320, 0.9, bones=dict(neck=0.6, chest=0.4))
+    hood(b)
+    helmet(b)
+    return b
+
+
+b = dict(patient=patient, volunteer=volunteer, orderly=orderly, runner=runner, crawler=crawler, dodger=dodger, stoker=stoker, matron=matron, comrade=comrade)[kind]()
 print('sculpted', round(time.time() - t0, 1), [(p['name'], len(p['m'].v)) for p in parts], flush=True)
 
 

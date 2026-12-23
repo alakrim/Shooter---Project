@@ -2,7 +2,9 @@ import * as T from 'three'
 import { eye, kinds, lampAt, mains, rise } from './sim.js'
 import { hit, ray } from './ground.js'
 import { map, roomOf, ways } from './plan.js'
-import { blotches, cookie, free, shared, treat } from './look.js'
+import { blotches, company, cookie, free, shared, treat } from './look.js'
+import { nineOf } from './senses.js'
+import { createMate } from './mate.js'
 import { loadHouse, visible } from './house.js'
 import { furnish } from './room.js'
 import { createDead } from './dead.js'
@@ -40,7 +42,9 @@ const finish = {
     }`,
 }
 
-export async function createView(renderer, progress) {
+// `two`: somebody comes along, with a body and a lamp of his own.
+export async function createView(renderer, progress, two = false) {
+  company.on = two
   const scene = new T.Scene()
   scene.background = new T.Color(0, 0, 0)
   const camera = new T.PerspectiveCamera(60, 1, 0.02, 60)
@@ -58,6 +62,8 @@ export async function createView(renderer, progress) {
     createDead(renderer, say(2)),
     createHands(),
   ])
+  const beam = cookie(),
+    mate = two ? await createMate(renderer, hands, beam) : null
   room.arm(hands.lying())
   scene.add(house.group, room.group, dead.group)
   const sky = createSky(),
@@ -77,7 +83,8 @@ export async function createView(renderer, progress) {
   lamp.shadow.camera.far = 24
   lamp.shadow.bias = -0.0012
   lamp.shadow.normalBias = 0.012
-  lamp.map = cookie()
+  lamp.map = beam
+  if (mate) scene.add(mate.group, mate.lamp, mate.lamp.target, mate.bounce)
   scene.add(lamp, lamp.target)
   // What the lit wall gives back to the room, and the flash of a shot.
   const bounce = new T.PointLight(0xffd9b0, 0, 9, 1.6)
@@ -99,8 +106,13 @@ export async function createView(renderer, progress) {
     dir = new T.Vector3()
   let day = 0,
     dust = 0
+  // The rooms his lamp reaches. `his` says which walls stand in its way.
+  const near = {
+    rooms: new Set(), touch: false, own: lamp,
+    his: (id) => (id.startsWith('way:') ? ways.some((w) => 'way:' + w.id === id && (near.rooms.has(w.a) || near.rooms.has(w.b))) : near.rooms.has(id)),
+  }
   const view = {
-    scene, camera, house, room, dead, hands, fx, lamp, bounce, post, held, rooms: new Set(), scale: 1, wide: 1, far: 5, near: 1, aim: 0, down: 0, jolt: { x: 0, y: 0, vx: 0, vy: 0 },
+    scene, camera, house, room, dead, hands, fx, lamp, mate, bounce, post, held, rooms: new Set(), scale: 1, wide: 1, far: 5, near: 1, aim: 0, down: 0, jolt: { x: 0, y: 0, vx: 0, vy: 0 },
     resize(w, h, ratio) {
       camera.aspect = w / h
       view.fov = clamp(62 - (w / h - 1.4) * 9, 50, 74)
@@ -158,7 +170,7 @@ export async function createView(renderer, progress) {
       view.on = on
       // The eye settles on what is lit.
       let want = clamp(0.3 + view.far * 0.185, 0.42, 1.9)
-      for (const u of s.nine ? [...s.dead, s.nine] : s.dead) {
+      for (const u of nineOf(s) ? [...s.dead, s.nine] : s.dead) {
         const dx = u.x - s.p.x,
           dz = u.z - s.p.z,
           d = Math.hypot(dx, dz)
@@ -196,6 +208,9 @@ export async function createView(renderer, progress) {
       shared.uDay.value = day
     },
     cull(s, look) {
+      // What his lamp can reach, and whether any of it is before your eyes.
+      const o = mate && s.men.find((m) => m !== s.p)
+      if (o) near.rooms = new Set(visible(o.x, o.z, o.yaw, Math.min(Math.PI, 0.68 / Math.max(0.2, Math.cos(o.pitch))), s.doors))
       const half = Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect) + 0.12
       // Looking steeply up or down widens what the corners see.
       const seen = visible(s.p.x, s.p.z, look.yaw, Math.min(Math.PI, half / Math.max(0.2, Math.cos(look.pitch))), s.doors)
@@ -204,6 +219,9 @@ export async function createView(renderer, progress) {
       view.rooms = seen
       if (sky) sky.visible = [...seen].some((id) => roomOf[id].sky || roomOf[id].windows || roomOf[id].open || (map.fall && s.lift !== 'dead' && id === map.shaft.room))
       room.show(s, seen, camera, look.yaw)
+      if (o) {
+        near.touch = [...near.rooms].some((id) => seen.has(id))
+      } else near.touch = false
       shafts.show(seen, day)
     },
     hear(events, s) {
@@ -213,11 +231,13 @@ export async function createView(renderer, progress) {
         view.jolt.vx += 1.1
       }
       dead.hear(events, s)
-      hands.hear(events)
+      hands.hear(two ? events.filter((e) => e.man === undefined || e.man === s.p.id) : events)
+      mate?.hear(events, s)
       fx.hear(events, s, view)
     },
     clear() {
       dead.clear()
+      mate?.clear()
       hands.reset()
       fx.clear()
       Object.assign(view.jolt, { x: 0, y: 0, vx: 0, vy: 0 })
@@ -227,10 +247,12 @@ export async function createView(renderer, progress) {
     // Everything that moves by itself.
     update(s, dt) {
       dead.update(s, dt, camera.position, view.rooms)
+      mate?.update(s, dt, camera, view.rooms)
       fx.update(s, dt, view)
     },
     draw(r, s) {
       post.uTime.value = s.time % 60
+      mate?.shade(r, scene, s, house, near)
       r.shadowMap.needsUpdate = true
       r.setRenderTarget(target)
       r.render(scene, camera)
@@ -270,7 +292,7 @@ export async function createView(renderer, progress) {
       view.clear()
     },
     dispose() {
-      free(scene, flat, target, ...dead.paints)
+      free(scene, flat, target, ...dead.paints, ...(mate?.paints ?? []))
       scene.clear()
     },
   }
