@@ -4,7 +4,7 @@ t0=time.time()
 from longarms import *
 from PIL import Image
 kit.clear(); out,which=sys.argv[1],sys.argv[2]
-parts=guns([which]); print({p['name']:(len(p['m'].f),len(p['low'][1])) for p in parts}, sum(len(p['low'][1]) for p in parts), round(time.time()-t0,1), flush=True)
+import oddarms; parts=Rack(); (ALL.get(which) or getattr(oddarms,which))(parts); print({p['name']:(len(p['m'].f),len(p['low'][1])) for p in parts}, sum(len(p['low'][1]) for p in parts), round(time.time()-t0,1), flush=True)
 sc=bpy.context.scene
 W=lambda v: np.stack([v[:,0],-v[:,2],v[:,1]],1)
 mat=bpy.data.materials.new('m'); mat.use_nodes=True; N,L=mat.node_tree.nodes,mat.node_tree.links; b=N['Principled BSDF']; v=N.new('ShaderNodeVertexColor'); v.layer_name='col'; L.new(v.outputs[0],b.inputs['Base Color']); L.new(v.outputs[1],b.inputs['Roughness']); b.inputs['Metallic'].default_value=0.3
@@ -22,7 +22,7 @@ w=bpy.data.worlds.new('w'); sc.world=w; w.use_nodes=True; w.node_tree.nodes['Bac
 sc.render.engine='CYCLES'; sc.cycles.samples=12; sc.cycles.use_denoising=False; sc.view_settings.view_transform='Standard'
 cam=bpy.data.objects.new('c',bpy.data.cameras.new('c')); cam.data.clip_start=.01; sc.collection.objects.link(cam); sc.camera=cam
 shots=[('f',(-.62,-.26,.30),(0,.13,.045),40),('f',(-.17,-.36,.24),(0,.12,.04),46),('f',(0,-.36,.0),(0,.2,.0),30),('f',(-.30,.02,-.16),(0,.07,.03),40),('f',(.36,-.16,.20),(0,.08,.05),40),('l',(-.62,-.26,.30),(0,.13,.045),40),('l',(-.30,.02,-.16),(0,.07,.03),40),('l',(.36,-.16,.20),(0,.08,.05),40)]
-eye={'trenchgun':.0925,'berthier':.0845,'mp18':.0905,'chauchat':.1385,'lewis':.2010}[which]
+eye={'trenchgun':.0925,'berthier':.0845,'mp18':.0905,'chauchat':.1385,'lewis':.2010}.get(which,.105)
 t=[]; sc.render.resolution_x,sc.render.resolution_y=800,450
 for k,(kind,a,at,lens) in enumerate(shots):
     if k==2: a=(0,-.30,eye); at=(0,.7,eye-.003)

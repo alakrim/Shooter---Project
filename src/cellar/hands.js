@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { arms, club } from './arms.js'
+import { arms, club, stats } from './arms.js'
 import { bump, clamp, createArm, createBrass, createThings, smooth } from './grips.js'
 import { fetched, parse, picture } from './house.js'
 import { shared } from './look.js'
@@ -18,7 +18,15 @@ const holds = {
   mp18: { hip: [0.12, -0.165, -0.31, 0.03, 0.09, 0.03], eye: [0, -0.0905, -0.29, 0, 0, 0] },
   chauchat: { hip: [0.12, -0.205, -0.33, 0.03, 0.09, 0.03], eye: [0, -0.1385, -0.29, 0, 0, 0] },
   lewis: { hip: [0.13, -0.265, -0.33, 0.03, 0.09, 0.03], eye: [0, -0.201, -0.3, 0, 0, 0] },
+  mauser: { hip: [0.112, -0.15, -0.36, 0.045, 0.13, 0.07], eye: [0, -0.1062, -0.42, 0, 0, 0] },
+  flame: { hip: [0.12, -0.185, -0.3, 0.03, 0.09, 0.03], eye: [0.03, -0.155, -0.3, 0, 0.03, 0] },
+  horn: { hip: [0.125, -0.2, -0.3, 0.03, 0.09, 0.03], eye: [0.02, -0.185, -0.3, 0, 0.02, 0] },
 }
+// How long loading takes when nobody hurries. A row of a track is in seconds.
+const plain = Object.fromEntries(Object.entries(arms).map(([id, a]) => [id, a.reload]))
+// Hands that fit something else as well. The pistols leave one for the lamp.
+const held = { mauser: 'revolver', flame: 'trenchgun', horn: 'trenchgun' }
+const pistols = ['revolver', 'mauser']
 
 function flare() {
   const c = document.createElement('canvas')
@@ -139,7 +147,7 @@ export async function createHands() {
         if (e.kind === 'shot') {
           kickV += { revolver: 5.2, trenchgun: 8, berthier: 7, mauser: 4, mp18: 2.2, chauchat: 4, lewis: 2.6, flame: 0.35, horn: 9 }[e.gun]
           since = 0
-          flash = 1
+          flash = e.gun === 'horn' ? 0 : 1
           drumGoal++
           works[e.gun]?.shot?.()
           // The one before is thrown out even if this one follows at once.
@@ -166,20 +174,23 @@ export async function createHands() {
       if (was.id !== item.id && (dip > 0.94 || !was.id)) {
         was.id = item.id
         for (const id in works) works[id].visible = id === item.id
-        const short = item.id === 'revolver'
-        pistol.visible = short
+        const short = pistols.includes(item.id),
+          grip = held[item.id] ?? item.id
+        pistol.visible = item.id === 'revolver'
         lamp.visible = short
         ;(short ? other : gun).add(left.group)
-        right.set(item.id)
-        left.set(short ? 'lamp' : item.id)
+        right.set(grip)
+        left.set(short ? 'lamp' : grip)
         for (const a of [tilt, leftOff, rightOff]) a.fill(0)
         hands.long = !short
         dry = false
         since = max(since, 5)
       }
       const shown = holds[was.id] ?? h,
-        self = arms[was.id] ?? arms[item.id],
-        mech = works[was.id]
+        self = stats(item),
+        mech = works[was.id],
+        // Two hands on it, or one.
+        both = mech && loads[was.id] ? mech : null
       const hide = was.id !== item.id || s.over ? 1 : 0
       dip += (hide - dip) * (1 - exp(-dt * (hide ? 17 : 8)))
 
@@ -201,7 +212,7 @@ export async function createHands() {
 
       const bob = (look.bob ?? p.bob) * PI,
         step = min(1, p.moving * 1.5) * (1 - aim * 0.85),
-        long = !!mech
+        long = !!both
       for (let i = 0; i < 6; i++) at6[i] = shown.hip[i] + (shown.eye[i] - shown.hip[i]) * aim
       const calm = 1 - aim * 0.8
       at6[0] += sin(bob) * 0.011 * step - drift.x * calm + sin(time * 0.9) * 0.0012 * calm
@@ -238,26 +249,28 @@ export async function createHands() {
       // Loading: q goes from 0 to 1, or is below 0.
       const q = p.load > 0 && was.id === item.id ? 1 - p.load / self.reload : -1
       let reach = 0
-      if (mech) {
+      if (both) {
+        // A quick hand does the same in less time.
         const l = loads[was.id],
-          sec = q < 0 ? -1 : q * self.reload
+          sec = q < 0 ? -1 : q * plain[was.id]
         if (q >= 0) dry ||= !item.ammo
         else if (dry) {
           // The first shell after an empty gun still has to go into the barrel.
           if (was.id === 'trenchgun' && item.ammo && since > 1) since = 0.1
           dry = false
         }
-        mech.run(since, sec, !item.ammo && q < 0, dt)
+        mech.run(since, sec, !item.ammo && q < 0, dt, item.ammo / self.magazine)
         follow(tilt, q < 0 ? calmly : l.tilt(sec), 1 - exp(-dt * 13))
         for (let i = 0; i < 6; i++) at6[i] += tilt[i]
         // Which grip, and how far from it.
-        let grip = was.id
+        const own = held[was.id] ?? was.id
+        let grip = own
         if (q >= 0) for (const [t, id] of l.left) if (sec >= t) grip = id
         left.into(grip, grip === 'shell' ? 0.12 : 0.17)
         const way = q < 0 ? mech.left ?? calmly : l.way(sec)
         follow(leftOff, way, q < 0 && mech.left && since < 1 ? 1 : 1 - exp(-dt * 26))
         if (mech.right) {
-          right.into(mech.grip ? 'bolt' : was.id, 0.13)
+          right.into(mech.grip ? 'bolt' : own, 0.13)
           follow(rightOff, mech.right, mech.grip ? 1 - exp(-dt * 40) : 1 - exp(-dt * 20))
           at6[5] -= (mech.rock ?? 0) * 0.1
           at6[3] += (mech.rock ?? 0) * 0.03
@@ -266,11 +279,11 @@ export async function createHands() {
         // A fresh magazine comes with the hand that brings it.
         const { id, from, until, show, rest } = l.item,
           thing = mech.items[id],
-          held = sec >= from && sec < until
-        if (held) left.carry(thing, id)
+          taken = sec >= from && sec < until
+        if (taken) left.carry(thing, l.item.grip ?? id)
         else if (thing.parent !== mech.home) mech.home.add(thing)
         if (show) thing.visible = sec >= show[0] && sec < show[1]
-        if (rest) thing.position.fromArray(!held && sec >= 0 ? rest(sec) : calmly)
+        if (rest) thing.position.fromArray(!taken && sec >= 0 ? rest(sec) : calmly)
       } else {
         let open = 0
         follow(rightOff, calmly, 1)
@@ -287,6 +300,7 @@ export async function createHands() {
           reach = w
           at6[1] += (sin(q * 60) * 0.0035 + sin(q * 38) * 0.002) * bump(0.42, 0.48, 0.7, 0.76, q)
         }
+        mech?.run(since, q, !item.ammo && q < 0, dt)
         hinge.rotation.z = -open * 1.45
         // The old ones slide out of their own weight, the new ones go in.
         const fell = max(0, q - 0.25) * self.reload
@@ -303,7 +317,7 @@ export async function createHands() {
         v4.identity().slerp(calmQ, bent)
       }
       right.place(dt, rightOff, bent && v4)
-      left.place(dt, leftOff, bent && mech && v4)
+      left.place(dt, leftOff, bent && both && v4)
       if (due && since >= due.after) {
         brass.out(due, gun)
         due = 0
@@ -330,11 +344,11 @@ export async function createHands() {
 
       const [up, end] = mech ? mech.muzzle : [0.0785, -0.205]
       hands.muzzle.set(0, up, end).applyEuler(gun.rotation).add(gun.position)
-      flash = max(0, flash - dt / 0.055)
+      flash = max(0, flash - dt / (was.id === 'flame' ? 0.3 : 0.055))
       hands.flash = flash
       fire.visible = flash > 0.05
       fire.position.set(0, up, end - 0.05)
-      fire.scale.setScalar((mech ? (was.id === 'trenchgun' ? 0.42 : 0.3) : 0.26) * (0.6 + 0.5 * flash))
+      fire.scale.setScalar(({ trenchgun: 0.42, revolver: 0.26, mauser: 0.24, flame: 0.16, horn: 0 }[was.id] ?? 0.3) * (0.6 + 0.5 * flash))
       fire.material.opacity = min(1, flash * 1.6)
       // How much of the light finds its way back.
       const back = on * (0.16 + 0.5 / (0.8 + far * 0.55))

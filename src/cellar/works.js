@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { bump, smooth, track } from './grips.js'
 
-// The five long guns: what moves on them, and how two hands load them. Metres
+// The guns but the revolver: what moves on them, and how two hands load them. Metres
 // in the frame of the gun: muzzle to -z, the middle of the grip at the origin.
 // A row of a track is [seconds, x, y, z, turns about x, y, z].
 const { PI, exp, min } = Math
@@ -14,7 +14,15 @@ export const throws = {
   mp18: { after: 0.02, from: [0.022, 0.07, -0.28], fast: [2.0, 1.5, 0.3], size: [0.0048, 0.019] },
   chauchat: { after: 0.07, from: [0.026, 0.09, -0.27], fast: [1.9, 0.8, 0.3], size: [0.0058, 0.05] },
   lewis: { after: 0.03, from: [0.03, 0.075, -0.2], fast: [2.1, 0.4, 0.2], size: [0.0052, 0.055] },
+  mauser: { after: 0.02, from: [0.004, 0.1, -0.06], fast: [0.9, 2.2, 0.6], size: [0.005, 0.025] },
 }
+// The same movements in another time, with another thing in the hand.
+const slower = (l, k, id) => ({
+  tilt: (t) => l.tilt(t / k),
+  way: (t) => l.way(t / k),
+  left: l.left.map(([t, g]) => [t * k, g === 'mp18' ? 'trenchgun' : g]),
+  item: { ...l.item, id, grip: l.item.id, from: l.item.from * k, until: l.item.until * k },
+})
 
 export const loads = {
   // One shell after the other from below, the gun rolled over.
@@ -55,6 +63,9 @@ export const loads = {
     item: { id: 'pan', from: 0.52, until: 2.84 },
   },
 }
+// The oil bottle and the wax hang where the drum hangs.
+loads.flame = slower(loads.mp18, 1.7, 'flask')
+loads.horn = slower(loads.mp18, 1.18, 'wax')
 
 export function createWorks(piece) {
   const pivot = (x, y, z, ...names) => {
@@ -143,6 +154,49 @@ export function createWorks(piece) {
     g.run = (t, q, empty, dt) => {
       handle.position.z = -0.12 * (empty ? 1 : bump(0, 0.03, 0.04, 0.095, t))
       wheel.rotation.y += (goal - wheel.rotation.y) * (1 - exp(-min(dt, 0.05) * 30))
+    }
+  }
+  {
+    const g = (out.mauser = gun('mauser', [0.085, -0.249], 'frame', 'barrel', 'stock'))
+    const bolt = piece('mauser.bolt'),
+      hammer = pivot(0, 0.062, 0.012, 'mauser.hammer')
+    g.items = { clip: piece('mauser.clip') }
+    g.items.clip.home = [0, 0.147, -0.03]
+    g.add(bolt, hammer)
+    // `q` from 0 to 1: the bolt goes back, a clip is pressed in, it shuts.
+    g.run = (t, q, empty) => {
+      bolt.position.z = 0.042 * (q >= 0 ? bump(0.1, 0.2, 0.8, 0.86, q) : empty ? 1 : bump(0, 0.03, 0.05, 0.1, t))
+      hammer.rotation.x = 0.75 * smooth(0, 0.04, bolt.position.z) + 0.75 * (q < 0 && t > 0.1 ? 1 : 0)
+      const c = g.items.clip
+      c.visible = q > 0.3 && q < 0.82
+      c.position.y = q < 0.5 ? 0.2 * (1 - smooth(0.3, 0.46, q)) : -0.105 * smooth(0.52, 0.68, q) + 0.3 * smooth(0.72, 0.82, q)
+    }
+  }
+  {
+    const g = (out.flame = gun('flame', [0.048, -0.86], 'frame', 'barrel', 'stock', 'brass'))
+    // The needle of the gauge knows how much there is left.
+    const dial = new T.Group(),
+      needle = piece('flame.needle')
+    dial.position.set(0, 0.09 + 0.0046 * Math.sin(0.49), -0.12 + 0.0046 * Math.cos(0.49))
+    dial.rotation.x = -0.49
+    dial.add(needle)
+    g.items = { flask: piece('flame.flask') }
+    g.add(dial)
+    let at = 0
+    g.run = (t, q, empty, dt, full) => {
+      at += ((q >= 0 ? 0 : full) - at) * (1 - exp(-min(dt, 0.05) * 7))
+      needle.rotation.z = 2.1 - at * 4.2 + (t < 0.12 ? (Math.random() - 0.5) * 0.12 : 0)
+    }
+  }
+  {
+    const g = (out.horn = gun('horn', [0.043, -0.79], 'frame', 'barrel', 'stock', 'brass'))
+    const wax = new T.Group(),
+      roll = pivot(-0.113, 0.0235, 0, 'horn.wax')
+    wax.add(roll)
+    g.items = { wax }
+    // It turns while it sings, and a little longer.
+    g.run = (t, q, empty, dt) => {
+      if (q < 0) roll.rotation.z -= 16 * exp(-t * 2.2) * min(dt, 0.05)
     }
   }
   for (const id in out) {

@@ -649,9 +649,10 @@ ALL = dict(trenchgun=trenchgun, berthier=berthier, mp18=mp18, chauchat=chauchat,
 
 
 def guns(which=ALL):
+    import oddarms
     out = Rack()
-    for name in which:
-        ALL[name](out)
+    for name in [*which, 'mauser', 'flame', 'horn']:
+        (ALL.get(name) or getattr(oddarms, name))(out)
     return out
 
 

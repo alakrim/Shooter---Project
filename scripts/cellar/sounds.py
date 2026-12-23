@@ -321,6 +321,71 @@ put('bad', -21, loop(eq(load('ambient-horror/ambient_horror.wav', 1, 15), 60, 15
 air = mix((eq(load('4-atmospheric-ghostly-loops/atmoseerie03.mp3.flac', 1, 17), 170, 1600), 1), (eq(load('4-atmospheric-ghostly-loops/atmoseerie04.mp3.flac', 1, 17), 70, 900), 0.6), (noise(16, 200, 700, -2), 0.25))
 put('air', -26, loop(air, 2.0), a=0, b=0)
 
+# --- money and what it buys ----------------------------------------------------------
+secs = lambda s: np.arange(int(s * R)) / R
+ping = lambda s, *parts: sum(np.sin(2 * np.pi * f * secs(s) + i) * a * np.exp(-secs(s) * k) for i, (f, a, k) in enumerate(parts))
+clink = lambda k=1.0: ping(0.16, (2630 * k, 1, 34), (4170 * k, 0.7, 46), (6120 * k, 0.4, 60))
+# One coin into a slot, and down a chute of tin. It goes on rolling until you
+# no longer hear it. It does not land.
+def chute(s, first, seed):
+    t = secs(s)
+    away = np.clip(t / s, 0, 1)
+    turn = np.cumsum(9.5 + 5 * away + 0.6 * np.sin(t * 3.1 + seed)) / R
+    wob = np.abs(np.sin(np.pi * turn)) ** 3
+    grit = eq(rng.normal(size=len(t)), 1400, 6500, 0, ((2600, 9, 0.12), (4100, 7, 0.1)))
+    near, far = grit * (0.25 + wob), eq(grit, 500, 2200) * (0.25 + wob)
+    roll = near * (1 - away) ** 2.2 + 0.8 * far * np.minimum(1, away * 2.5) * (1 - away) ** 1.3
+    hits = [(clink(0.95 + 0.1 * rng.random()), 0.55 * (1 - q / s) ** 1.6 + 0.02, q) for q in np.cumsum(0.13 + 0.10 * rng.random(int(s / 0.26)))  if q < s - 0.4]
+    return mix((roll, 0.75), (load(RPG % 'metalClick'), 0.8), (slow(clink(), 0.9), 0.9, 0.03), *hits, (load(RPG % first), 0.5, 0.0))
+
+
+put('coins', -23, chute(4.6, 'handleCoins', 0), chute(5.2, 'handleCoins2', 2), b=1.0)
+put('tick', -31, clink(0.8), clink(0.87), clink(0.76), a=0.001, b=0.03)
+put('paid', -21, mix((ping(1.1, (2093, 1, 4), (4200, 0.5, 7), (5300, 0.25, 9)), 1), (load(RPG % 'handleCoins'), 0.7, 0.05)), b=0.3)
+# Two gongs and a hammer that cannot decide.
+def gongs(s, off):
+    t = secs(s)
+    y = np.zeros(len(t))
+    for i, at in enumerate(np.arange(0, s - 0.35, 1 / 21)):
+        n = int(at * R)
+        y[n:] += ping(s, *(((1046 * off, 1, 9), (2610 * off, 0.6, 12), (4500 * off, 0.3, 18)) if i % 2 else ((1318 * off, 1, 9), (3290 * off, 0.6, 12), (5400 * off, 0.3, 18))))[: len(t) - n] * (0.8 + 0.2 * rng.random())
+    return y
+
+
+put('ring', -17, gongs(2.1, 1.0), b=0.35)
+line = lambda x: drive(eq(x, 380, 2300, 0, ((1500, 6, 0.5),)), 3)
+talk = mix(*[(slow(load(D % f'human_{i:02d}'), k), 1, at) for i, k, at in ((2, 1.05, 0), (4, 1.12, 0.55), (6, 1.0, 1.0), (8, 1.15, 1.6), (4, 0.98, 2.1))])
+put('line', -24, mix((load(RPG % 'metalLatch'), 0.9), (line(talk), 1, 0.35), (line(noise(3.2, 200, 3000)), 0.16, 0.1), (ping(3.2, (50, 0, 0), (412, 0.5, 0)), 0.05, 0.1)), b=0.15)
+put('nobody', -27, mix((load(RPG % 'metalLatch'), 1), (line(slow(breath, 1.1)), 0.7, 0.4), (line(noise(4.0, 200, 3000)), 0.2, 0.1), (load(RPG % 'metalClick'), 0.8, 4.1)), b=0.1)
+# The dumb waiter: a rope over a dry wheel, a box that knocks against the shaft.
+rope = mix(*[(wheel(640 + 25 * i, 0.72, i), 0.5 + 0.1 * i, 0.15 + 0.68 * i) for i in range(6)], (eq(np.tile(slow(load(SFX % 'loop_machine_01'), 0.5), 6)[: int(4.3 * R)], 40, 900), 0.55), *[(slow(load(SFX % f'wood_hit_0{1 + i % 3}'), 0.7), 0.10 + 0.13 * i, 0.5 + 0.8 * i) for i in range(5)])
+put('rope', -20, env(rope, (0, 0.35), (3.9, 1), (4.4, 0)), b=0.2)
+put('counter', -21, ping(1.5, (1760, 1, 3.4), (3560, 0.6, 5), (5230, 0.3, 8)), b=0.4)
+put('shutter', -16, mix((slow(load(DOOR % 'Close06'), 0.7), 1), (env(noise(0.3, 200, 2500), (0, 0), (0.2, 1), (0.3, 0)), 0.5), (thump(95, 45, 0.25), 0.6, 0.02)), mix((slow(load(DOOR % 'Close04'), 0.8), 1), (env(noise(0.24, 200, 2500), (0, 0), (0.17, 1), (0.24, 0)), 0.5)), b=0.2)
+put('snap', -14, mix((slow(wood[4], 1.3), 1), (slow(eq(cut(creak, 3.0, 4.2), 300, 6000), 1.9), 0.6, 0.02), *[(slow(load(SFX % f'wood_hit_0{1 + i % 3}'), 0.8 - 0.05 * i), 0.8 * 0.6 ** i, 0.35 + 0.42 * i) for i in range(7)]), b=0.6)
+glug = lambda f: np.sin(2 * np.pi * np.cumsum(f * (1 + 1.4 * np.clip(secs(0.15) / 0.15, 0, 1) ** 2)) / R) * np.sin(np.pi * np.clip(secs(0.15) / 0.15, 0, 1)) ** 0.7
+put('drink', -23, mix((thump(420, 180, 0.08), 1), (env(noise(0.06, 800, 5000), (0, 1), (0.06, 0)), 0.5), *[(glug(230 + 26 * i), 1, 0.5 + 0.29 * i) for i in range(4)], (env(slow(breath, 1.7)[: int(0.9 * R)], (0, 0), (0.12, 1), (0.9, 0)), 0.6, 1.75)), b=0.2)
+hit = lambda k: mix((slow(load(SFX % 'metal_hit_01'), k)[: int(0.4 * R)], 0.8), (slow(load(SFX % 'wood_hit_02'), 1.1), 0.5), (thump(120, 60, 0.15), 0.5))
+put('bench', -18, mix((slow(gun('bolt1'), 0.6), 0.8), (hit(1.1), 1, 0.45), (hit(1.16), 1, 0.85), (hit(1.02), 1.1, 1.25), (slow(gun('bolt2'), 0.7), 0.7, 1.7)), b=0.2)
+put('file', -21, mix(*[(env(noise(0.17, 1500, 6500, 0), (0, 0), (0.05, 1), (0.17, 0)), 0.8, 0.27 * i) for i in range(9)], *[(slow(load(RPG % 'metalClick'), 0.5), 0.5, 0.27 * i + 0.12) for i in range(0, 9, 2)]), b=0.1)
+put('ratchet', -22, mix(*[(slow(load(RPG % 'metalClick'), 0.75 + 0.02 * i), 1, 0.085 * i + 0.01 * (i % 3)) for i in range(16)]))
+# --- what only the hatch sends
+put('mauser', -10, shot(gun('fire10'), 1.03, 0.25, 0.5), shot(gun('fire11'), 1.0, 0.25, 0.5), shot(gun('fire12'), 1.02, 0.25, 0.5), b=0.25)
+flutter = lambda s: 0.72 + 0.28 * np.interp(secs(s), np.linspace(0, s, int(s * 19)), rng.random(int(s * 19)))
+fire_ = lambda s: mix((noise(s, 60, 900, -3) * flutter(s), 1), (noise(s, 700, 5200, -2) * flutter(s) ** 2, 0.42))
+put('flame', -15, loop(fire_(3.4), 0.5), a=0, b=0)
+put('light', -15, env(fire_(0.9), (0, 0), (0.05, 1), (0.3, 0.7), (0.9, 0)), b=0.2)
+put('burn', -24, loop(mix((noise(3.0, 300, 3500, -2) * flutter(3.0) ** 3, 1), *[(env(noise(0.03, 1500, 8000), (0, 1), (0.03, 0)), 0.5 + 0.8 * rng.random(), 2.9 * rng.random()) for _ in range(26)]), 0.4), a=0, b=0)
+# The note of the chapel, upside down, through eleven leaves of tin.
+q = secs(2.6)
+low = 138 * (1 + 0.5 * np.exp(-q * 9)) * (1 - 0.05 * np.clip(q - 0.7, 0, 2))
+ph = 2 * np.pi * np.cumsum(low) / R
+blast = drive(sum(np.sin(k * ph + 0.35 * np.sin(ph * 0.503)) / k ** 0.6 for k in (1, 2, 3, 4, 5, 6, 8, 11)) * (1 + 0.35 * np.sin(2 * np.pi * 23 * q)), 2.5)
+put('horn', -8, env(mix((small(blast, 4, 1400), 1), (noise(2.6, 60, 1800, -2), 0.3), (thump(70, 30, 0.6), 0.9)), (0, 0), (0.03, 1), (0.75, 0.9), (2.6, 0)), b=0.6)
+# The front, a long way off, through a roof without glass.
+for k in range(3):
+    put('front', -22, small(mix(*[(eq(thump(62 + 8 * rng.random(), 26, 1.4), 20, 260) + 0.25 * env(noise(1.4, 30, 260), (0, 0), (0.05, 1), (1.4, 0)), 0.5 + 0.5 * rng.random(), q_) for q_ in np.cumsum(0.25 + 0.7 * rng.random(3 + k))]), 3, 420), a=0.05, b=1.2)
+
 # --- end to end ----------------------------------------------------------------------
 gap = np.zeros(int(0.03 * R))
 line, at, index = [], 0, {}

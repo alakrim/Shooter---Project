@@ -348,6 +348,20 @@ export function createFx() {
     } else if (random() < 0.6) lay(x + d[0] * some(0.5, 1.3), 0, z + d[2] * some(0.5, 1.3), 0, 1, 0, some(0.16, 0.34) * (0.8 + 0.4 * much), floor(random() * 6))
   }
 
+  // Oil: bright and thin at the mouth, rolling and red further out.
+  function jet(p, f) {
+    for (let i = 0; i < 9; i++) {
+      const v = some(9, 15),
+        w = random()
+      spit(0, p.x + f[0] * i * 0.05, p.y + f[1] * i * 0.05, p.z + f[2] * i * 0.05, f[0] * v + some(-0.9, 0.9), f[1] * v + some(-0.5, 0.9), f[2] * v + some(-0.9, 0.9), some(0.3, 0.62), some(0.03, 0.06), [1.5 - 0.3 * w, 0.62 - 0.32 * w, 0.16 - 0.12 * w], { hot: true, grow: some(0.7, 1.25), drag: 2.2, fall: 0.5 })
+    }
+    if (random() < 0.5) spit(0, p.x + f[0] * 3, p.y + f[1] * 3, p.z + f[2] * 3, f[0] * 3, 0.9, f[2] * 3, some(1, 2), 0.3, [0.05, 0.045, 0.04], { alpha: 0.35, grow: 0.7, drag: 1, fall: -0.5 })
+  }
+  function burning(u) {
+    const low = u.low || u.kind === 'crawler' || u.hp <= 0
+    spit(0, u.x + some(-0.2, 0.2), (u.y ?? 0) + (low ? some(0.1, 0.4) : some(0.5, 1.5)), u.z + some(-0.2, 0.2), some(-0.2, 0.2), some(0.6, 1.5), some(-0.2, 0.2), some(0.25, 0.55), some(0.06, 0.13), [1.25, some(0.36, 0.6), 0.1], { hot: true, grow: 0.12, drag: 1, fall: -1 })
+  }
+
   const fx = {
     group, spit, lay, puff,
     hear(events, s, view) {
@@ -358,6 +372,19 @@ export function createFx() {
             const p = view.hands.muzzle.clone().applyMatrix4(view.camera.matrixWorld)
             view.camera.getWorldDirection(n3)
             const f = [n3.x, n3.y, n3.z]
+            if (e.gun === 'flame') {
+              jet(p, f)
+              break
+            }
+            if (e.gun === 'horn') {
+              // Nothing to see but the dust that hears it.
+              for (let i = 0; i < 26; i++) {
+                const v = some(5, 13)
+                spit(0, p.x, p.y, p.z, f[0] * v + some(-3, 3), f[1] * v + some(-1.6, 1.6), f[2] * v + some(-3, 3), some(0.5, 1.3), some(0.05, 0.13), grey, { alpha: some(0.08, 0.2), grow: 0.9, drag: 2.4, fall: 0.2 })
+              }
+              for (let i = 0; i < 9; i++) puff(p.x + f[0] * i, 0.06, p.z + f[2] * i, 2, grey, { speed: 1.2, size: 0.12, life: 1.6, alpha: 0.2, grow: 0.5 })
+              break
+            }
             puff(p.x, p.y, p.z, e.gun === 'trenchgun' ? 5 : 3, [0.55, 0.53, 0.5], { speed: 1.1, size: 0.045, life: 1.5, alpha: 0.2, grow: 0.34, up: 0.12, dir: f })
             for (let i = 0; i < 5; i++) spit(2, p.x, p.y, p.z, f[0] * some(3, 8) + some(-1, 1), f[1] * 5 + some(-0.6, 1.2), f[2] * some(3, 8) + some(-1, 1), some(0.08, 0.2), 0.008, ember, { hot: true, long: 1 })
             break
@@ -373,7 +400,7 @@ export function createFx() {
             break
           }
           case 'flesh': {
-            if (e.px === undefined) break
+            if (e.px === undefined || e.how === 'burn') break
             if (e.plate) {
               for (let i = 0; i < 12; i++) spit(2, e.px, e.y, e.pz, -d[0] * some(0, 3) + some(-2.4, 2.4), some(-0.5, 3), -d[2] * some(0, 3) + some(-2.4, 2.4), some(0.15, 0.45), 0.008, ember, { hot: true })
               break
@@ -439,6 +466,7 @@ export function createFx() {
       }
     },
     update(s, dt, view) {
+      for (const u of s.dead) if (u.fire > s.time - (u.hp > 0 ? 0 : 2.5) && random() < dt * 34) burning(u)
       mist.material.uniforms.uBright.value = (view.on ?? 1) * 1.7
       motes.material.uniforms.uBright.value = view.on ?? 1
       mist.material.uniforms.uFlash.value = view.hands.flash * 1.5
