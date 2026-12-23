@@ -322,9 +322,15 @@ for what in ('steady', 'flames', 'failing'):
             # No lamp fails in the quarry. The place of that light is taken by the
             # morning that comes in once the road is open.
             q = P['shaft']
-            a = lamp((q['x0'] + q['x1']) / 2, 3.4, q['z0'] + 6.4, 900, 'AREA')
-            a.data.shape, a.data.size, a.data.size_y = 'RECTANGLE', 2.4, 2.0
-            a.rotation_euler = (math.radians(68), 0, 0)
+            a = lamp((q['x0'] + q['x1']) / 2, 3.9, q['z0'] + 9.7, 420, 'AREA')
+            a.data.shape, a.data.size, a.data.size_y = 'RECTANGLE', 2.6, 2.4
+            a.rotation_euler = (math.radians(76), 0, 0)
+            # The sun stands just over the edge of the hill and looks straight down the road.
+            from mathutils import Vector
+            lamp(0, 30, 0, math.pi * 1.3, 'SUN', 0.05)
+            s = scene.objects[-1]
+            s.data.angle = math.radians(1.4)
+            s.rotation_euler = Vector((0.07, -1, 0.27)).to_track_quat('Z', 'Y').to_euler()
     layers.append(bake('DIFFUSE', samples, house).mean(-1))
     say(what)
     probes.append(bake('DIFFUSE', samples, probe))

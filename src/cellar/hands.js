@@ -132,7 +132,17 @@ export async function createHands() {
     dip = 1,
     time = 0,
     dry = false,
-    due = 0
+    due = 0,
+    // The lamp on its way to the belt, and whether its hand is at the gun.
+    down = 0,
+    busy = false
+  const lend = (yes) => {
+    busy = yes
+    ;(yes ? gun : other).add(left.group)
+    left.set(yes ? 'clip' : 'lamp')
+    lamp.visible = !yes
+    leftOff.fill(0)
+  }
   const hands = {
     group, gun, other, works, left, right,
     // The same guns once more, for whoever has to pay for them.
@@ -183,6 +193,8 @@ export async function createHands() {
         left.set(short ? 'lamp' : grip)
         for (const a of [tilt, leftOff, rightOff]) a.fill(0)
         hands.long = !short
+        busy = false
+        down = 0
         dry = false
         since = max(since, 5)
       }
@@ -190,7 +202,7 @@ export async function createHands() {
         self = stats(item),
         mech = works[was.id],
         // Two hands on it, or one.
-        both = mech && loads[was.id] ? mech : null
+        both = mech && loads[was.id] && !loads[was.id].pistol ? mech : null
       const hide = was.id !== item.id || s.over ? 1 : 0
       dip += (hide - dip) * (1 - exp(-dt * (hide ? 17 : 8)))
 
@@ -287,8 +299,24 @@ export async function createHands() {
       } else {
         let open = 0
         follow(rightOff, calmly, 1)
-        follow(leftOff, calmly, 1)
-        if (q >= 0) {
+        const l = mech && loads[was.id]
+        if (l) {
+          const [from, until] = l.busy,
+            want = q >= from && q < until
+          down += ((q >= 0 && q < until ? 1 : 0) - down) * (1 - exp(-dt * (q >= 0 && q < until ? 22 : 9)))
+          if (want !== busy) {
+            lend(want)
+            if (want) for (let i = 0; i < 6; i++) leftOff[i] = l.way(q)[i]
+          }
+          follow(leftOff, busy ? l.way(q) : calmly, busy ? 1 - exp(-dt * 26) : 1)
+          follow(tilt, q < 0 ? calmly : l.tilt(q), 1 - exp(-dt * 13))
+          for (let i = 0; i < 6; i++) at6[i] += tilt[i]
+          const thing = mech.items[l.item.id]
+          thing.visible = busy
+          if (busy) left.carry(thing, l.item.id)
+          else if (thing.parent !== mech.home) mech.home.add(thing)
+        } else follow(leftOff, calmly, 1)
+        if (q >= 0 && !l) {
           const w = bump(0, 0.13, 0.84, 1, q)
           open = bump(0.1, 0.2, 0.76, 0.84, q)
           at6[0] -= w * 0.055
@@ -317,7 +345,7 @@ export async function createHands() {
         v4.identity().slerp(calmQ, bent)
       }
       right.place(dt, rightOff, bent && v4)
-      left.place(dt, leftOff, bent && both && v4)
+      left.place(dt, leftOff, bent && (both || busy) && v4)
       if (due && since >= due.after) {
         brass.out(due, gun)
         due = 0
@@ -333,7 +361,7 @@ export async function createHands() {
       l[0] += reach * 0.07
       l[2] += reach * 0.05
       l[4] -= reach * 0.35
-      l[1] -= dip * 0.3 + low2 * 0.24 + work * 0.03 + (p.lamp ? 0 : 0.03)
+      l[1] -= dip * 0.3 + down * 0.3 + low2 * 0.24 + work * 0.03 + (p.lamp ? 0 : 0.03)
       l[3] -= dip * 0.5
       other.position.set(l[0], l[1], l[2])
       other.rotation.set(l[3], l[4], l[5])

@@ -95,15 +95,16 @@ def cut_sheet(s0, s1, t0, t1, cuts, step=None, lines=None):
     return v[used], f.reshape(-1, 3)
 
 
-def push(room, surf, v, n, uv, lm, f, res=1.0):
+def push(room, surf, v, n, uv, lm, f, res=1.0, turned=False):
     v, n, uv, lm, f = (np.asarray(a, float) for a in (v, n, uv, lm, f))
     f = f.astype(int)
     if not len(f):
         return
     n = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
-    g = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
-    flip = (g * n[f].sum(1)).sum(1) < 0
-    f[flip] = f[flip][:, ::-1]
+    if not turned:
+        g = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+        flip = (g * n[f].sum(1)).sum(1) < 0
+        f[flip] = f[flip][:, ::-1]
     lm = lm - lm.min(0)
     out.append(dict(room=room, surf=surf, v=v, n=n, uv=uv, lm=lm, f=f, size=lm.max(0), res=res))
 

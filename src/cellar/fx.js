@@ -352,8 +352,9 @@ export function createFx() {
   function jet(p, f) {
     for (let i = 0; i < 9; i++) {
       const v = some(9, 15),
-        w = random()
-      spit(0, p.x + f[0] * i * 0.05, p.y + f[1] * i * 0.05, p.z + f[2] * i * 0.05, f[0] * v + some(-0.9, 0.9), f[1] * v + some(-0.5, 0.9), f[2] * v + some(-0.9, 0.9), some(0.3, 0.62), some(0.03, 0.06), [1.5 - 0.3 * w, 0.62 - 0.32 * w, 0.16 - 0.12 * w], { hot: true, grow: some(0.7, 1.25), drag: 2.2, fall: 0.5 })
+        w = random(),
+        k = i < 3 ? 0.5 : 0.2
+      spit(0, p.x + f[0] * i * 0.05, p.y + f[1] * i * 0.05, p.z + f[2] * i * 0.05, f[0] * v + some(-1.7, 1.7), f[1] * v + some(-0.9, 1.5), f[2] * v + some(-1.7, 1.7), some(0.3, 0.62), some(0.03, 0.06), [(1 - 0.2 * w) * k, (0.4 - 0.24 * w) * k, (0.07 - 0.06 * w) * k], { hot: true, grow: i < 3 ? some(0.25, 0.4) : some(0.7, 1.25), drag: 2.2, fall: -0.9 })
     }
     if (random() < 0.5) spit(0, p.x + f[0] * 3, p.y + f[1] * 3, p.z + f[2] * 3, f[0] * 3, 0.9, f[2] * 3, some(1, 2), 0.3, [0.05, 0.045, 0.04], { alpha: 0.35, grow: 0.7, drag: 1, fall: -0.5 })
   }

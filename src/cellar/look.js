@@ -25,6 +25,10 @@ export const shared = {
   uSky: { value: new T.Color(0.62, 0.78, 1) },
   uBulb: { value: new T.Color(1, 0.72, 0.42) },
   uFlame: { value: new T.Color(1, 0.55, 0.22) },
+  // What a failing lamp gives. In the quarry the last layer is the morning.
+  uLast: { value: new T.Color(1, 0.72, 0.42) },
+  // How far that morning has come.
+  uDay: { value: 0 },
   uNoise: { value: nothing },
   uTime: { value: 0 },
   uLamp: { value: new T.Vector3() },
@@ -43,7 +47,7 @@ uniform vec3 uOrigin, uSpan;
 uniform vec4 uGlow;
 uniform float uGuns;
 varying vec4 vLamps, vFlames;
-varying float vDark;
+varying float vDark, vLast;
 void breathe(vec3 at, vec3 n) {
   vec3 q = (at + n * 0.2 - uOrigin) * uSpan;
   vec4 a = texture(uProbe, q);
@@ -52,12 +56,13 @@ void breathe(vec3 at, vec3 n) {
   a.x *= a.x;
   vDark = a.x * uGlow.x + max(0.0, a.x - 0.04) * uGuns;
   vLamps = vec4(texture(uFrom, q).xyz * 2.0 - 1.0, a.y * uGlow.y + a.w * uGlow.w);
+  vLast = a.w * uGlow.w;
   vFlames = vec4(texture(uFire, q).xyz * 2.0 - 1.0, a.z * uGlow.z);
 }
 `
 const caught = /* glsl */ `
 varying vec4 vLamps, vFlames;
-varying float vDark;
+varying float vDark, vLast;
 // How much of the light at a point a surface that looks along n gets.
 float side(vec3 d, vec3 n) {
   float l = clamp(length(d), 0.001, 0.98), a = (1.0 - l) / (1.0 + l), p = 1.0 + 2.0 * l;
@@ -66,7 +71,7 @@ float side(vec3 d, vec3 n) {
 `
 const head = /* glsl */ `
 uniform sampler2D uLight, uNoise;
-uniform vec3 uSky, uBulb, uFlame, uLamp, uBeam, uEye, uHaze;
+uniform vec3 uSky, uBulb, uFlame, uLast, uLamp, uBeam, uEye, uHaze;
 uniform vec4 uGlow;
 uniform vec2 uCone;
 uniform float uTime, uThick, uGuns;
@@ -74,7 +79,7 @@ varying vec3 vAt;
 vec3 lit(vec4 q) {
   q *= q;
   q.x *= q.x;
-  return uSky * (q.x * uGlow.x + max(0.0, q.x - 0.04) * uGuns) + uBulb * (q.y * uGlow.y + q.w * uGlow.w) + uFlame * (q.z * uGlow.z);
+  return uSky * (q.x * uGlow.x + max(0.0, q.x - 0.04) * uGuns) + uBulb * (q.y * uGlow.y) + uLast * (q.w * uGlow.w) + uFlame * (q.z * uGlow.z);
 }
 // Light that the dust between the eye and a point throws back.
 vec3 dusty(vec3 colour) {
@@ -157,7 +162,7 @@ export function treat(material, { wall = false, floor = false, packed = true, ex
             wall
               ? 'irradiance += lit(texture2D(uLight, vLight)) * PI;'
               : `vec3 out3 = inverseTransformDirection(geometryNormal, viewMatrix);
-          irradiance += (uSky * vDark * (0.72 + 0.28 * out3.y) + uBulb * vLamps.w * side(vLamps.xyz, out3) + uFlame * vFlames.w * side(vFlames.xyz, out3)) * PI VERTEX_SHADE;`
+          irradiance += (uSky * vDark * (0.72 + 0.28 * out3.y) + (uBulb * (vLamps.w - vLast) + uLast * vLast) * side(vLamps.xyz, out3) + uFlame * vFlames.w * side(vFlames.xyz, out3)) * PI VERTEX_SHADE;`
           }
         }`,
       )

@@ -63,6 +63,15 @@ export const loads = {
     item: { id: 'pan', from: 0.52, until: 2.84 },
   },
 }
+// A pistol with a clip. The hand that held the lamp hangs it on the belt and comes
+// back with ten. Counted from 0 to 1; the clip lies as it does over the carbine.
+loads.mauser = {
+  pistol: true,
+  tilt: track([0, ...still], [0.12, -0.07, 0.045, 0.05, 0.3, 0.24, 0.42], [0.8, -0.07, 0.045, 0.05, 0.3, 0.24, 0.42], [1, ...still]),
+  busy: [0.14, 0.84],
+  way: track([0.14, -0.16, -0.3, 0.12, 0.4, 0, 0.5], [0.24, -0.13, -0.18, 0.12, 0.3, 0, 0.4], [0.42, -0.008, 0.052, 0.103, 0.04, 0, 0.06], [0.48, 0, 0.034, 0.103, 0, 0, 0], [0.64, 0, -0.022, 0.1, 0, 0, 0], [0.7, 0, -0.018, 0.1, 0, 0, 0], [0.76, -0.03, 0.06, 0.12, 0, 0, 0.2], [0.86, -0.17, -0.3, 0.14, 0.3, 0, 0.5]),
+  item: { id: 'clip', from: 0.1, until: 0.9 },
+}
 // The oil bottle and the wax hang where the drum hangs.
 loads.flame = slower(loads.mp18, 1.7, 'flask')
 loads.horn = slower(loads.mp18, 1.18, 'wax')
@@ -161,15 +170,12 @@ export function createWorks(piece) {
     const bolt = piece('mauser.bolt'),
       hammer = pivot(0, 0.062, 0.012, 'mauser.hammer')
     g.items = { clip: piece('mauser.clip') }
-    g.items.clip.home = [0, 0.147, -0.03]
+    g.items.clip.home = [0, 0.118, -0.133]
     g.add(bolt, hammer)
     // `q` from 0 to 1: the bolt goes back, a clip is pressed in, it shuts.
     g.run = (t, q, empty) => {
       bolt.position.z = 0.042 * (q >= 0 ? bump(0.1, 0.2, 0.8, 0.86, q) : empty ? 1 : bump(0, 0.03, 0.05, 0.1, t))
       hammer.rotation.x = 0.75 * smooth(0, 0.04, bolt.position.z) + 0.75 * (q < 0 && t > 0.1 ? 1 : 0)
-      const c = g.items.clip
-      c.visible = q > 0.3 && q < 0.82
-      c.position.y = q < 0.5 ? 0.2 * (1 - smooth(0.3, 0.46, q)) : -0.105 * smooth(0.52, 0.68, q) + 0.3 * smooth(0.72, 0.82, q)
     }
   }
   {

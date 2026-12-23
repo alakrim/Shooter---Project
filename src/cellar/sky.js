@@ -29,11 +29,11 @@ export function createSky() {
   const mesh = new T.Mesh(
     new T.IcosahedronGeometry(50, 3),
     new T.ShaderMaterial({
-      uniforms: { uNoise: shared.uNoise, uTime: shared.uTime, uGuns: shared.uGuns, uMoon: { value: new T.Vector3(...map.moon).normalize() } },
+      uniforms: { uNoise: shared.uNoise, uTime: shared.uTime, uGuns: shared.uGuns, uDay: shared.uDay, uMoon: { value: new T.Vector3(...map.moon).normalize() } },
       side: T.BackSide, depthWrite: false, toneMapped: false,
       vertexShader: 'varying vec3 vDir; void main() { vDir = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position = p.xyww; }',
       fragmentShader: /* glsl */ `
-        uniform sampler2D uNoise; uniform float uTime, uGuns; uniform vec3 uMoon; varying vec3 vDir;
+        uniform sampler2D uNoise; uniform float uTime, uGuns, uDay; uniform vec3 uMoon; varying vec3 vDir;
         void main() {
           vec3 d = normalize(vDir);
           vec2 q = d.xz / (0.25 + max(d.y, 0.0));
@@ -45,7 +45,10 @@ export function createSky() {
           col += vec3(0.62, 0.75, 0.9) * halo * (0.35 + 0.9 * cloud) + vec3(0.9, 0.95, 1.0) * disc * (1.0 - 0.75 * cloud);
           col += vec3(0.05, 0.065, 0.085) * cloud;
           col += vec3(0.95, 0.7, 0.45) * uGuns * (0.12 + 0.5 * cloud) * pow(1.0 - max(d.y, 0.0), 1.5);
-          gl_FragColor = vec4(col, 1.0);
+          // The first grey of a day, and a band of colour low down.
+          float low = 1.0 - smoothstep(-0.05, 0.42, d.y);
+          vec3 dawn = mix(vec3(0.42, 0.49, 0.57), vec3(0.9, 0.78, 0.66), low * low) * (0.84 + 0.26 * cloud);
+          gl_FragColor = vec4(mix(col, dawn, uDay), 1.0);
         }`,
     }),
   )

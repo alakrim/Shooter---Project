@@ -8,6 +8,7 @@ import { furnish } from './room.js'
 import { createDead } from './dead.js'
 import { createHands } from './hands.js'
 import { createFx } from './fx.js'
+import { createShafts } from './shafts.js'
 import { createSky, guns } from './sky.js'
 
 // What you see down there. The rules live in sim.js; this only looks at them.
@@ -59,7 +60,10 @@ export async function createView(renderer, progress) {
   ])
   room.arm(hands.lying())
   scene.add(house.group, room.group, dead.group)
-  const sky = createSky()
+  const sky = createSky(),
+    shafts = createShafts()
+  scene.add(shafts.group)
+  shared.uLast.value.setRGB(...(map.fall ? [0.8, 0.88, 1] : [1, 0.72, 0.42]))
   if (sky) scene.add(sky)
   camera.add(hands.group)
   const fx = createFx()
@@ -186,6 +190,7 @@ export async function createView(renderer, progress) {
       // In the quarry no lamp fails. The last layer is the morning, once the road is open.
       day += ((map.fall && s.lift === 'here' ? 1 : 0) - day) * (1 - Math.exp(-dt * 0.5))
       shared.uGlow.value.set(0.41, lit ? 1.5 * uneven : 0, 0.5 + 0.07 * Math.sin(now * 9) + 0.05 * Math.sin(now * 23.7), map.fall ? 1.5 * day : lit ? flicker : 0)
+      shared.uDay.value = day
     },
     cull(s, look) {
       const half = Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect) + 0.12
@@ -196,6 +201,7 @@ export async function createView(renderer, progress) {
       view.rooms = seen
       if (sky) sky.visible = [...seen].some((id) => roomOf[id].sky || roomOf[id].windows || roomOf[id].open || (map.fall && s.lift !== 'dead' && id === map.shaft.room))
       room.show(s, seen, camera)
+      shafts.show(seen, day)
     },
     hear(events, s) {
       if (map.fall && events.some((e) => e.kind === 'lift' && e.how === 'called')) {

@@ -142,7 +142,29 @@ def bent(room, surf, at, normal, bend, ss, tt, cuts=(), res=1.0, keep=None):
     e = 0.06
     n = np.cross(q(e, 0) - q(-e, 0), q(0, e) - q(0, -e))
     n *= np.sign((n * normal).sum(1, keepdims=True) + 1e-9)
-    S.push(room, surf, q(0, 0), n, p, p, f, res)
+    # Which way round is settled before the rock is bent: a fold stays a fold and never becomes a hole.
+    w = at(p[:, 0], p[:, 1])
+    g = np.cross(w[f[:, 1]] - w[f[:, 0]], w[f[:, 2]] - w[f[:, 0]]) @ normal
+    f[g < 0] = f[g < 0][:, ::-1]
+    v = q(0, 0)
+    ends = np.sort(np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]), 1)
+    pair, many = np.unique(ends, axis=0, return_counts=True)
+    fixed = np.zeros(len(v), bool)
+    fixed[pair[many == 1].ravel()] = True
+    for _ in range(40):
+        g = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+        bad = g @ normal < 0.12 * np.linalg.norm(g, axis=1)
+        move = np.zeros(len(v), bool)
+        move[f[bad].ravel()] = True
+        move &= ~fixed
+        if not move.any():
+            break
+        total, count = np.zeros_like(v), np.zeros(len(v))
+        for a, b in ((0, 1), (1, 0)):
+            np.add.at(total, pair[:, a], v[pair[:, b]])
+            np.add.at(count, pair[:, a], 1)
+        v[move] = 0.4 * v[move] + 0.6 * total[move] / count[move, None]
+    S.push(room, surf, v, n, p, p, f, res, True)
 
 
 CORNER = [0, ROUND * 0.5, ROUND]
