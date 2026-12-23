@@ -94,6 +94,45 @@ export function createThings(file, maps) {
   }
 }
 
+// Spent brass. It belongs to the hands, so it is gone before it could land.
+export function createBrass(hull) {
+  const material = treat(new T.MeshStandardMaterial({ color: 0xa8843e, roughness: 0.42 }), { packed: false, key: 'brass', extra: { head: 'uniform vec3 uSpill, uLens;\n', finish: spill } })
+  const tube = new T.CylinderGeometry(0.92, 1, 1, 9, 1).rotateX(Math.PI / 2)
+  tube.boundingSphere = everywhere
+  const all = Array.from({ length: 7 }, (_, i) => {
+    const mesh = i ? new T.Mesh(tube, material) : hull
+    mesh.visible = mesh.frustumCulled = false
+    return { mesh, v: new T.Vector3(), w: new T.Vector3(), t: 9 }
+  })
+  let next = 0
+  return {
+    list: all.map((a) => a.mesh),
+    // From where, in which direction, turned like the gun.
+    out({ from, fast, size }, gun) {
+      if (size) next = (next % (all.length - 1)) + 1
+      const a = all[size ? next : 0]
+      a.t = 0
+      if (size) a.mesh.scale.set(size[0], size[0], size[1])
+      a.mesh.position.set(...from).applyEuler(gun.rotation).add(gun.position)
+      a.mesh.rotation.copy(gun.rotation)
+      a.v.set(...fast).multiplyScalar(0.85 + 0.3 * Math.random()).applyEuler(gun.rotation)
+      a.w.set(9 + 9 * Math.random(), 14 * Math.random() - 4, 8 * Math.random() - 4)
+    },
+    update(dt) {
+      for (const a of all) {
+        a.t += dt
+        a.mesh.visible = a.t < 0.8
+        if (!a.mesh.visible) continue
+        a.v.y -= 9.8 * dt
+        a.mesh.position.addScaledVector(a.v, dt)
+        a.mesh.rotation.x += a.w.x * dt
+        a.mesh.rotation.y += a.w.y * dt
+        a.mesh.rotation.z += a.w.z * dt
+      }
+    },
+  }
+}
+
 export function createArm(file, side, maps) {
   const info = file.head.sides[side],
     between = { value: 0 },

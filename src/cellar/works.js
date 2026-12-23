@@ -7,12 +7,21 @@ import { bump, smooth, track } from './grips.js'
 const { PI, exp, min } = Math
 const still = [0, 0, 0, 0, 0, 0]
 
+// Where a spent case leaves the gun, how fast, and how long after the shot.
+export const throws = {
+  trenchgun: { after: 0.26, from: [0.02, 0.062, -0.13], fast: [1.5, 1.0, 0.7] },
+  berthier: { after: 0.52, from: [0.006, 0.07, -0.13], fast: [1.1, 1.7, 0.5], size: [0.0052, 0.05] },
+  mp18: { after: 0.02, from: [0.022, 0.07, -0.28], fast: [2.0, 1.5, 0.3], size: [0.0048, 0.019] },
+  chauchat: { after: 0.07, from: [0.026, 0.09, -0.27], fast: [1.9, 0.8, 0.3], size: [0.0058, 0.05] },
+  lewis: { after: 0.03, from: [0.03, 0.075, -0.2], fast: [2.1, 0.4, 0.2], size: [0.0052, 0.055] },
+}
+
 export const loads = {
   // One shell after the other from below, the gun rolled over.
   trenchgun: {
     tilt: track([0, -0.07, 0.075, 0.03, 0.2, 0.12, -0.95], [1, -0.07, 0.075, 0.03, 0.2, 0.12, -0.95]),
     left: [[0, 'shell']],
-    way: track([0, -0.07, -0.15, 0.09, 0.3, 0, 0.3], [0.05, -0.07, -0.15, 0.09, 0.3, 0, 0.3], [0.25, -0.004, -0.032, 0.012, 0, 0, 0], [0.38, 0, 0.004, -0.045, 0, 0, 0], [0.42, 0, 0, -0.04, 0, 0, 0], [0.52, -0.07, -0.15, 0.09, 0.3, 0, 0.3]),
+    way: track([0, 0.1, -0.19, 0.1, 0.35, 0, 0.2], [0.06, 0.1, -0.19, 0.1, 0.35, 0, 0.2], [0.25, 0, -0.034, 0.014, 0.05, 0, 0], [0.37, 0, 0.004, -0.045, 0, 0, 0], [0.41, 0, 0, -0.04, 0, 0, 0], [0.52, 0.1, -0.19, 0.1, 0.35, 0, 0.2]),
     item: { id: 'shell', from: 0, until: 9, show: [0.05, 0.36] },
   },
   // Bolt open, a clip pressed in from above, bolt closed.

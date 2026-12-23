@@ -1,9 +1,9 @@
 import * as T from 'three'
 import { arms, club } from './arms.js'
-import { bump, clamp, createArm, createThings, smooth } from './grips.js'
+import { bump, clamp, createArm, createBrass, createThings, smooth } from './grips.js'
 import { fetched, parse, picture } from './house.js'
 import { shared } from './look.js'
-import { createWorks, loads } from './works.js'
+import { createWorks, loads, throws } from './works.js'
 
 // Your own two hands and what is in them. They hang on the camera at a third
 // of their size, so they never reach into a wall.
@@ -52,7 +52,9 @@ const pair = (name) => Promise.all([picture(name + '.webp', { colour: true, repe
 export async function createHands() {
   const [file, maps, armoury, metal] = await Promise.all([fetched('hands.bin').then(parse), pair('hands'), fetched('guns.bin').then(parse), pair('guns')])
   const piece = createThings(file, maps),
-    works = createWorks(createThings(armoury, metal)),
+    make = createThings(armoury, metal),
+    works = createWorks(make),
+    brass = createBrass(make('trenchgun.shell')),
     right = createArm(file, 'right', maps),
     left = createArm(file, 'left', maps),
     lamp = piece('lamp')
@@ -87,7 +89,7 @@ export async function createHands() {
   const other = new T.Group()
   other.rotation.order = 'YXZ'
   other.add(left.group, lamp)
-  group.add(gun, other)
+  group.add(gun, other, ...brass.list)
 
   const fire = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: flare(), transparent: true, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false }))
   fire.frustumCulled = false
@@ -118,7 +120,8 @@ export async function createHands() {
     work = 0,
     dip = 1,
     time = 0,
-    dry = false
+    dry = false,
+    due = 0
   const hands = {
     group, gun, other, works, left, right,
     flash: 0,
@@ -134,6 +137,9 @@ export async function createHands() {
           flash = 1
           drumGoal++
           works[e.gun]?.shot?.()
+          // The one before is thrown out even if this one follows at once.
+          if (due) brass.out(due, gun)
+          due = throws[e.gun] ?? 0
           fire.rotation.z = Math.random() * 7
         }
         if (e.kind === 'click') drumGoal++
@@ -142,6 +148,7 @@ export async function createHands() {
     reset() {
       dip = 1
       since = 9
+      due = 0
       was.id = ''
     },
     update(s, dt, look, aim, on, far) {
@@ -285,6 +292,11 @@ export async function createHands() {
       gun.rotation.set(at6[3], at6[4], at6[5])
       right.place(dt, rightOff)
       left.place(dt, leftOff)
+      if (due && since >= due.after) {
+        brass.out(due, gun)
+        due = 0
+      }
+      brass.update(dt)
 
       // The other hand and its lamp.
       const l = [-0.158, -0.152, -0.35, 0.02, -0.1, 0.03]

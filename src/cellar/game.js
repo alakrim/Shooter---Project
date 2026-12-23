@@ -124,7 +124,7 @@ export async function cellar({ leave }) {
       view.resize(innerWidth, innerHeight, stageRenderer().getPixelRatio())
     },
     step(dt) {
-      if (stopped) return
+      if (stopped) return true
       clock += dt
       if (phase === 'above') {
         s.time += dt
