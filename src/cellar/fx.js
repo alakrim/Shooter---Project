@@ -322,7 +322,7 @@ export function createFx() {
   }
 
   const grey = [0.5, 0.46, 0.4],
-    red = [0.16, 0.006, 0.005],
+    red = [0.055, 0.0024, 0.002],
     wood = [0.3, 0.2, 0.12],
     ember = [2.6, 1.3, 0.35]
   function puff(x, y, z, n, colour, { speed = 0.4, size = 0.06, life = 1.2, alpha = 0.3, grow = 0.4, up = 0.1, dir = [0, 0, 0] } = {}) {

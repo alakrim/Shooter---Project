@@ -368,7 +368,7 @@ export async function cellar({ leave }) {
         page.replaceChildren(
           el('h1', how === 'dead' ? 'You stay down there' : how === 'done' ? 'It is quiet now' : 'You came back up'),
           mark,
-          el('p', (how === 'dead' ? (by[s.by] ?? 'The dark got you.') : how === 'done' ? 'The machine is off and the lift goes up. Nobody comes after you.' : 'The gate shuts below you. The note goes on.') + ' ' + (s.round ? 'Round ' + s.round + ', ' : '') + s.killed + ' put down, ' + (s.shots ? Math.round((s.hits / s.shots) * 100) : 0) + '% of your shots hit.'),
+          el('p', (how === 'dead' ? (by[s.by] ?? 'The dark got you.') : how === 'done' ? 'The machine is off and the lift goes up. Nobody comes after you.' : 'The gate shuts below you. The note goes on.') + ' ' + (s.round ? 'Round ' + s.round + ', ' : '') + s.killed + ' put down' + (s.shots ? ', ' + Math.round((s.hits / s.shots) * 100) + '% of your shots hit.' : '.')),
           el('p', better && s.round > 0 ? 'Further than ever before.' : kept.round ? 'Best so far: round ' + kept.round + ', ' + kept.killed + ' put down.' : '', 'soft'),
           (() => {
             const row = el('div', '', 'row')
