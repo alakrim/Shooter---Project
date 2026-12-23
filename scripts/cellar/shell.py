@@ -502,6 +502,8 @@ def reveal(d):
     ra, rb = ROOM[d['a']], ROOM[d['b']]
     room = d['b'] if ra['skin'] in ('corridor',) and rb['skin'] != 'corridor' else d['a']
     k = SKIN[ROOM[room]['skin']]
+    # Seen from both sides, so it belongs to the doorway and not to a room.
+    room = 'way:' + d['id']
     surf = {'iron': 'iron', 'door': k['frame'], 'double': k['frame']}.get(d['kind'], 'plaster')
     if d['kind'] in ('door', 'double') and k['frame'] == 'iron':
         surf = 'paint'

@@ -171,7 +171,7 @@ if os.path.exists(work + '/things.pkl'):
         from mathutils import Matrix
         for s in spots:
             o = bpy.data.objects.new(kind, me)
-            o.matrix_world = Matrix.Translation((s['x'], -s['z'], s.get('y', 0))) @ Matrix.Rotation(-math.radians(s['turn']), 4, 'Z') @ Matrix.Scale(s.get('scale', 1), 4)
+            o.matrix_world = Matrix.Translation((s['x'], -s['z'], s.get('y', 0))) @ Matrix.Rotation(math.radians(s['turn']), 4, 'Z') @ Matrix.Scale(s.get('scale', 1), 4)
             scene.collection.objects.link(o)
     say('furniture', len(things['place']))
 

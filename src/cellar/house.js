@@ -75,7 +75,7 @@ export async function loadHouse(progress = () => {}) {
     shared.uOrigin.value.fromArray(head.probes.origin).sub(new T.Vector3(sx / 2, sy / 2, sz / 2))
   }
   const group = new T.Group(),
-    byRoom = Object.fromEntries(rooms.map((r) => [r.id, new T.Group()])),
+    byRoom = Object.fromEntries([...rooms.map((r) => r.id), ...ways.map((w) => 'way:' + w.id)].map((id) => [id, new T.Group()])),
     materials = {}
   const material = (n) => {
     const floor = floors.has(n)

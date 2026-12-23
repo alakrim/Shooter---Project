@@ -49,6 +49,10 @@ def convert(src, out):
             # Any dye out of it: a hospital sheet.
             g = lin @ [0.3, 0.5, 0.2]
             lin = np.repeat((g / g.mean())[..., None], 3, 2) * [0.5, 0.48, 0.42]
+        if name == 'paint':
+            # Less of the orange underneath, more of the grey-green on top.
+            g = lin @ [0.3, 0.5, 0.2]
+            lin = (lin * 0.35 + g[..., None] * 0.65) * 1.5 + 0.018
         lin = lin * np.array(tint) * (0.35 + 0.65 * arm[..., :1])
         col = np.clip(lin, 0, 1) ** (1 / 2.2)
         Image.fromarray((col * 255 + 0.5).astype(np.uint8)).save(f'{out}/{name}.webp', quality=82, method=6)

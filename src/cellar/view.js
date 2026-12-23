@@ -1,8 +1,10 @@
 import * as T from 'three'
 import { eye, lampAt } from './sim.js'
 import { hit, ray } from './ground.js'
+import { ways } from './plan.js'
 import { blotches, cookie, shared, treat } from './look.js'
 import { loadHouse, visible } from './house.js'
+import { furnish } from './room.js'
 
 // What you see down there. The rules live in sim.js; this only looks at them.
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
@@ -41,8 +43,10 @@ export async function createView(renderer, progress) {
   scene.add(camera)
   shared.uNoise.value = blotches()
 
-  const house = await loadHouse(progress)
+  const house = await loadHouse((k) => progress?.(k * 0.6))
   scene.add(house.group)
+  const room = await furnish(house.surfaces, (k) => progress?.(0.6 + k * 0.4))
+  scene.add(room.group)
 
   // --- the lamp
   const lamp = new T.SpotLight(0xffe2b8, 0, 30, 0.56, 0.35, 2)
@@ -73,7 +77,7 @@ export async function createView(renderer, progress) {
   const p3 = new T.Vector3(),
     dir = new T.Vector3()
   const view = {
-    scene, camera, house, lamp, bounce, post, held, rooms: new Set(), scale: 1,
+    scene, camera, house, room, lamp, bounce, post, held, rooms: new Set(), scale: 1, wide: 1, far: 5,
     resize(w, h, ratio) {
       camera.aspect = w / h
       camera.fov = clamp(62 - (w / h - 1.4) * 9, 50, 74)
@@ -110,9 +114,12 @@ export async function createView(renderer, progress) {
       // An old cell: steady most of the time, never quite.
       const on = lampAt(s) * (0.94 + 0.06 * Math.sin(now * 23) * Math.sin(now * 7.3)) * (s.p.cell < 0.2 && Math.sin(now * 31) + Math.sin(now * 13.7) > 1.55 ? 0.35 : 1)
       view.on = on
-      lamp.intensity = 95 * on
+      // The eye settles on what is lit.
+      view.wide += (clamp(0.62 + view.far * 0.13, 0.66, 1.9) - view.wide) * (1 - Math.exp(-dt * 3))
+      lamp.intensity = 120 * on * view.wide
       const far = ray(lamp.position.x, lamp.position.y, lamp.position.z, dir.x, dir.y, dir.z, 14, s.doors, true)
       const box = hit.box
+      view.far = far
       const back = Math.min(far * 0.86, Math.max(0.1, far - 0.45))
       bounce.position.copy(lamp.position).addScaledVector(dir, back)
       const spread = 1 / (0.7 + far * far * 0.12)
@@ -126,7 +133,9 @@ export async function createView(renderer, progress) {
       // Looking steeply up or down widens what the corners see.
       const seen = visible(s.p.x, s.p.z, look.yaw, Math.min(Math.PI, half / Math.max(0.2, Math.cos(look.pitch))), s.doors)
       for (const id in house.byRoom) house.byRoom[id].visible = seen.has(id)
+      for (const w of ways) house.byRoom['way:' + w.id].visible = seen.has(w.a) || seen.has(w.b)
       view.rooms = seen
+      room.show(s, seen, camera)
     },
     draw(r, s) {
       post.uTime.value = s.time % 60
