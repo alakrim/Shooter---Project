@@ -7,7 +7,7 @@ import { shared, treat } from './look.js'
 
 // Puts the furniture in the rooms and moves what the rules move: doors,
 // boards, the lift, the hatch, and what somebody left on the floor.
-const { PI, abs, atan2, cos, floor, max, min, sin } = Math
+const { PI, abs, asin, atan2, cos, floor, hypot, max, min, sin } = Math
 const m4 = new T.Matrix4(),
   hang = new T.Matrix4(),
   q = new T.Quaternion(),
@@ -87,10 +87,26 @@ function prices() {
   return m
 }
 
+// How far a piece reaches from the point it stands on.
+const far = ({ lo, hi }) => hypot(max(abs(lo[0]), abs(hi[0])), max(abs(lo[2]), abs(hi[2])))
+// The lamp is held a little beside the eye: whatever is close by stays, its shadow may show.
+function within(p, reach, seen, eye, yaw) {
+  if (!seen.has(p.room)) return false
+  const x = p.x - eye.x,
+    z = p.z - eye.z,
+    d = hypot(x, z),
+    r = reach + 0.35
+  if (d < r + 0.5) return true
+  const a = atan2(x, -z) - yaw,
+    w = atan2(sin(a), cos(a)),
+    more = asin(r / d)
+  return w > seen.from[p.room] - more && w < seen.to[p.room] + more
+}
+
 export async function furnish(surfaces, progress) {
   const things = await loadThings(surfaces, progress)
   const { group, stock, kinds } = things
-  const fixed = Object.entries(stand()).filter(([kind]) => kinds[kind] && !['wheelchair', 'fall'].includes(kind)).map(([kind, spots]) => ({ stock: stock(kind, spots.length, { shadow: !kind.startsWith('papers') }), spots: spots.map((s) => ({ ...s, matrix: at(s.x, s.y, s.z, rad(s.turn), s.scale).clone() })) }))
+  const fixed = Object.entries(stand()).filter(([kind]) => kinds[kind] && !['wheelchair', 'fall'].includes(kind)).map(([kind, spots]) => ({ stock: stock(kind, spots.length, { shadow: !kind.startsWith('papers') }), reach: far(kinds[kind]), shown: '', spots: spots.map((s) => ({ ...s, matrix: at(s.x, s.y, s.z, rad(s.turn), s.scale).clone() })) }))
   const moving = {},
     many = {}
   for (const w of ways) for (const [kind] of hung(w)) many[kind] = (many[kind] ?? 0) + 1
@@ -227,15 +243,20 @@ export async function furnish(surfaces, progress) {
         inTray.add((hatch[id] = g))
       }
     },
-    show(s, seen) {
+    show(s, seen, camera, yaw = 0) {
+      // Furniture: only what stands in the part of its room that can be seen.
+      for (const f of fixed) {
+        let shown = ''
+        for (let i = 0; i < f.spots.length; i++) if (within(f.spots[i], f.reach, seen, camera.position, yaw)) shown += String.fromCharCode(i)
+        if (shown === f.shown) continue
+        f.shown = shown
+        f.stock.begin()
+        for (const c of shown) f.stock.add(f.spots[c.charCodeAt(0)].matrix)
+        f.stock.end()
+      }
       const key = [...seen].join() + s.shop.hatch.at
       if (key !== last) {
         last = key
-        for (const f of fixed) {
-          f.stock.begin()
-          for (const p of f.spots) if (seen.has(p.room)) f.stock.add(p.matrix)
-          f.stock.end()
-        }
         let n = 0
         for (const p of spots)
           if (seen.has(p[5])) {

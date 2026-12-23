@@ -134,11 +134,14 @@ export async function loadHouse(progress = () => {}) {
     const mesh = new T.Mesh(g, (materials[m.surf] ??= material(m.surf)))
     mesh.position.fromArray(m.from)
     mesh.scale.setScalar(0.001)
-    mesh.frustumCulled = false
     mesh.receiveShadow = true
     if (m.surf === 'marks') mesh.renderOrder = 1
     if (m.surf === 'pane') mesh.castShadow = false
-    mesh.box = new T.Box3(new T.Vector3(...m.lo), new T.Vector3(...m.hi))
+    // Known from the file. The corners are shared by the whole building.
+    const ball = new T.Box3(new T.Vector3(...m.lo), new T.Vector3(...m.hi)).getBoundingSphere(new T.Sphere())
+    ball.center.sub(mesh.position).multiplyScalar(1000)
+    ball.radius = ball.radius * 1000 + 50
+    g.boundingSphere = ball
     byRoom[m.room].add(mesh)
   }
   group.add(...Object.values(byRoom))
@@ -148,7 +151,8 @@ export async function loadHouse(progress = () => {}) {
 
 // --- which rooms can be seen ---------------------------------------------------
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
-const out = new Set()
+// `out.from` and `out.to`: between which angles each of them is seen.
+const out = Object.assign(new Set(), { from: {}, to: {} })
 let through
 each(() => (through = Object.fromEntries(rooms.map((r) => [r.id, ways.map((w, k) => [w, k]).filter(([w]) => w.a === r.id || w.b === r.id)]))))
 export function visible(x, z, yaw, half, doors) {
@@ -156,6 +160,8 @@ export function visible(x, z, yaw, half, doors) {
   // In a doorway you stand in both rooms.
   const here = rooms.filter((r) => x > r.x0 - thick && x < r.x1 + thick && z > r.z0 - thick && z < r.z1 + thick)
   const walk = (room, a0, a1, came, depth) => {
+    out.from[room] = out.has(room) ? Math.min(out.from[room], a0) : a0
+    out.to[room] = out.has(room) ? Math.max(out.to[room], a1) : a1
     out.add(room)
     if (depth > 7) return
     for (const [w, k] of through[room]) {
