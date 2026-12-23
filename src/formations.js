@@ -12,12 +12,12 @@ const clampSlot = (anchor, dx, dz) => {
 export const formations = [
   {
     name: 'Broad front',
-    detail: 'Reset deployment. Screen all three flags and let reserves rotate.',
+    detail: 'Reset to a balanced line covering all three flags, letting spare sections shift wherever the pressure lands.',
     orders: plan,
   },
   {
     name: 'Quarry hook',
-    detail: 'Swing rifles behind the quarry. Hold the ridge and rush the relay.',
+    detail: 'Work the riflemen around behind the sunken quarry while support pins the ridge and assault pushes the relay.',
     orders: () => [
       {
         x: -61,
@@ -36,7 +36,7 @@ export const formations = [
   },
   {
     name: 'Twin flanks',
-    detail: 'Give up the relay. Dig in at the quarry and attack the mill from two sides.',
+    detail: 'Leave the open centre alone, dig in along the quarry rim, and squeeze the mill from both edges.',
     orders: () => [
       { x: -52, z: 37, flag: 'A' },
       {
@@ -55,7 +55,7 @@ export const formations = [
   },
   {
     name: 'Mill ambush',
-    detail: 'Cover the eastern pass with support fire. Send assault behind the mill.',
+    detail: 'Set up heavy fire across the eastern pass so the assault squad can slip behind the mill under cover.',
     orders: () => [
       { x: -9, z: 36, flag: 'B' },
       { x: 62, z: 38, flag: 'C', tactic: 'Flank' },
@@ -66,12 +66,12 @@ export const formations = [
   },
   {
     name: 'Ridge overwatch',
-    detail: 'Individual routes across all sectors: flank Quarry, suppress Relay, overwatch Mill, medics follow.',
+    detail: 'Spread out with custom lanes across the ridge: flank the quarry, suppress the relay, watch the mill, and keep medics trailing the push.',
     orders: (size = 25) => defaultSkirmishPlan(size),
   },
   {
     name: 'Buddy pairs',
-    detail: 'Every squad fights in linked follow pairs with crouched cover fire and medic escorts.',
+    detail: 'Pair soldiers up so nobody crosses no-man’s-land alone, backed by crouched covering fire and medic escorts.',
     orders: (size = 25) => {
       const n = Math.max(1, Math.floor(size / 5))
       const anchors = [

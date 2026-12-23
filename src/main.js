@@ -17,6 +17,8 @@ import { Planner } from './planner.js'
 import { onLeave, prepareWorld, start } from './play.js'
 import { Relief } from './relief.js'
 import { Parade } from './parade.js'
+import { createMenuBackdrop } from './backdrop.js'
+import { maps, records } from './cellar/kept.js'
 import { loadArmy } from './army.js'
 import { weapon, weaponIndex, issue } from './arsenal.js'
 import { audio } from './sound.js'
@@ -44,32 +46,83 @@ export async function table() {
 }
 function screen(name) {
   for (const id of ['title', 'hub', 'table']) $('#' + id).hidden = id !== name
+  if (name !== 'title') scene?.stop()
   $('#live').hidden = true
 }
 
 // --- title ------------------------------------------------------------------
+// Two games under one name. Whichever is chosen brings its own picture and
+// opens its own ways in.
+let scene = null,
+  chosen = 'war'
 async function title() {
   screen('title')
+  show(null)
+  scene ??= createMenuBackdrop($('#scene'))
   const c = hub.campaign
   $('#where').textContent = 'Black Ridge, Picardy. November 1917.'
+  const loud = button('', () => {
+    audio.toggle()
+    noise()
+  })
+  const noise = () => {
+    loud.innerHTML = icon(audio.enabled ? 'sound' : 'mute')
+    loud.setAttribute('aria-label', audio.enabled ? 'Sound is on' : 'Sound is off')
+  }
+  noise()
+  const gear = button('', options)
+  gear.innerHTML = icon('gear')
+  gear.setAttribute('aria-label', 'Settings')
+  $('#extras').replaceChildren(loud, gear)
+  const best = records()
+  const ways = {
+    war: {
+      name: 'Classical',
+      about: 'Two trenches, two flags. Lead your own company through the campaign, or fight one night on the ridge.',
+      go: [
+        button(c ? 'Continue the campaign' : 'Start the campaign', () => company(), { kind: 'primary' }),
+        button('Single battle', () => skirmish()),
+        ...(coop ? [button('Play with a friend', () => coop())] : []),
+      ],
+    },
+    dead: {
+      name: 'Zombies',
+      about: 'You alone, a lamp, and whatever they sealed in. ' + (best.round ? 'Your best so far is round ' + best.round + '.' : 'Better with headphones.'),
+      go: maps.map((m, i) => button(m.name, () => below(m.id), i ? {} : { kind: 'primary' })),
+    },
+  }
+  const pick = (id) => {
+    chosen = id
+    for (const node of $('#menu').children) node.classList.toggle('on', node.dataset.way === id)
+    $('#title').classList.toggle('dead', id === 'dead')
+    scene.setMode(id === 'dead' ? 'zombie' : 'classical')
+  }
   $('#menu').replaceChildren(
-    button(c ? 'Continue the campaign' : 'Start the campaign', () => company(), { kind: 'primary' }),
-    button('Single battle', () => skirmish()),
-    ...(coop ? [button('Play with a friend', () => coop())] : []),
-    button('Zombies', () => below()),
-    button('Settings', options, { kind: 'plain' }),
+    ...Object.entries(ways).map(([id, w]) => {
+      const part = el('section'),
+        head = button(w.name, () => pick(id), { kind: 'way' }),
+        more = el('div'),
+        row = el('div', '', 'row')
+      part.dataset.way = id
+      head.onpointerenter = (e) => e.pointerType === 'mouse' && pick(id)
+      row.append(...w.go)
+      more.append(el('p', w.about), row)
+      part.append(head, more)
+      return part
+    }),
   )
-  const p = await men()
-  if (!p || $('#title').hidden) return
-  p.watch(c)
-  show(p)
+  pick(chosen)
+  scene.start()
+  // The company is got ready behind the picture, so the next page opens at once.
+  setTimeout(() => $('#title').hidden || men(), 1500)
 }
 // The cellar brings its own pictures and sounds, so it is only fetched when asked for.
-async function below() {
+async function below(map) {
+  chosen = 'dead'
   screen('cellar')
   show(null)
   const { cellar } = await import('./cellar/game.js')
-  cellar({ leave: title })
+  cellar({ map, leave: title })
 }
 async function company() {
   screen('hub')

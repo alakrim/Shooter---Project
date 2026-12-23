@@ -12,6 +12,13 @@ const shapes = {
   other: '!M4 12h21l-5-5M28 20H7l5 5',
   duck: '!M20 5a2 2 0 1 0 .01 0M16 11l-7 8h11l3 10M10 19l3 8H4M15 13l5 3 7-4',
 }
+// Four that came with the new front page.
+Object.assign(shapes, {
+  sound: '!M4 12h5l8-7v22l-8-7H4z M21 11q5 5 0 10M25 7q9 9 0 18',
+  mute: '!M4 12h5l8-7v22l-8-7H4z M22 12l8 8m0-8-8 8',
+  gear: '!M16 11a5 5 0 1 0 .01 0M16 3v4m0 18v4M3 16h4m18 0h4M6.8 6.8l2.9 2.9m12.6 12.6 2.9 2.9M25.2 6.8l-2.9 2.9M9.7 22.3l-2.9 2.9',
+  bolt: 'M18 3L7 18h8l-2 11 12-16h-8z',
+})
 export function icon(name) {
   const d = shapes[name]
   const style = d.startsWith('!')

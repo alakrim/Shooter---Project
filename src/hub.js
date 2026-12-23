@@ -310,7 +310,7 @@ function papers(r, sheet) {
 function intro() {
   dialog(
     el('h2', 'Five men and a ridge'),
-    ...codex[0].text.map((t) => el('p', t)),
+    el('p', codex[0].text[1]),
     el('p', 'You have five men and five old Lebel rifles, and people who pay in francs and will not say why the ridge matters. Win, and there is money for guns and recruits. Men who live get better. Men who die stay dead.'),
     button('Take command', () => $('#modal').close(), { kind: 'primary' }),
   )

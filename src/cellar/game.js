@@ -7,27 +7,12 @@ import { createControls, touch } from './controls.js'
 import { createHud, tally } from './hud.js'
 import { createSound } from './sound.js'
 import { audio } from '../sound.js'
+import { keep, kept } from './kept.js'
 
 // The cellar from the title screen to the last lamp cell: loads it, runs the
 // rules sixty times a second and hands what happened to everybody who shows it.
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
-const store = 'ashline.cellar.v1'
-const kept = (() => {
-  try {
-    return JSON.parse(localStorage.getItem(store)) ?? {}
-  } catch {
-    return {}
-  }
-})()
-function keep(change) {
-  Object.assign(kept, change)
-  try {
-    localStorage.setItem(store, JSON.stringify(kept))
-  } catch {
-    // No storage, no record.
-  }
-}
 
 // The whole building as it is drawn, for as long as somebody is down there.
 let view = null,

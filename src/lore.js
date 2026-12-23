@@ -5,52 +5,52 @@ export const codex = [
   {
     title: 'Autumn 1917',
     text: [
-      'The Western Front, late 1917. Three years of mud have moved the line a few kilometres. Russia is in revolution and its armies are walking home. In France, the two brigades of the Russian Expeditionary Force mutinied at La Courtine in September and have been broken up.',
-      'Somewhere in the chaos of that collapse, a train of sealed crates went missing on its way west. Since October, things have been turning up on a quiet stretch of the line in Picardy called Black Ridge.',
+      'By November 1917 the Western Front has barely shifted in three years, even after half a dozen offensives that chewed through whole divisions. Out east, the Russian army is breaking apart as men walk away from the trenches, and here in France the two Russian brigades sent to fight alongside the Allies mutinied at La Courtine in September and had to be broken up.',
+      'Somewhere during that mess, a freight train carrying sealed crating vanished between the railheads. Over the past month, pieces of that shipment have started surfacing along a supposedly quiet stretch of chalk in Picardy called Black Ridge.',
     ],
   },
   {
     title: 'Zarnitsa',
     text: [
-      'Zarnitsa means heat lightning: flashes on the horizon with no thunder. It is the name, and nearly the only thing anyone knows, of a programme the Tsar’s government ran in secret from 1915.',
-      'The story told in the Russian brigades is that a Special Technical Commission was formed to study what was brought back from the Tunguska forest in Siberia, where something fell from the sky in 1908. Officially, no expedition ever went there. Unofficially, the Commission had laboratories, a budget no one could audit, and volunteers from the penal companies.',
-      'When the Tsar fell in March 1917, the Commission went silent. Its staff scattered and its cargo was sent west. Not all of it arrived.',
+      'Russian soldiers call silent lightning on a summer horizon zarnitsa — heat lightning you see from miles off without ever hearing thunder. That same word turned up on the paperwork for a secret programme Petrograd set up back in 1915 under a Special Technical Commission.',
+      'According to the few Russians who will talk about it over rum, the Commission existed to poke at whatever came down in the Tunguska woods in 1908. There are no public records of a team going into Siberia, yet the Commission somehow ran private labs, drew funds off the books, and pulled men out of the penal companies as test subjects.',
+      'When the Tsar abdicated in March, the labs shut down overnight. Half the staff disappeared, the remaining crates were loaded onto westbound rolling stock, and at least one carriage never reached its depot.',
     ],
   },
   {
     title: 'The Bureau',
     text: [
-      'The Bureau of Special Liaison is a small Allied office with no clear chain of command and a great deal of money. Nobody in the company has met its director. Its orders arrive by motorcycle courier, signed only with an initial.',
-      'The Bureau pays the Ashline Company by results, in francs, from a chest that answers to nobody in Paris or London. It wants the ridge held and everything found on it handed over unopened. It does not explain why.',
+      'The Bureau of Special Liaison sits somewhere outside the normal divisional structure, funded well enough to settle its debts in hard francs without asking Paris or London for signatures. Nobody in our dugouts has ever seen the man who runs it; our instructions turn up by dispatch rider in plain envelopes signed with a single initial.',
+      'Their terms are straightforward: hold the chalk spine above Sainte-Aube, hand over anything dragged out of the craters or buildings without prying the lids off, and collect the pay packet at the end of the week.',
     ],
   },
   {
     title: 'Nordlicht',
     text: [
-      'The Germans opposite were ordinary line infantry until October. Then a special detachment arrived: picked men, scoped rifles, light machine guns and engineers. Prisoners call it Sonderabteilung Nordlicht and will say nothing else.',
-      'Nordlicht is not here to break through. It is here for the same reason we are, and it seems to know more about that reason than we do.',
+      'Until October we were facing worn-out Bavarian line troops who mostly left us alone while we brewed tea. Then they were pulled back overnight and replaced by a smaller, quieter detachment carrying telescopic sights, fresh light machine guns, and heavy engineering gear.',
+      'The two prisoners we took gave the unit name Sonderabteilung Nordlicht and kept their mouths shut after that. They have shown zero interest in pushing down the road to Sainte-Aube, which means they are digging around the ridge for the same reason our employers are — and going by how fast they found the quarry, they have a better map than we do.',
     ],
   },
   {
     title: 'The Ashline Company',
     text: [
-      'You command a composite company detached to the Bureau: French poilus, British Tommies, Belgians, a few Legionnaires, and lately a handful of Russians from the broken brigades who would rather fight than dig. The Ashline is your trench, named for the burnt poplars along its parapet.',
-      'Sergeant Corrigan, the quartermaster, can get anything for a price: captured rifles, Lewis guns, Italian carbines, plates of trench armour. The Bureau’s money buys guns and recruits. Men who survive get better. Men who die stay dead.',
+      'What we have here is a scratch outfit seconded to the Bureau: French poilus, British infantrymen, a few Belgians, a handful of Foreign Legionnaires, and lately some Russians from the dissolved brigades who preferred taking their chances up front to breaking rocks in a labour camp. The trench line gets its name from the row of burnt poplars still standing behind our parapet.',
+      'Quartermaster Corrigan handles supply out of a tarpaulin lean-to behind the support trench and can usually lay hands on captured Mauser rifles, Lewis guns, Italian carbines, or steel breastplates if the francs are on the table. Keep your men alive long enough and they learn to read the ridge; lose them and you are starting over with green replacements from the depot.',
     ],
   },
   {
     title: 'Black Ridge',
     text: [
-      'A chalk spine above the road to Sainte-Aube. Three places on it matter. The Quarry (A) gives cover and a field of fire along the western slope. The Relay (B) is the old signal station at the crest. The Mill (C) watches the eastern road, and has a cellar nobody has been allowed to see.',
+      'Black Ridge is a low spine of wet chalk overlooking the road into Sainte-Aube. Three spots decide who owns it: the sunken Quarry on the western flank (A), the timber Relay station up on the crest (B), and the ruined stone Mill watching the eastern approach (C), whose cellar hatch has been padlocked since the first week we arrived.',
     ],
   },
   {
     title: 'Rumours in the Line',
     text: [
-      'The crates from the quarry are heavier than lead should be, and the men who carried them say they were warm.',
-      'The relay sometimes picks up a signal at night: not Morse, not speech, a steady tone that rises and falls.',
-      'The Russians say Zarnitsa took volunteers from the penal companies, and that none of them came back the same. They will not say what that means.',
-      'Nobody has opened the mill cellar. Everybody has an opinion about what is in it.',
+      'The working party that hauled the crates out of the quarry swore they weighed half again what a lead-lined ammo box should, and that the timber felt faintly warm through wet wool gloves.',
+      'Every couple of nights the headset up at the Relay picks up a slow, rising hum on an empty band — no Morse ticks, no voices, just a steady pitch that drifts out before dawn.',
+      'When you ask the Russians what happened to the penal volunteers Zarnitsa took in, they change the subject or cross themselves and walk away.',
+      'The cellar under the eastern mill has stayed bolted shut under Bureau orders, though half the platoon swears they heard knocking against the iron bulkhead during last Tuesday’s lull.',
     ],
   },
 ]
