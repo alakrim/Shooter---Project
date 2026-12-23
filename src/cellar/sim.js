@@ -1,5 +1,5 @@
 import { cage, engine, gaps, holes, machine, props, racks, rooms, spots, start, ways } from './plan.js'
-import { ahead, body, cellOf, cols, doorOf, flow, limit, move, ray, reached, roomAt, rows, sees, shut } from './ground.js'
+import { ahead, body, cellOf, cols, doorOf, flow, limit, move, ray, reached, roomAt, rows, sees, shut, walkable } from './ground.js'
 import { arms, club, longGuns } from './arms.js'
 import { notes } from './notes.js'
 
@@ -59,8 +59,16 @@ export function wave(n, rng = () => 0.5) {
   }
   return rest
 }
+// How long it takes to get up.
+export const rising = 2.5
 export const together = (n) => min(10, 3 + n)
 
+// How somebody lies on a bed or a floor. On his back he looks at his own feet,
+// on his face the way his head points.
+export function lying(b) {
+  const h = sin(b.id * 419.3) * 43758.5
+  return { yaw: wrap(PI - (b.turn * PI) / 180), y: b.dead ? 0.6 : 0, prone: !b.dead && h - floor(h) < 0.4 }
+}
 let serial = 0
 function rise(s, kind, x, z, state, more = {}) {
   const k = kinds[kind],
@@ -110,8 +118,8 @@ export function create(seed = floor(Math.random() * 2 ** 32)) {
   // Some of those who lie about are only lying about.
   for (const b of props) {
     if ((b.dead || b.kind === 'body') && rng() < (b.room === 'chapel' ? 0.75 : 0.45)) {
-      const a = (b.turn * PI) / 180
-      rise(s, 'walker', b.x, b.z, 'sleep', { yaw: a, bed: b.dead ? 0.62 : 0, prop: b.id })
+      const l = lying(b)
+      rise(s, 'walker', b.x, b.z, 'sleep', { yaw: l.yaw, prone: l.prone, bed: l.y, y: l.y, prop: b.id })
     }
   }
   flow(s.field, s.p.x, s.p.z, s.doors)
@@ -138,6 +146,20 @@ function loud(s, x, z, r) {
 function wake(s, u) {
   u.state = 'rise'
   u.t = 0
+  u.start = { x: u.x, z: u.z, yaw: u.yaw, y: u.y }
+  u.stand = null
+  if (u.bed) {
+    // He gets out on your side if there is room.
+    const spots = [-0.98, 0.98].map((k) => ({ x: u.x + cos(u.yaw) * k, z: u.z + sin(u.yaw) * k })).sort((a, b) => distance(a, s.p) - distance(b, s.p))
+    const at = spots.find((v) => walkable(v.x, v.z)) ?? spots[0]
+    u.stand = { ...at, yaw: atan2(at.x - u.x, u.z - at.z) }
+  } else {
+    // Up from the floor he ends where his feet are, or his hands.
+    const k = u.prone ? -0.85 : 0.75
+    const at = { x: u.x + sin(u.yaw) * k, z: u.z - cos(u.yaw) * k }
+    u.slip = !walkable(at.x, at.z)
+    if (!u.slip) Object.assign(u, at)
+  }
   tell(s, 'rise', { id: u.id, x: u.x, z: u.z, bed: u.bed })
 }
 
@@ -329,7 +351,7 @@ function trace(s, o, d, reach, magnet) {
   for (const u of s.dead) {
     if (u.hp <= 0 || u.state === 'dig' || distance(u, { x: o[0], z: o[2] }) > stop + 1.5) continue
     let best = null
-    for (const [name, a, b, r] of (s.anatomy ?? anatomy)(u)) {
+    for (const [name, a, b, r] of s.anatomy?.(u) ?? anatomy(u)) {
       if (u.gone & part[name]) continue
       const [t, gap] = approach(o, d, a, b)
       const slack = r + magnet * min(1, t / 6)
@@ -340,9 +362,10 @@ function trace(s, o, d, reach, magnet) {
   return { stop, found: found.sort((a, b) => a.t - b.t) }
 }
 const worth = { head: 3.1, chest: 1, armL: 0.6, armR: 0.6, legL: 0.7, legR: 0.7 }
-export function wound(s, u, name, damage, d, how = 'shot') {
+export function wound(s, u, name, damage, d, how = 'shot', point = null) {
   if (u.hp <= 0) return
-  const at = { id: u.id, x: u.x, z: u.z, part: name, dx: d[0], dz: d[2], how }
+  const at = { id: u.id, x: u.x, z: u.z, part: name, dx: d[0], dy: d[1], dz: d[2], how, who: u.kind }
+  if (point) Object.assign(at, { px: point[0], y: point[1], pz: point[2] })
   // Boiler plate, front and head. The back is only a man's back.
   if (u.kind === 'stoker' && (name === 'chest' || name === 'head')) {
     const back = d[0] * sin(u.yaw) - d[2] * cos(u.yaw) > 0.25
@@ -428,7 +451,7 @@ function fire(s, input) {
     if (left > 0 && stop < 40) tell(s, 'spark', { x: o[0] + d[0] * stop, y: o[1] + d[1] * stop, z: o[2] + d[2] * stop, dx: d[0], dy: d[1], dz: d[2] })
   }
   if (any) s.hits++
-  for (const v of struck.values()) wound(s, v.u, v.name, v.damage, v.d)
+  for (const v of struck.values()) wound(s, v.u, v.name, v.damage, v.d, 'shot', [0, 1, 2].map((i) => o[i] + v.d[i] * max(0, v.t - 0.1)))
   // Those who saw the flash and were not hit get out of the way.
   for (const u of s.dead) if (u.kind === 'dodger' && u.state === 'hunt' && u.calm <= 0 && distance(u, p) < 12 && s.rng() < 0.5) sidestep(s, u)
 }
@@ -562,7 +585,8 @@ function player(s, input) {
       p.landed = true
       const near = beside(s).sort((u, v) => distance(u, p) - distance(v, p))[0]
       if (near) {
-        wound(s, near, s.rng() < 0.4 ? 'head' : 'chest', club.damage, [sin(p.yaw), 0, -cos(p.yaw)], 'club')
+        const high = s.rng() < 0.4
+        wound(s, near, high ? 'head' : 'chest', club.damage, [sin(p.yaw), 0, -cos(p.yaw)], 'club', [near.x - sin(p.yaw) * 0.13, near.low || near.kind === 'crawler' ? 0.4 : high ? 1.6 : 1.3, near.z + cos(p.yaw) * 0.13])
         if (near.kind !== 'stoker' && near.hp > 0) {
           near.state = 'reel'
           near.t = 0
@@ -777,17 +801,27 @@ function think(s, u) {
       if (u.wait > 0.35 + u.seed * 1.6) wake(s, u)
       return
     }
-    case 'rise':
-      if (u.t > (u.bed ? 1.9 : 1.7)) {
-        if (u.bed) {
-          // He gets out on your side.
-          move(u, sin(toward) * 0.9, -cos(toward) * 0.9, 0.23, s.doors)
-          u.bed = 0
-        }
+    case 'rise': {
+      if (u.stand) {
+        // Sits up, swings his legs over, stands.
+        const q = clamp((u.t / rising - 0.4) / 0.32, 0, 1),
+          e = q * q * (3 - 2 * q),
+          a = u.start,
+          b = u.stand
+        u.x = a.x + (b.x - a.x) * e
+        u.z = a.z + (b.z - a.z) * e
+        u.y = a.y * (1 - e)
+        u.yaw = wrap(a.yaw + wrap(b.yaw - a.yaw) * e)
+      }
+      if (u.t > rising) {
+        u.bed = 0
+        u.y = 0
+        move(u, 0, 0, 0.23, s.doors)
         u.state = 'hunt'
         tell(s, 'scream', { id: u.id, x: u.x, z: u.z, who: u.kind })
       }
       return
+    }
     case 'dig': {
       const h = holes[u.hole],
         a = s.holes[u.hole]
@@ -1103,7 +1137,7 @@ function blocking(s, u) {
 // Nobody stands inside anybody else, the player included.
 function crowd(s) {
   const p = s.p
-  const up = s.dead.filter((u) => u.hp > 0 && !['dig', 'tear', 'climb', 'sleep', 'drop'].includes(u.state) && u.high < 0.5)
+  const up = s.dead.filter((u) => u.hp > 0 && !['dig', 'tear', 'climb', 'sleep', 'rise', 'drop'].includes(u.state) && u.high < 0.5)
   for (let i = 0; i < up.length; i++) {
     const a = up[i]
     for (let j = i + 1; j < up.length; j++) {

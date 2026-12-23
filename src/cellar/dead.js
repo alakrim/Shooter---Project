@@ -2,7 +2,7 @@ import * as T from 'three'
 import { B, Fall, Pose, V, makeRig, pieces } from './body.js'
 import { fetched, parse, picture } from './house.js'
 import { shared, treat } from './look.js'
-import { kinds, part } from './sim.js'
+import { kinds, lying, part, rising } from './sim.js'
 import { holes, props, roomAt, ways } from './plan.js'
 
 // The dead as you see them. The rules say where somebody is and what they are
@@ -221,14 +221,14 @@ function act(f, u, s, dt, eye) {
 
   switch (u.state) {
     case 'rise': {
-      const long = u.bed0 ? 2.6 : 2.4,
-        q = clamp(u.t / long, 0, 1)
+      const q = clamp(u.t / rising, 0, 1)
       if (u.prone) P.play('push', 0.25 + q * 2.95)
       else P.play('up', 0.45 + q * 3.95)
-      if (u.bed0) {
-        // Up from a bed: the hips stay on the mattress until the feet are down.
-        const sit = 1 - smooth(0.36, 0.62, q)
-        P.hips.y += 0.02 * sit
+      if (u.stand || u.slip) {
+        // On a bed the hips stay on the mattress until the feet are down.
+        const e = smooth(0.4, 0.72, q)
+        P.hips.x *= e
+        P.hips.z *= e
       }
       look = smooth(0.25, 0.6, q)
       mouth = 0.5
@@ -680,8 +680,6 @@ export async function createDead(renderer, progress) {
     f.pose.settle()
     f.end()
   }
-  // A lying body faces its own feet: that is where it looks when it sits up.
-  const lying = (b) => ({ yaw: PI - (b.turn * PI) / 180, y: b.dead ? 0.6 : 0, prone: !b.dead && hash(b.id * 3.3) < 0.4 })
 
   const dead = {
     group, lib, active, still, flying,
