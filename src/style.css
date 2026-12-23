@@ -547,11 +547,13 @@ article.papers {
   padding: 12px var(--right) 40px var(--left);
   overflow: auto;
   touch-action: pan-y;
-  columns: 340px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
+  align-content: start;
+  align-items: start;
   column-gap: 44px;
 }
 .papers section {
-  break-inside: avoid;
   margin-bottom: 26px;
 }
 .papers h2 {
