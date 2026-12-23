@@ -5,6 +5,7 @@ import { ways } from './plan.js'
 import { blotches, cookie, shared, treat } from './look.js'
 import { loadHouse, visible } from './house.js'
 import { furnish } from './room.js'
+import { createDead } from './dead.js'
 
 // What you see down there. The rules live in sim.js; this only looks at them.
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
@@ -43,10 +44,16 @@ export async function createView(renderer, progress) {
   scene.add(camera)
   shared.uNoise.value = blotches()
 
-  const house = await loadHouse((k) => progress?.(k * 0.6))
-  scene.add(house.group)
-  const room = await furnish(house.surfaces, (k) => progress?.(0.6 + k * 0.4))
-  scene.add(room.group)
+  const part = [0, 0, 0],
+    say = (i) => (k) => {
+      part[i] = k
+      progress?.(part[0] * 0.45 + part[1] * 0.2 + part[2] * 0.35)
+    }
+  const [[house, room], dead] = await Promise.all([
+    loadHouse(say(0)).then(async (h) => [h, await furnish(h.surfaces, say(1))]),
+    createDead(renderer, say(2)),
+  ])
+  scene.add(house.group, room.group, dead.group)
 
   // --- the lamp
   const lamp = new T.SpotLight(0xffe2b8, 0, 30, 0.56, 0.35, 2)
@@ -77,7 +84,7 @@ export async function createView(renderer, progress) {
   const p3 = new T.Vector3(),
     dir = new T.Vector3()
   const view = {
-    scene, camera, house, room, lamp, bounce, post, held, rooms: new Set(), scale: 1, wide: 1, far: 5,
+    scene, camera, house, room, dead, lamp, bounce, post, held, rooms: new Set(), scale: 1, wide: 1, far: 5,
     resize(w, h, ratio) {
       camera.aspect = w / h
       camera.fov = clamp(62 - (w / h - 1.4) * 9, 50, 74)
@@ -136,6 +143,10 @@ export async function createView(renderer, progress) {
       for (const w of ways) house.byRoom['way:' + w.id].visible = seen.has(w.a) || seen.has(w.b)
       view.rooms = seen
       room.show(s, seen, camera)
+    },
+    // Everything that moves by itself.
+    update(s, dt) {
+      dead.update(s, dt, camera.position, view.rooms)
     },
     draw(r, s) {
       post.uTime.value = s.time % 60

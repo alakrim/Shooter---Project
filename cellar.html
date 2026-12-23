@@ -24,13 +24,31 @@
       const view = await createView(r)
       view.resize(innerWidth, innerHeight, 1)
       const s = create(5)
+      const sun = new T.HemisphereLight(0xffffff, 0x777777, 1.6)
+      let made = 1000
       window.cellar = {
-        ready: true, view, s, r, T, advance,
+        ready: true, view, s, r, T, advance, sun,
+        // Somebody to look at, without the rules.
+        put(kind, x, z, yaw, more = {}) {
+          const u = { id: ++made, kind, x, z, y: 0, yaw: (yaw * Math.PI) / 180, hp: 100, full: 100, state: 'hunt', t: 0, gone: 0, low: false, high: 0, speed: 1, pace: 0, seed: (made * 0.377) % 1, look: 0, wind: 0.4, ...more }
+          s.dead.push(u)
+          return u
+        },
+        // Let time pass for the picture only.
+        pass(seconds, each) {
+          for (let t = 0; t < seconds; t += 1 / 30) {
+            s.time += 1 / 30
+            for (const u of s.dead) u.t += 1 / 30
+            each?.(t)
+            view.update(s, 1 / 30)
+          }
+        },
         shot(x, z, yaw, pitch, { open, power, js } = {}) {
           Object.assign(s.p, { x, z, yaw, pitch, vx: 0, vz: 0, lamp: true, cell: 1, bob: 0.5 })
           s.time += 0.37
           if (open) for (const d of s.doors) Object.assign(d, { open: true, swing: 1, barred: 0, locked: false })
           s.power = !!power
+          view.scene.remove(sun)
           if (js) new Function('c', 's', 'view', js)(window.cellar, s, view)
           const look = { yaw: s.p.yaw, pitch: s.p.pitch }
           view.held.set = false
