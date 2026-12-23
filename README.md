@@ -15,6 +15,8 @@ You go down alone, in first person, with a revolver, six rounds in it and a lamp
 | | |
 | --- | --- |
 | ![A patient in the beam](docs/v110/patient.webp) | ![One of them comes along the ceiling](docs/v110/crawler.webp) |
+| ![Boiling pans in the sugar works, moon through the roof](docs/v120/sugar-works.webp) | ![The hatch has sent something up](docs/v120/hatch.webp) |
+| ![The German gallery in the quarry](docs/v120/german-gallery.webp) | ![Where the coins are counted](docs/v120/counting-room.webp) |
 
 - **You see what your lamp sees.** Everything else is dark. The lamp helps you and it shows them where you are. Turn it off to save the cell, if you can stand it. Batteries are down there somewhere.
 - **Rounds get harder.** They come through breaches in the walls. Nail boards over the holes, shut doors and bar them. Boards only buy time.
