@@ -15,19 +15,20 @@ for s in 'LR':
     SOURCE.update({k + s: s.lower() + v for k, v in dict(clavicle='clavicle', arm='humerus', fore='radius', hand='hand', thigh='femur', calf='tibia', foot='foot', toe='toes').items()})
 # name: clip, seconds from, to (None: find the best loop), mirror
 CLIPS = {
-    'shuffle': ('104_41', 'loop', (3.0, 7.5)),
+    'shuffle': ('104_41', 'loop', (3.0, 6.0)),
     'lurch': ('120_22', 'loop', (2.5, 7.5)),
-    'drag': ('105_25', 'loop', (3.0, 7.5)),
-    'stagger': ('104_13', 'loop', (1.5, 3.6)),
-    'mummy': ('105_05', 'loop', (3.0, 7.0)),
-    'hurt': ('105_26', 'loop', (2.5, 7.0)),
-    'run': ('09_01', 'loop', (0.5, 1.5)),
-    'run2': ('127_03', 'loop', (0.5, 1.5)),
-    'run3': ('35_24', 'loop', (0.5, 1.5)),
-    'sneak': ('139_31', 'loop', (2.0, 6.0)),
-    'stalk': ('137_12', 'loop', (2.0, 6.0)),
-    'heavy': ('17_08', 'loop', (2.0, 5.5)),
+    'drag': ('105_25', 'loop', (3.0, 5.5)),
+    'hurt': ('105_26', 'loop', (2.5, 5.0)),
+    'mummy': ('105_05', 'loop', (2.5, 5.2)),
     'glide': ('104_03', 'loop', (2.0, 5.0)),
+    'heavy': ('17_08', 'loop', (2.0, 4.5)),
+    'sneak': ('139_31', 'loop', (1.5, 4.0)),
+    'stalk': ('137_12', 'loop', (1.6, 4.0)),
+    'run': ('09_01', 'loop', (0.5, 1.5)),
+    'sprint': ('127_03', 'loop', (0.5, 1.5)),
+    'jog': ('35_24', 'loop', (0.5, 1.5)),
+    'up': ('140_09', 'cut', (0.5, 5.0, 6)),
+    'push': ('140_01', 'cut', (1.9, 5.2, 6.4)),
 }
 
 
