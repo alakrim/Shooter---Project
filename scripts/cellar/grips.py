@@ -2,13 +2,17 @@
 every other grip is the same skin somewhere else.
 
 A pose is told by where the fingers and the palm look, where the palm lies and
-where the elbow is; the fingers close by themselves on what they hold.
+where the elbow is; the fingers close by themselves on what they hold. What is
+written here is only the idea of a grip. tools/fit.py looks for the way the hand
+really lies and keeps it in grips.json, which goes before what is said here.
 """
+import json, os
 from limb import *
 import longarms
 import pistol
 
 D = np.pi / 180
+FOUND = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'grips.json')
 deg = lambda q: [tuple(a * D for a in b) for b in q]
 OPEN = [(12, 14, 8)] * 4
 FIST = [(84, 100, 55)] * 4
@@ -75,9 +79,16 @@ class Grips:
         ends['wrist'] = move(L.W)
         return Mesh(move(v), f[:, ::-1] if flip else f), ends, bones, R, at
 
+    def idea(self, name):
+        return getattr(self, name.replace('.', '_'))()
+
     def pose(self, name):
-        side, what = name.split('.')
-        return self.arm(name, 'R' if side == 'right' else 'L', **getattr(self, side + '_' + what)())
+        found = json.load(open(FOUND)) if os.path.exists(FOUND) else {}
+        if name in found:
+            how = {k: found[name][k] for k in ('ahead', 'palm', 'at', 'elbow', 'thumb', 'bends', 'spread')}
+        else:
+            how = {k: v for k, v in self.idea(name).items() if k not in ('wrap', 'loose')}
+        return self.arm(name, 'R' if name.startswith('right') else 'L', **how)
 
     # --- the right hand ---------------------------------------------------------
     def right_revolver(self):
@@ -113,11 +124,11 @@ class Grips:
         return self.handle('lewis', (0.0020, 0.0250, -0.0500), (-0.0190, 0.0250, -0.0040))
 
     def right_bolt(self):
-        # The knob in the crook of two fingers, the thumb on top of it.
+        # The knob between two fingers, the thumb on top of it.
         k = np.array([0.0366, 0.0120, -0.0928])
-        ahead, palm = unit([-0.45, -0.05, -0.89]), unit([-0.50, 0.84, 0.20])
-        return dict(ahead=ahead, palm=palm, at=k - 0.050 * ahead - 0.0175 * palm, elbow=(0.52, -0.42, 0.74), thumb=((0.72, 0.62, 0.30), (0.0, -0.30, 0.95), 16, 22),
-            bends=[(20, 24, 10), (18, 24, 10), (28, 30, 14), (36, 36, 16)], most=[(70, 90, 50), (70, 90, 50), (62, 80, 40), (62, 80, 40)], held=self.held('berthier', 'bolt'), spread=(0, 0, 0, 2), rest=k + [0.002, 0.0098, 0.0])
+        return dict(ahead=(-0.45, -0.05, -0.89), palm=(-0.50, 0.84, 0.20), at=(0.0570, -0.0040, -0.0400), elbow=(0.52, -0.42, 0.74), thumb=((0.72, 0.62, 0.30), (0.0, -0.30, 0.95), 16, 22),
+            bends=[(30, 34, 14), (30, 34, 14), (42, 46, 20), (50, 52, 22)], most=[(30, 34, 14), (30, 34, 14), (42, 46, 20), (50, 52, 22)], held=self.held('berthier', 'bolt'),
+            touch=dict(index=k + [0.001, -0.0060, -0.0072], middle=k + [0.003, -0.0080, 0.0050]), rest=k + [0.0, 0.0096, 0.002], loose=42)
 
     # --- the left hand ----------------------------------------------------------
     def left_lamp(self, solid=None):
@@ -148,31 +159,29 @@ class Grips:
     def left_shell(self):
         c = np.array([0.0, 0.0125, -0.1650])
         v, f = self.held('trenchgun', 'shell')
-        ahead, palm = unit([0.42, 0.22, -0.88]), unit([0.10, 0.97, 0.20])
-        return dict(ahead=ahead, palm=palm, at=c - 0.062 * ahead - 0.024 * palm, elbow=(-0.40, -0.56, 0.72), thumb=((0.78, 0.52, 0.36), (-0.2, 0.15, 0.96), 12, 14),
-            bends=[(26, 24, 10), (26, 24, 10), (40, 40, 18), (48, 46, 20)], most=[(66, 60, 34), (66, 60, 34), (66, 74, 40), (72, 78, 40)], held=(v + c, f), spread=(2, 0, 0, 0), rest=c + [-0.0100, 0.002, 0.006])
+        return dict(ahead=(0.66, 0.16, -0.73), palm=(-0.10, 0.97, 0.20), at=(-0.0450, -0.0120, -0.1150), elbow=(-0.40, -0.56, 0.72), thumb=((0.78, 0.52, 0.36), (-0.2, 0.15, 0.96), 12, 14),
+            bends=[(34, 34, 14), (34, 34, 14), (46, 50, 22), (54, 56, 24)], most=[(34, 34, 14), (34, 34, 14), (46, 50, 22), (54, 56, 24)], held=(v + c, f),
+            touch=dict(index=c + [0.0085, -0.0040, -0.0120], middle=c + [0.0070, -0.0070, 0.0080]), rest=c + [-0.0085, 0.0050, 0.0080], loose=42)
 
     def left_clip(self):
         c = np.array([0.0, 0.1180, -0.1330])
         v, f = self.held('berthier', 'clip')
-        ahead, palm = unit([0.62, 0.05, -0.78]), unit([0.74, -0.30, 0.55])
-        return dict(ahead=ahead, palm=palm, at=c + [0, 0, 0.022] - 0.060 * ahead - 0.026 * palm, elbow=(-0.52, -0.42, 0.74), thumb=((0.80, 0.52, 0.30), (-0.2, 0.0, 0.97), 12, 14),
-            bends=[(26, 24, 10), (26, 24, 10), (34, 34, 14), (44, 42, 18)], most=[(66, 60, 34), (66, 60, 34), (66, 70, 40), (72, 78, 40)], held=(v + c, f), spread=(2, 0, 0, 0), rest=c + [-0.0075, 0.010, 0.026])
+        return dict(ahead=(0.60, -0.30, -0.74), palm=(0.40, -0.80, 0.30), at=c + [-0.0330, 0.0420, 0.0480], elbow=(-0.52, -0.36, 0.78), thumb=((0.80, 0.52, 0.30), (-0.2, 0.0, 0.97), 12, 14),
+            bends=[(34, 34, 14), (34, 34, 14), (46, 50, 22), (54, 56, 24)], most=[(34, 34, 14), (34, 34, 14), (46, 50, 22), (54, 56, 24)], held=(v + c, f),
+            touch=dict(index=c + [0.0078, 0.0200, -0.0080], middle=c + [0.0078, 0.0120, 0.0120]), rest=c + [-0.0078, 0.0160, 0.0140], loose=45)
 
     def left_drum(self):
-        palm = unit([0.94, 0.33, 0.05])
-        return dict(ahead=(0.10, 0.16, -0.98), palm=palm, at=np.array([-0.1610, 0.0060, -0.2820]) - 0.0125 * palm, elbow=(-0.46, -0.42, 0.78), thumb=((0.52, 0.72, 0.46), (-0.5, 0.3, 0.81), 20, 24),
-            bends=[(6, 14, 10)] * 4, most=[(70, 80, 50)] * 4, held=self.held('mp18', 'drum'), spread=(6, 2, -2, -6), rest=(-0.1380, 0.0420, -0.2760))
+        return dict(ahead=(0.10, 0.06, -0.99), palm=(0.96, 0.20, 0.05), at=(-0.1745, 0.0120, -0.2760), elbow=(-0.46, -0.42, 0.78), thumb=((0.52, 0.72, 0.46), (-0.5, 0.3, 0.81), 20, 24),
+            bends=[(4, 10, 4)] * 4, most=[(70, 90, 55)] * 4, held=self.held('mp18', 'drum'), spread=(6, 2, -2, -6), rest=(-0.1290, 0.0440, -0.2745), wrap=105, loose=32)
 
     def left_mag(self):
-        palm = unit([0.12, 0.98, 0.05])
-        return dict(ahead=(0.90, -0.02, -0.42), palm=palm, at=np.array([-0.0090, -0.0400, -0.2520]) - 0.0125 * palm, elbow=(-0.52, -0.46, 0.72), thumb=((0.42, 0.72, 0.55), (-0.5, 0.2, 0.84), 16, 20),
-            bends=[(10, 16, 8)] * 4, most=[(84, 88, 50)] * 4, held=self.held('chauchat', 'mag'), spread=(4, 1, -1, -4), rest=(-0.0125, -0.0100, -0.2720))
+        return dict(ahead=(0.90, -0.02, -0.42), palm=(0.05, 1.0, 0.05), at=(-0.0050, -0.0540, -0.2560), elbow=(-0.52, -0.46, 0.72), thumb=((0.42, 0.72, 0.55), (-0.5, 0.2, 0.84), 16, 20),
+            bends=[(4, 10, 4)] * 4, most=[(84, 95, 55)] * 4, held=self.held('chauchat', 'mag'), spread=(4, 1, -1, -4), rest=(-0.0131, -0.0050, -0.2880), wrap=120, loose=32)
 
     def left_pan(self):
-        palm = unit([0.95, 0.10, 0.30])
-        return dict(ahead=(0.30, -0.16, -0.94), palm=palm, at=np.array([-0.1180, 0.1480, -0.1300]) - 0.0125 * palm, elbow=(-0.50, -0.52, 0.69), thumb=((0.50, 0.74, 0.45), (-0.5, 0.2, 0.84), 16, 20),
-            bends=[(8, 14, 8)] * 4, most=[(84, 88, 50)] * 4, held=self.held('lewis', 'pan'), spread=(4, 1, -1, -4), rest=(-0.0960, 0.1730, -0.1500))
+        # Like a plate: fingers under it, the thumb on top.
+        return dict(ahead=(0.80, 0.0, -0.60), palm=(0.0, 1.0, 0.0), at=(-0.1040, 0.1175, -0.1350), elbow=(-0.52, -0.46, 0.72), thumb=((0.42, 0.80, 0.42), (-0.5, 0.2, 0.84), 30, 40),
+            bends=[(2, 6, 3)] * 4, most=[(60, 60, 30)] * 4, held=self.held('lewis', 'pan', 'frame'), spread=(6, 2, -2, -6), rest=(-0.0930, 0.1800, -0.1800), wrap=20, loose=32)
 
 
 RIGHT = ['revolver', 'trenchgun', 'berthier', 'mp18', 'chauchat', 'lewis', 'bolt']
