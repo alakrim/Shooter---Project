@@ -151,7 +151,7 @@ export async function loadDead(progress = () => {}, name = 'dead', list = looks)
         g.setDrawRange(first, n)
         return g
       }
-      stock[look] = { rig: makeRig(k, head, tracks), material: cloth(look === 'comrade' ? { color: new T.Color(0.3, 0.36, 0.44) } : {}), body: geometry(k.first, k.count), low: k.low, full: [k.first, k.count], pieces: Object.fromEntries(Object.entries(k.pieces).map(([n, [a, c]]) => [n, geometry(a, c)])) }
+      stock[look] = { rig: makeRig(k, head, tracks), material: cloth(look === 'comrade' ? { color: new T.Color(0.2, 0.25, 0.33) } : {}), body: geometry(k.first, k.count), low: k.low, full: [k.first, k.count], pieces: Object.fromEntries(Object.entries(k.pieces).map(([n, [a, c]]) => [n, geometry(a, c)])) }
       // He keeps himself clean. Nobody knows where.
       if (look === 'patient') stock.nine = { ...stock.patient, material: cloth({ color: new T.Color(1.45, 1.6, 1.75) }) }
       progress(0.3 + (0.7 * ++done) / list.length)

@@ -3,7 +3,7 @@ import { icon } from '../icons.js'
 import { t } from '../words.js'
 import { called, stats } from './arms.js'
 import { map } from './plan.js'
-import { purpose } from './sim.js'
+import { bleeds, distance, purpose } from './sim.js'
 import './cellar.css'
 
 // The little that is on screen down there. Rounds are chalk strokes on the
@@ -34,8 +34,9 @@ export function createHud() {
   const root = el('section')
   root.id = 'cellar'
   root.innerHTML =
-    '<div class="field"></div><div class="mark"></div><div class="from"></div>' +
-    '<div class="round"></div><div class="lines"><p class="goal"></p><p class="job"></p></div><p class="say" role="status"></p>' +
+    '<div class="field"></div><div class="mark"></div><div class="from"></div><div class="lies" hidden>' + icon('dressing') + '<b></b></div>' +
+    '<div class="round"></div><div class="lines"><p class="goal"></p><p class="job"></p><p class="mate" hidden><span></span><i></i></p></div><p class="say" role="status"></p>' +
+    '<div class="ebbs" hidden><b></b><i></i><span></span></div>' +
     '<div class="purse"><b></b><span class="ticks"></span><p class="luck"></p><p class="drunk"></p></div>' +
     '<button class="pause" aria-label="' + t('Pause') + '">' + icon('pause') + '</button>' +
     '<div class="stick"><i></i></div>' +
@@ -48,7 +49,7 @@ export function createHud() {
     '<button class="reload" aria-label="' + t('Reload') + '"><b></b></button>'
   document.body.insertBefore(root, document.querySelector('#modal'))
   const q = (n) => root.querySelector('.' + n)
-  const n = Object.fromEntries(['mark', 'from', 'round', 'goal', 'job', 'luck', 'drunk', 'ticks', 'say', 'lamp', 'act', 'dress', 'other', 'aim', 'fire', 'reload'].map((k) => [k, q(k)]))
+  const n = Object.fromEntries(['mark', 'from', 'round', 'goal', 'job', 'luck', 'drunk', 'ticks', 'say', 'lamp', 'act', 'dress', 'other', 'aim', 'fire', 'reload', 'mate', 'lies', 'ebbs'].map((k) => [k, q(k)]))
   const arc = q('arc circle'),
     bar = q('act i'),
     word = q('act span'),
@@ -64,6 +65,34 @@ export function createHud() {
   let sayTill = 0,
     goalTill = 0
   const queue = []
+  // Two of you: how he is, where he lies, and how long either of you has.
+  function company(s, p, o, where) {
+    set('mate', o.out ? 'out' : o.down ? 'down' : 'up', (v) => {
+      n.mate.hidden = false
+      n.mate.className = 'mate ' + v
+      n.mate.firstChild.textContent = t(v === 'out' ? 'Your comrade is gone until the next round' : v === 'down' ? 'Your comrade is down' : 'Your comrade')
+    })
+    const well = o.out ? 0 : o.down ? o.down / bleeds : Math.max(0, Math.min(1, o.hp / o.full))
+    set('well', Math.round(well * 50), (v) => (n.mate.lastChild.style.transform = 'scaleX(' + v / 50 + ')'))
+    set('lies', !!where, (v) => (n.lies.hidden = !v))
+    if (where) {
+      n.lies.style.transform = 'translate(-50%,-50%) translate(' + where.x.toFixed(1) + 'px,' + where.y.toFixed(1) + 'px)'
+      set('away', Math.round(where.d) + ' m · ' + Math.ceil(o.down), (v) => (n.lies.lastChild.textContent = v))
+    }
+    set('state', p.out ? 'gone' : p.down ? 'fallen' : '', (v) => {
+      root.classList.toggle('gone', v === 'gone')
+      root.classList.toggle('fallen', v === 'fallen')
+      n.ebbs.hidden = v !== 'fallen'
+    })
+    if (p.down) {
+      const helped = s.time - p.helped < 0.2,
+        act = helped && o.act?.kind === 'help' ? o.act : null
+      set('ebb', Math.round((act ? act.t / act.need : p.down / bleeds) * 100), (v) => (n.ebbs.children[1].style.transform = 'scaleX(' + v / 100 + ')'))
+      set('left', act ? '' : Math.ceil(p.down), (v) => (n.ebbs.firstChild.textContent = v))
+      set('hope', act ? t('Your comrade has got you') : o.out || o.down ? '' : t('Your comrade is {n} m away', { n: Math.round(distance(o, p)) }), (v) => (n.ebbs.lastChild.textContent = v))
+      n.ebbs.classList.toggle('held', !!act)
+    }
+  }
   const hud = {
     root,
     say(text, seconds = 2.6) {
@@ -75,7 +104,7 @@ export function createHud() {
     tell(...lines) {
       queue.push(...lines)
     },
-    show(s, c, now) {
+    show(s, c, now, where = null) {
       const p = s.p,
         g = p.guns[p.slot],
         a = stats(g)
@@ -137,6 +166,7 @@ export function createHud() {
       const show = since < 1.1 && p.by !== null
       n.from.classList.toggle('on', show)
       if (show) n.from.style.transform = 'rotate(' + (p.by - p.yaw) + 'rad)'
+      if (s.men.length > 1) company(s, p, s.men[1 - p.id], where)
     },
     round(k) {
       n.round.innerHTML = tally(k)
@@ -169,7 +199,8 @@ export function createHud() {
       queue.length = 0
       sayTill = goalTill = 0
       n.round.innerHTML = n.ticks.innerHTML = ''
-      n.act.hidden = n.dress.hidden = n.other.hidden = true
+      n.act.hidden = n.dress.hidden = n.other.hidden = n.mate.hidden = n.lies.hidden = n.ebbs.hidden = true
+      root.classList.remove('gone', 'fallen', 'waits')
     },
     dispose() {
       root.remove()

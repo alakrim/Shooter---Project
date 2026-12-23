@@ -1,6 +1,6 @@
 import { $, button, dialog, el, remember, settings, sure } from '../ui.js'
 import { show, stageRenderer } from '../stage.js'
-import { advance, create, distance, step } from './sim.js'
+import { advance, as, create, distance, step } from './sim.js'
 import { hosting, visiting } from './pair.js'
 import { notes } from './notes.js'
 import { map as here, phones, roomOf, use } from './plan.js'
@@ -188,8 +188,10 @@ export async function cellar({ leave, map = 'mill', pair = null }) {
           const input = controls.read()
           if (duo) duo.step(input)
           else advance(s, input)
-          view.hear(s.events, s)
-          sound.hear(s.events, s)
+          through(() => {
+            view.hear(s.events, s)
+            sound.hear(s.events, s)
+          })
           for (const e of s.events) happen(e)
         } else advance(s, { yaw: s.p.yaw, pitch: s.p.pitch })
       }
@@ -204,9 +206,9 @@ export async function cellar({ leave, map = 'mill', pair = null }) {
       look.z = (from ? from.z + (s.p.z - from.z) * k : s.p.z) + (duo?.slip?.z ?? 0)
       look.bob = from ? from.bob + (s.p.bob - from.bob) * k : s.p.bob
       view.aim += ((controls.aim && phase === 'live' && !s.p.act && s.p.load <= 0 ? 1 : 0) - view.aim) * (1 - Math.exp(-dt * 11))
-      sound.update(s, dt, look.yaw)
       draw(dt)
-      if (phase === 'live') hud.show(s, controls, clock)
+      through(() => sound.update(s, dt, look.yaw))
+      if (phase === 'live') hud.show(s, controls, clock, duo && lies())
       return true
     },
     draw(renderer) {
@@ -214,20 +216,23 @@ export async function cellar({ leave, map = 'mill', pair = null }) {
     },
     leave() {},
   }
+  // Whoever is lost sees and hears what the other one does until he wakes up.
+  function through(f) {
+    const other = s.p.out ? s.men.find((m) => m !== s.p) : null
+    if (other) as(s, other, f)
+    else f()
+  }
   function draw(dt) {
-    // Whoever is lost looks out of the other one's eyes until he wakes up.
     const own = s.p
     if (own.out) {
       const o = s.men.find((m) => m !== own),
         k = 1 - Math.exp(-dt * 14)
-      s.p = o
       if (!ghost) ghost = { yaw: o.yaw, pitch: o.pitch, x: o.x, z: o.z, bob: o.bob }
       ghost.yaw = wrap(ghost.yaw + wrap(o.yaw - ghost.yaw) * k)
       for (const a of ['pitch', 'x', 'z', 'bob']) ghost[a] += (o[a] - ghost[a]) * k
       Object.assign(look, ghost)
     } else ghost = null
-    paint(dt)
-    s.p = own
+    through(() => paint(dt))
   }
   function paint(dt) {
     view.place(s, dt, look)
@@ -240,6 +245,21 @@ export async function cellar({ leave, map = 'mill', pair = null }) {
       beat = bad * (0.5 + 0.5 * Math.sin(clock * (5 + bad * 4))) * 0.22
     const hit = Math.max(0, 1 - (s.time - p.hurt) / 0.7)
     view.post.uHurt.value += (clamp(bad * 0.72 + beat + hit * 0.55, 0, 1) - view.post.uHurt.value) * (1 - Math.exp(-dt * 9))
+  }
+  // Where he lies, on the glass. Behind you, or round the corner: at the edge.
+  function lies() {
+    const p = s.p,
+      o = s.men[1 - p.id]
+    if (!o.down || o.out || p.out || p.down) return null
+    const d = distance(o, p)
+    if (d < 1.9) return null
+    const a = wrap(Math.atan2(o.x - p.x, p.z - o.z) - look.yaw),
+      { fov, aspect } = view.camera,
+      tall = Math.tan((fov * Math.PI) / 360),
+      ahead = Math.abs(a) < 1.35
+    const x = ahead ? Math.tan(a) / (tall * aspect) : Math.sign(a) * 9,
+      y = ahead ? (Math.tan(look.pitch) + (1.05 / Math.max(0.8, d)) * 1) / tall : 0
+    return { x: ((clamp(x, -0.86, 0.86) + 1) / 2) * innerWidth, y: ((clamp(y, -0.5, 0.42) + 1) / 2) * innerHeight, d }
   }
   // Nothing has come from the other side for a while: the house waits as well.
   function stalled(dt) {

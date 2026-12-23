@@ -202,7 +202,11 @@ export function createSound() {
     }
     v.d = w.d
   }
+  // What the comrade does sounds from where he stands. Metal is high, boots are low.
+  let theirs = null
+  const boots = new Set(['step', 'wet', 'drop'])
   function play(name, o = {}) {
+    if (o.own && theirs) o = { ...o, own: false, at: { x: theirs.x, y: boots.has(name) ? -1.5 : theirs.down ? -1.2 : -0.3, z: theirs.z }, gain: (o.gain ?? 1) * 1.25, wet: (o.wet ?? 0.5) + 0.25, head: true }
     const takes = cues?.[name]
     if (!ctx || !bank || !takes || !live || voices.size >= (o.vital ? 36 : 26)) return null
     let i = o.take ?? floor(random() * takes.length)
@@ -262,9 +266,31 @@ export function createSound() {
 
   // --- what happened
   const alive = (id) => s.dead.find((u) => u.id === id)
+  // Money, omens and number nine are for one pair of ears only.
+  const secret = new Set(['pay', 'again', 'file', 'raise', 'nine', 'omen', 'print', 'above', 'click'])
   const heavy = (id) => ['iron', 'gate'].includes(ways[id]?.kind)
   function happen(e) {
+    theirs = null
+    if (s.men.length > 1 && e.man !== undefined && e.man !== s.p.id) {
+      if (secret.has(e.kind)) return
+      theirs = s.men[e.man]
+    }
     switch (e.kind) {
+      case 'down':
+        play('drop', { own: true, gain: 1.5, wet: 0.5, vital: true })
+        play('hurt', { own: true, rate: 0.82, gain: 1.4, delay: 0.1, vital: true })
+        if (!theirs) deaf = 1
+        break
+      case 'up':
+        play('breath', { own: true, gain: 1.5, rate: 1.2, wet: 0.2 })
+        play('swap', { own: true, delay: 0.3 })
+        break
+      case 'lost':
+        play('last', { own: true, wet: 0.6, vital: true, gain: theirs ? 0.7 : 1 })
+        break
+      case 'back':
+        play('breath', { own: true, gain: 2, rate: 1.4, wet: 0.3, vital: true })
+        break
       case 'step': {
         const wet = ['wash', 'drain'].includes(roomAt(e.x, e.z)?.skin)
         play('step', { own: true, gain: e.loud ? 2.1 : 1.15, rate: e.loud ? 1.06 : 0.94, wet: 0.35, vary: 0.14 })
@@ -273,14 +299,19 @@ export function createSound() {
       }
       case 'shot': {
         const big = { trenchgun: 0.55, berthier: 0.5, chauchat: 0.3, lewis: 0.17, mp18: 0.1, revolver: 0.26, mauser: 0.2, horn: 0.7 }[e.gun] ?? 0
-        shots = clock
+        if (theirs) {
+          if (e.gun === 'flame') {
+            his = clock
+            break
+          }
+        } else shots = clock
         if (e.gun === 'flame') {
           if (clock - lit_ > 0.4) play('light', { own: true, vital: true, wet: 0.8 })
           lit_ = clock
           break
         }
         play(e.gun, { own: true, vital: true, gain: 1, wet: 1.15, vary: 0.05 })
-        deafen(big)
+        deafen(theirs ? big * 0.8 * fall(hypot(theirs.x - s.p.x, theirs.z - s.p.z)) : big)
         if (e.gun === 'trenchgun') play('pump', { own: true, delay: 0.24, wet: 0.25 })
         if (e.gun === 'berthier') play('bolt', { own: true, delay: 0.34, wet: 0.25 })
         break
@@ -330,6 +361,7 @@ export function createSound() {
         play('dress', { own: true, wet: 0.2 })
         break
       case 'work':
+        if (e.what === 'help') play('dress', { own: true, wet: 0.3, vital: true })
         if (e.what === 'search') play('search', { own: true, wet: 0.35 })
         if (e.what === 'pry') play('pry', { own: true, wet: 0.7, gain: 0.9 })
         if (e.what === 'nail') for (const t of [0.05, 0.36, 0.66]) play('nail', { own: true, delay: t, wet: 0.8 })
@@ -612,6 +644,7 @@ export function createSound() {
           grunt = clock
           play('hurt', { own: true, wet: 0.25, vital: true })
         }
+        if (theirs) break
         deafen(e.amount * 0.011)
         if (e.amount > 30) deaf = 1
         break
@@ -624,6 +657,8 @@ export function createSound() {
   let spark = 0,
     paid = -9,
     lit_ = -9,
+    his = -9,
+    moan = 0,
     sing = 0,
     salvo = -1,
     big = 0
@@ -741,6 +776,15 @@ export function createSound() {
     want('hoist', s.lift === 'coming', () => play(map.fall ? 'trickle' : 'hoist', { at: spot(cage, 1.5), loop: true, gain: 0.3, wet: 0.9, vital: true, vary: 0, fade: 0.8 }))
     // What you hold sings while it burns, and what you burnt goes on burning.
     want('flame', clock - lit_ < 0.16 && !s.over, () => play('flame', { own: true, loop: true, gain: 1, wet: 0.9, vital: true, vary: 0, fade: 0.05 }))
+    if (s.men.length > 1) {
+      const o = s.men[1 - p.id]
+      want('fire', clock - his < 0.16 && !s.over, () => play('flame', { at: o, loop: true, gain: 1.2, wet: 0.9, vital: true, vary: 0, fade: 0.05 }))
+      // On the floor he can be found by ear.
+      if (o.down && !o.out && clock > moan && !s.over) {
+        play(random() < 0.6 ? 'breath' : 'hurt', { at: { x: o.x, y: -1.2, z: o.z }, gain: between(0.9, 1.4), rate: between(0.72, 0.86), wet: 0.6, head: true })
+        moan = clock + between(1.8, 3.4)
+      }
+    }
     const torch = s.dead.filter((u) => u.fire > s.time).sort((a, b) => distance(a, p) - distance(b, p))[0]
     want('burn', torch, () => play('burn', { at: { x: torch.x, y: -0.4, z: torch.z }, loop: true, gain: 1.4, wet: 0.4, vary: 0, fade: 0.1 }))
     if (torch && loops.burn) loops.burn.at = { x: torch.x, y: -0.4, z: torch.z }

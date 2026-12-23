@@ -112,7 +112,7 @@ export async function createView(renderer, progress, two = false) {
     his: (id) => (id.startsWith('way:') ? ways.some((w) => 'way:' + w.id === id && (near.rooms.has(w.a) || near.rooms.has(w.b))) : near.rooms.has(id)),
   }
   const view = {
-    scene, camera, house, room, dead, hands, fx, lamp, mate, bounce, post, held, rooms: new Set(), scale: 1, wide: 1, far: 5, near: 1, aim: 0, down: 0, jolt: { x: 0, y: 0, vx: 0, vy: 0 },
+    scene, camera, house, room, dead, hands, fx, lamp, mate, bounce, post, held, rooms: new Set(), scale: 1, wide: 1, far: 5, near: 1, aim: 0, down: 0, low: 0, jolt: { x: 0, y: 0, vx: 0, vy: 0 },
     resize(w, h, ratio) {
       camera.aspect = w / h
       view.fov = clamp(62 - (w / h - 1.4) * 9, 50, 74)
@@ -137,13 +137,14 @@ export async function createView(renderer, progress, two = false) {
         j[a] += j['v' + a] * Math.min(dt, 0.03)
       }
       view.down += ((s.over === 'dead' ? 1 : 0) - view.down) * (1 - Math.exp(-dt * 4.5))
+      view.low += ((p.down > 0 && !p.out ? 1 : 0) - view.low) * (1 - Math.exp(-dt * (p.down > 0 ? 7 : 3.4)))
       const f = view.fov * (1 - view.aim * 0.2)
       if (Math.abs(f - camera.fov) > 0.01) {
         camera.fov = f
         camera.updateProjectionMatrix()
       }
-      camera.position.set((look.x ?? p.x) + Math.cos(look.yaw) * swing * 0.016 * k, eye - 0.035 * k + lift * 0.035 * k - view.down * 1.32, (look.z ?? p.z) + Math.sin(look.yaw) * swing * 0.016 * k)
-      camera.rotation.set(look.pitch + j.y + view.down * 0.35, -look.yaw - j.x, swing * 0.004 * k + view.down * 1.05 + j.x * 0.6)
+      camera.position.set((look.x ?? p.x) + Math.cos(look.yaw) * swing * 0.016 * k, eye - 0.035 * k + lift * 0.035 * k - view.down * (1 - view.low) * 1.32 - view.low * 1.08, (look.z ?? p.z) + Math.sin(look.yaw) * swing * 0.016 * k)
+      camera.rotation.set(look.pitch + j.y + view.down * 0.35, -look.yaw - j.x, swing * 0.004 * k + view.down * 1.05 + view.low * 0.13 + j.x * 0.6)
       if (!held.set) Object.assign(held, { yaw: look.yaw, pitch: look.pitch, set: true })
       const lag = 1 - Math.exp(-dt * 13)
       held.yaw = wrap(held.yaw + wrap(look.yaw - held.yaw) * lag)
@@ -170,11 +171,13 @@ export async function createView(renderer, progress, two = false) {
       view.on = on
       // The eye settles on what is lit.
       let want = clamp(0.3 + view.far * 0.185, 0.42, 1.9)
-      for (const u of nineOf(s) ? [...s.dead, s.nine] : s.dead) {
+      const mine = s.p.id
+      for (const u of [...s.dead, nineOf(s), two && s.men[1 - mine]]) {
+        if (!u) continue
         const dx = u.x - s.p.x,
           dz = u.z - s.p.z,
           d = Math.hypot(dx, dz)
-        if (d < 7 && (dx * dir.x + dz * dir.z) / Math.max(d, 0.1) > 0.93) want = Math.min(want, (u.state === 'sleep' ? 0.16 : 0.09) + d * 0.105)
+        if (d < 7 && (dx * dir.x + dz * dir.z) / Math.max(d, 0.1) > 0.93) want = Math.min(want, (u.guns ? 0.36 : u.state === 'sleep' ? 0.16 : 0.09) + d * 0.105)
       }
       view.wide += (want - view.wide) * (1 - Math.exp(-dt * 3.4))
       lamp.intensity = 62 * on * view.wide
@@ -242,7 +245,7 @@ export async function createView(renderer, progress, two = false) {
       fx.clear()
       Object.assign(view.jolt, { x: 0, y: 0, vx: 0, vy: 0 })
       held.set = false
-      view.down = view.aim = 0
+      view.down = view.aim = view.low = 0
     },
     // Everything that moves by itself.
     update(s, dt) {
