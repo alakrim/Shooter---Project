@@ -63,7 +63,7 @@ Version 0.12.0. Two places (the mill with the sugar works, the quarry), each wit
 
 Measured with scripted men: in the mill one who knows the house by heart and goes straight for the lift gets out about one time in three, before round four. In the quarry he gets as far as the last stand in more than half of the nights and out in one of six or seven. One who does not know the place dies in round three to five after five to ten minutes. Calling the lift or pushing the plunger brings the strength of round five at least, so the way out is the worst of it.
 
-A picture is 60 to 170 draw calls and up to 190,000 triangles, half a millisecond of script. The pictures take 420 MB on the card, a quarter of that on a phone with 4 GB or less. If a phone is slow the picture gets coarser by itself (`pacing` in `game.js`).
+A picture is 60 to 230 draw calls and up to 300,000 triangles (half of them for the shadow of the lamp), half a millisecond of script. Only what stands in the visible part of a room is drawn (`within` in `room.js`). In 0.11.0 the pictures took 420 MB on the card, a quarter of that on a phone with 4 GB or less; not measured again since. If a phone is slow the picture gets coarser by itself (`pacing` in `game.js`).
 
 Not checked: a real phone, and the sound by ear. Loudness was only measured.
 
