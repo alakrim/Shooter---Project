@@ -2,10 +2,11 @@
 // join it and its papers. Everything happens in front of the men themselves.
 import {
   buyGear, buyWeapon, currentPlan, depot, dismiss, duties, dutyOf, equip, fit, hire, mission, missions,
-  newCampaign, ranks, settle, stock, toggleMedic, valid,
+  newCampaign, ranks, settle, stock, task, toggleMedic, valid,
 } from './campaign.js'
 import { gear, weapon, weaponIndex, weapons } from './arsenal.js'
 import { codex } from './lore.js'
+import { heading } from './report.js'
 import { $, button, dialog, el, sure } from './ui.js'
 
 const store = 'ashline.campaign.v1'
@@ -110,11 +111,11 @@ function orders(sheet) {
     ready = fit(c).length,
     hurt = c.roster.filter((s) => s.status === 'wounded')
   sheet.append(el('h2', m.name), el('p', m.brief))
-  sheet.append(line('Pay if we win', money(m.reward)), line('Fit to fight', String(ready)))
+  sheet.append(el('h3', task(m)), line('Pay if we win', money(m.reward)), line('Fit to fight', String(ready)))
   if (hurt.length) sheet.append(el('p', cap(count(hurt.length, 'man', 'men')) + ' in hospital: ' + hurt.map(surname).join(', ') + '.', 'soft'))
   sheet.append(
     el('span', '', 'fill'),
-    button('Plan the attack', () => {
+    button(m.mode === 'hold' ? 'Plan the defence' : m.mode === 'bases' ? 'Plan the night' : 'Plan the attack', () => {
       currentPlan(c)
       save()
       go.plan(c)
@@ -275,6 +276,10 @@ function recruits(sheet) {
 }
 
 // --- papers
+const diary = (l) =>
+  l.won
+    ? { take: 'We took it.', bases: 'Their flag came down.', raid: 'Their flag came down.' }[l.mode] ?? 'We held.'
+    : l.winner === 2 ? 'Nobody won anything.' : { take: 'They kept it.', raid: 'Their flag still flies.' }[l.mode] ?? 'We were driven off.'
 function papers(r, sheet) {
   sheet.remove()
   const page = el('article', '', 'papers')
@@ -283,7 +288,7 @@ function papers(r, sheet) {
     s.append(el('h2', title), ...text.map((t) => el('p', t)))
     page.append(s)
   }
-  part('War diary', ...(c.log.length ? c.log.map((l) => l.mission + '. ' + (l.won ? 'We held.' : 'We were driven off.') + ' ' + (l.lost ? cap(count(l.lost, 'man', 'men')) + ' lost.' : 'No one lost.')) : ['Nothing written yet.']))
+  part('War diary', ...(c.log.length ? c.log.map((l) => l.mission + '. ' + diary(l) + ' ' + (l.lost ? cap(count(l.lost, 'man', 'men')) + ' lost.' : 'No one lost.')) : ['Nothing written yet.']))
   part('Fallen', ...(c.fallen.length ? c.fallen.map((f) => ranks[f.rank].name + ' ' + f.name + ', at ' + f.mission + ', after ' + count(f.battles, 'battle') + '.') : ['No names. Long may it last.']))
   for (const e of codex) part(e.title, ...e.text)
   const end = el('section')
@@ -338,7 +343,7 @@ function result(s) {
   }
   if (report.replacements) list.append(el('p', 'The depot has sent ' + count(report.replacements, 'conscript') + ' to keep the company alive.'))
   dialog(
-    el('h2', report.won ? 'We held the ridge' : s.retreat ? 'We fell back' : report.winner === 2 ? 'Nobody won' : 'They took the ridge'),
+    el('h2', s.retreat ? 'We fell back' : heading(s)),
     el('p', report.fallen.length ? cap(count(report.fallen.length, 'man', 'men')) + ' will not be in the next photograph.' : 'Everyone is accounted for.'),
     list,
     line('Paid', money(report.pay.total)),

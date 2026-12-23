@@ -8,11 +8,11 @@ import '@fontsource/libre-franklin/latin-ext-700.css'
 import './style.css'
 import { sizes, weapons } from './battle.js'
 import { create } from './battle.js'
-import { currentPlan, deployed, dutyOf, duties, fit, mission, ranks, sections, setup } from './campaign.js'
+import { currentPlan, deployed, dutyOf, duties, fit, mission, ranks, sections, setup, task } from './campaign.js'
 import { hub } from './hub.js'
 import { icon } from './icons.js'
 import { phoneRoom } from './lan.js'
-import { observed, planFor, resize, squadNames } from './orders.js'
+import { muster, observed, planFor, resize, squadNames } from './orders.js'
 import { Planner } from './planner.js'
 import { onLeave, prepareWorld, start } from './play.js'
 import { Relief } from './relief.js'
@@ -230,14 +230,16 @@ async function attack(c) {
   const survey = () => (seen = deployed(c).length ? sight(create(setup(c), dice), dice, c.photo === c.battles) : [])
   survey()
   const model = {
+    mode: m.mode,
+    place: m.place,
     sections: sections.map((s) => s),
     assign(id, k) {
       const plan = currentPlan(c),
         post = plan.posts[id]
+      for (const key of ['order', 'watch', 'auto', 'hand']) delete post[key]
       post.squad = k
-      post.dx = 0
-      post.dz = Object.values(plan.posts).filter((p) => p.squad === k).length * 1.6 - 1.6
-      delete post.order
+      const mates = Object.values(plan.posts).filter((p) => p.squad === k).length
+      Object.assign(post, muster(plan.orders[k], mates, 'Line', m.place).at(-1))
     },
     squads() {
       const plan = currentPlan(c)
@@ -284,10 +286,10 @@ async function attack(c) {
       else if (seen.length) box.firstChild.textContent = 'The photograph shows all of them'
       sheet.append(
         el('h2', m.name),
-        el('p', 'Drag men and squads into place. Drag an arrow to send them somewhere.'),
+        el('p', task(m) + '.'),
         box,
         el('span', '', 'fill'),
-        button('Blow the whistle', go, { kind: 'primary', off: !deployed(c).length }),
+        button(m.mode === 'hold' ? 'Stand to' : 'Move out', go, { kind: 'primary', off: !deployed(c).length }),
         button('Back to the company', company, { kind: 'plain' }),
       )
     },

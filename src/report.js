@@ -1,10 +1,13 @@
-import { roles, step } from './battle.js'
+import { objectives, roles, step } from './battle.js'
 import { squadNames } from './orders.js'
 
 // How a night between two flags ended, in one line each.
 export function heading(s) {
   if (!s.teams) return ['The ridge is ours', 'We lost the ridge', 'Nobody holds the ridge'][s.winner]
   if (s.winner === 2) return 'Both flags still fly'
+  const site = objectives.find((o) => o.name === s.place)?.site.toLowerCase()
+  if (site && s.mode === 'hold') return s.winner ? 'We lost the ' + site : 'We kept the ' + site
+  if (site) return s.winner ? 'They kept the ' + site : 'The ' + site + ' is ours'
   if (s.mode === 'hold') return s.winner ? 'We lost the flag' : 'The flag is still up'
   if (s.winner === 0) return 'Their flag is ours'
   return s.mode === 'bases' ? 'We lost the flag' : 'Their flag still flies'

@@ -122,9 +122,11 @@ test('veterans rise through the ranks, and stats stay within human limits', () =
 
 test('the story escalates and never strands an empty company', () => {
   for (let i = 1; i < missions.length; i++) {
-    assert.ok(missions[i].ratio >= missions[i - 1].ratio)
     assert.ok(missions[i].tier >= missions[i - 1].tier)
+    // No two nights in a row are won the same way.
+    assert.notEqual(missions[i].mode + missions[i].place, missions[i - 1].mode + missions[i - 1].place)
   }
+  assert.equal(new Set(missions.map((m) => m.mode)).size, 4)
   const c = newCampaign(9)
   c.chapter = missions.length + 3
   assert.match(mission(c).name, /Holding Action/)

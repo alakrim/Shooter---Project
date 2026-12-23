@@ -227,8 +227,19 @@ export function raidPlan(perSide = 25) {
   return orders
 }
 // Everything they have is coming for our flag, and nobody goes for theirs.
-export function holdPlan(perSide = 25) {
+// With a place to keep in the middle of the field everybody is in it.
+export function holdPlan(perSide = 25, place = null) {
   const n = perSide / 5
+  const site = place && objectives.find((o) => o.name === place)
+  if (site)
+    return settle(
+      [[-3, -3], [3, -3], [0, -4], [4, 2], [-2, 3]].map(([dx, dz]) => {
+        const order = setArrow({ x: round(site.x + dx), z: round(site.z + dz) }, null)
+        order.slots = muster(order, n, 'Line', place)
+        return order
+      }),
+      place,
+    )
   const squad = (x, z, drill, to) => {
     const order = setArrow({ x, z }, to, null, [])
     order.slots = muster(order, n, drill)
@@ -236,7 +247,25 @@ export function holdPlan(perSide = 25) {
   }
   return settle([squad(20, 30, 'Pairs', { x: 23, z: 19.4 }), squad(-33, 36, 'Line', null), squad(-11.5, 41, 'Line', null), squad(1, 30, 'Pairs', { x: 3, z: 18.6 }), squad(-8, 50, 'Line', null)])
 }
-export const planFor = { bases: basePlan, raid: raidPlan, hold: holdPlan }
+// A place of theirs: rifles make themselves seen on one side, raiders come in
+// on the other, the guns and marksmen cover both from the fire trench.
+export function takePlan(perSide = 25, place = 'B') {
+  const n = perSide / 5,
+    f = objectives.find((o) => o.name === place)
+  const squad = (x, z, drill, to, bend, extra) => {
+    const order = Object.assign(setArrow({ x: round(x), z }, to, bend, [f]), extra)
+    order.slots = muster(order, n, drill)
+    return order
+  }
+  return [
+    squad(f.x - 14, 31, 'Pairs', f, { x: f.x - 16, z: f.z + 6 }, { wait: 20 }),
+    squad(f.x > 30 ? 20 : f.x + 22, 31, 'File', f, { x: Math.min(64, f.x + 18), z: f.z - 6 }, { how: 'quiet' }),
+    squad(f.x, 30, 'Line', { x: f.x, z: 19 }),
+    squad(f.x - 6, 31, 'Pairs', { x: f.x - 6, z: 19 }),
+    squad(f.x + 6, 34, 'Line', f, null, { wait: 20 }),
+  ]
+}
+export const planFor = { bases: basePlan, raid: raidPlan, hold: holdPlan, take: takePlan }
 // Change the strength of a plan without disturbing the men already placed.
 export function resize(orders, perSide) {
   const n = perSide / 5

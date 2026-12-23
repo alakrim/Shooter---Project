@@ -136,14 +136,12 @@ export function scheme(rng, mode) {
   return { orders, index, reserve: -1, screen: false, relief: 0, scheme: list[index] }
 }
 // A handful of men is not cut into five. Fewer squads, the ones that matter
-// first: one to attack, one at the flag, then the rest of the plan.
+// first: one at the flag, one to attack, then the rest of the plan.
 export function crews(orders, count) {
   const k = clamp(Math.round(count / 4), Math.min(2, count), 5)
   if (k === 5) return orders
   const weight = ({ task }) => ({ attack: 2 + (task.late ?? 0) / 100, guard: 1.5, watch: 4, patrol: 3, feint: 5, reserve: 6 })[task.job]
   const sorted = [...orders].sort((a, b) => weight(a) - weight(b))
-  const first = sorted.findIndex((o) => o.task.job === 'attack')
-  if (first > 0) sorted.unshift(...sorted.splice(first, 1))
   return sorted.slice(0, k)
 }
 

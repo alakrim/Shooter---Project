@@ -4,6 +4,7 @@
 import { random } from './ground.js'
 import { weapons, weapon, weaponIndex, gear } from './arsenal.js'
 import { objectives } from './navigation.js'
+import { muster, planFor, settle as man } from './orders.js'
 
 export const version = 1
 export const sections = ['1st Section', '2nd Section', '3rd Section', '4th Section', '5th Section']
@@ -19,103 +20,139 @@ export const ranks = [
 const limits = { aim: 1.35, nerve: 1.45, handling: 1.3, pace: 1.12, maxHp: 135 }
 
 // Story operations. Enemy strength is a ratio of the troops you deploy, so a
-// small company meets a patrol and a big one meets the whole detachment.
-// Briefings carry the mystery; the fighting stays an ordinary war.
+// small company meets a patrol and a big one meets the whole detachment. No
+// two in a row are fought the same way: `mode` and `place` are the kinds of
+// battle described in orders.js. Briefings carry the mystery; the fighting
+// stays an ordinary war.
 export const missions = [
   {
     id: 'first',
     name: 'First Light',
     brief:
-      'You have taken over the Ashline from a battalion that left in a hurry. A German patrol is probing the ridge. Hold the line, take the flags if you can, and bring the men home.',
-    ratio: 1,
+      'You have taken over the Ashline from a battalion that left in a hurry, and the Germans know it. They will come for the flag behind the trench before it gets light. Put a man at every door.',
+    mode: 'hold',
+    ratio: 1.2,
     tier: 0,
-    reward: 110,
-    time: 180,
+    reward: 160,
+    time: 150,
   },
   {
     id: 'crates',
     name: 'The Quarry Crates',
     brief:
-      'Our engineers found crates in the quarry stencilled in Cyrillic and sealed with lead. The Bureau wants them. So, it seems, does the enemy. Hold the ridge while they are carried out.',
-    ratio: 1.15,
+      'Our engineers found crates in the quarry, stencilled in Cyrillic and sealed with lead. The Bureau wants them. So does the enemy. The lorry comes at first light. Until then the quarry is yours to keep.',
+    mode: 'hold',
+    place: 'A',
+    ratio: 1,
     tier: 0,
-    reward: 130,
-    time: 200,
+    reward: 190,
+    time: 180,
   },
   {
     id: 'relay',
     name: 'The Relay',
     brief:
-      'The old signal station at the crest is picking up a transmission on a wavelength nobody uses. German engineers are stringing wire to it. Take the relay intact.',
-    ratio: 1.25,
+      'The old signal station at the crest is picking up a transmission on a wavelength nobody uses, and German engineers are stringing wire to it. They think nobody has noticed. Take the relay intact.',
+    mode: 'take',
+    place: 'B',
+    ratio: 0.9,
     tier: 1,
-    reward: 160,
-    time: 210,
+    reward: 230,
+    time: 240,
   },
   {
     id: 'lights',
     name: 'Lights at the Mill',
     brief:
-      'Sentries report lights in the mill every night, and no sound at all. Whoever is in there has machine guns covering the road. Find out who they are.',
-    ratio: 1.35,
+      'Sentries report lights in the mill every night, and no sound at all. Whoever is in there has a machine gun on the road, so do not use the road. Go round, go quietly, and find out who they are.',
+    mode: 'take',
+    place: 'C',
+    ratio: 0.85,
     tier: 1,
-    reward: 190,
-    time: 220,
+    reward: 270,
+    time: 270,
   },
   {
     id: 'nordlicht',
     name: 'Nordlicht',
     brief:
-      'The men opposite are no longer line infantry. A special detachment arrived overnight with marksmen and light machine guns. Prisoners call it Nordlicht and will say nothing else. Expect them to be good.',
-    ratio: 1.4,
+      'The men opposite are no longer line infantry. A special detachment arrived overnight with marksmen and light machine guns. Prisoners call it Nordlicht and will say nothing else. Tonight it wants our flag. Its own will be guarded by the men it can spare.',
+    mode: 'bases',
+    ratio: 0.85,
     tier: 2,
-    reward: 220,
-    time: 220,
+    reward: 310,
+    time: 360,
   },
   {
     id: 'russian',
     name: 'The Russian',
     brief:
-      'A captain of the disbanded Russian Expeditionary Force crossed to our wire last night carrying a map of the ridge and asking for the Bureau by name. Nordlicht wants him back. Hold until he is clear.',
-    ratio: 1.45,
+      'A captain of the disbanded Russian Expeditionary Force crossed to our wire last night with a map of the ridge, asking for the Bureau by name. He is in the dugout under our flag. Nordlicht wants him back, and this time it is sending everyone.',
+    mode: 'hold',
+    ratio: 1.4,
     tier: 2,
-    reward: 260,
-    time: 240,
+    reward: 350,
+    time: 210,
   },
   {
     id: 'counterstroke',
     name: 'Counterstroke',
     brief:
-      'Nordlicht has brought up everything it has: machine guns, raiders, marksmen. If we hold the ridge today, we hold it for good.',
-    ratio: 1.45,
+      'Nordlicht has brought up everything it has: machine guns, raiders, marksmen. It will attack and defend in the same hour, and so must we. Whoever loses his flag tonight loses the ridge.',
+    mode: 'bases',
+    ratio: 1,
     tier: 3,
-    reward: 300,
-    time: 240,
+    reward: 400,
+    time: 360,
   },
   {
     id: 'ridge',
     name: 'Black Ridge',
     brief:
-      'Take all three flags. The Bureau wants the mill cellar opened before anyone else reaches it, and it will not tell us why. Whatever is down there, this ends today.',
-    ratio: 1.5,
+      'The Bureau wants the mill cellar opened, and the only key hangs in Nordlicht’s command post. Everyone they have left is around it. Go and get the key. What is in the cellar is a question for tomorrow night.',
+    mode: 'raid',
+    ratio: 0.9,
     tier: 3,
-    reward: 400,
-    time: 260,
+    reward: 500,
+    time: 300,
   },
 ]
 // Once the story is done the war goes on, a little harder each time.
+const nights = [
+  ['bases', null, 1.2, 360],
+  ['hold', 'C', 1.2, 210],
+  ['raid', null, 0.9, 300],
+  ['hold', null, 1.6, 210],
+  ['take', 'B', 1.1, 240],
+  ['bases', null, 1.3, 360],
+  ['hold', 'A', 1.1, 210],
+  ['take', 'C', 1.1, 270],
+]
 export function mission(c) {
   if (c.chapter < missions.length) return missions[c.chapter]
   const n = c.chapter - missions.length + 1
+  const [mode, place, ratio, time] = nights[(n - 1) % nights.length]
   return {
     id: 'hold' + n,
     name: 'Holding Action ' + n,
     brief: 'The ridge is ours, and someone keeps coming back for it. Another night, another line to hold.',
-    ratio: Math.min(1.9, 1.5 + n * 0.05),
+    mode,
+    place: place ?? undefined,
+    ratio: Math.min(ratio * 1.35, ratio * (1 + n * 0.02)),
     tier: 3,
     reward: 300 + n * 20,
-    time: 240,
+    time,
   }
+}
+// What has to be done, in one line.
+export function task(m) {
+  const site = objectives.find((o) => o.name === m.place)?.site.toLowerCase()
+  return {
+    hold: 'Keep ' + (site ? 'the ' + site : 'our flag') + ' until first light',
+    take: 'Take the ' + site + ' before first light',
+    bases: 'Take their flag, and keep ours',
+    raid: 'Lower the flag at their command post',
+  }[m.mode]
 }
 
 const first = [
@@ -263,39 +300,68 @@ export function dismiss(c, soldierId) {
   return true
 }
 
-// Default deployment: every fit soldier in a section by duty, along the
-// home trench, in a loose line. The player then moves anyone anywhere.
-const homes = [
-  { x: -30, z: 40 },
-  { x: -10, z: 40 },
-  { x: 10, z: 44 },
-  { x: 30, z: 40 },
-  { x: 0, z: 47 },
-]
-export function defaultPlan(c) {
-  const orders = homes.map((h) => ({ ...h }))
-  const posts = {}
-  const filled = [0, 0, 0, 0, 0]
-  for (const s of fit(c)) {
-    const duty = dutyOf(s)
-    // Small companies fight as one section; bigger ones split by duty.
-    const squad = fit(c).length <= 6 ? 0 : duty
-    const i = filled[squad]++
-    posts[s.id] = { squad, dx: ((i % 6) - 2.5) * 1.8, dz: Math.floor(i / 6) * 2.2 }
-  }
-  return { orders, posts }
+// How a company is split between the five squads of a plan, for every ten
+// men: rifles, raiders, guns, marksmen, reserve.
+const shares = {
+  bases: [3, 3, 2, 1, 1],
+  raid: [3, 3, 1, 1, 2],
+  take: [3, 3, 1, 1, 2],
+  hold: [2, 2, 3, 2, 1],
 }
-// Keep the plan in step with the roster: new soldiers join the first
-// section, the dead and wounded drop out.
+// Too few for that, and they go in one or two groups.
+const few = { bases: [1, 2], raid: [1, 0], take: [1, 0], hold: [2] }
+function sectionFor(mode, duty, filled, i, n) {
+  if (n <= 7) return few[mode][Math.floor((i * few[mode].length) / n)]
+  const room = shares[mode].map((v, k) => (v / 10) * n - filled[k])
+  // A man goes where his trade is needed, a rifleman wherever there is room.
+  if (duty && room[duty] > 0) return duty
+  return room.indexOf(Math.max(...room))
+}
+const drill = ['Pairs', 'File', 'Line', 'Pairs', 'Line']
+// Everyone who keeps a flag gets a loophole or a door, the rest a place in
+// the line. The player then moves anyone anywhere.
+function seat(plan, place) {
+  man(
+    plan.orders.map((order, k) => ({ ...order, slots: Object.values(plan.posts).filter((p) => p.squad === k) })),
+    place ?? null,
+  )
+  return plan
+}
+export function defaultPlan(c) {
+  const m = mission(c)
+  const orders = planFor[m.mode](25, m.place).map(({ slots, ...order }) => order)
+  const posts = {},
+    filled = [0, 0, 0, 0, 0]
+  const men = fit(c).filter((s) => !s.reserve)
+  const trained = [...men].sort((a, b) => Number(!!dutyOf(b)) - Number(!!dutyOf(a)))
+  trained.forEach((s, i) => {
+    const k = sectionFor(m.mode, dutyOf(s), filled, i, men.length)
+    posts[s.id] = { squad: k, i: filled[k]++ }
+  })
+  for (const p of Object.values(posts)) {
+    Object.assign(p, muster(orders[p.squad], filled[p.squad], drill[p.squad], m.place)[p.i])
+    delete p.i
+  }
+  return seat({ mission: m.id, orders, posts }, m.place)
+}
+// Keep the plan in step with the war: a new mission starts from a clean map,
+// new soldiers join the emptiest section, the dead and wounded drop out.
 export function currentPlan(c) {
-  const plan = c.plan ?? defaultPlan(c)
+  const m = mission(c)
+  const plan = c.plan?.mission === m.id ? c.plan : defaultPlan(c)
   const ready = new Set(fit(c).map((s) => s.id))
   for (const id of Object.keys(plan.posts)) if (!ready.has(Number(id))) delete plan.posts[id]
-  for (const s of fit(c))
-    if (!plan.posts[s.id] && !s.reserve) {
-      const taken = Object.values(plan.posts).filter((p) => p.squad === 0).length
-      plan.posts[s.id] = { squad: 0, dx: ((taken % 6) - 2.5) * 1.8, dz: 2.2 + Math.floor(taken / 6) * 2.2 }
-    }
+  const men = fit(c).filter((s) => !s.reserve)
+  let joined = false
+  for (const s of men) {
+    if (plan.posts[s.id]) continue
+    const filled = [0, 0, 0, 0, 0]
+    for (const p of Object.values(plan.posts)) filled[p.squad]++
+    const used = men.length <= 7 ? few[m.mode].reduce((a, b) => (filled[b] < filled[a] ? b : a)) : sectionFor(m.mode, dutyOf(s), filled, 0, men.length)
+    plan.posts[s.id] = { squad: used, ...muster(plan.orders[used], filled[used] + 1, drill[used], m.place).at(-1) }
+    joined = true
+  }
+  if (joined) seat(plan, m.place)
   c.plan = plan
   return plan
 }
@@ -319,6 +385,7 @@ export function setup(c) {
       dx: p.dx,
       dz: p.dz,
       watch: p.watch,
+      hand: p.hand,
       order: p.order,
       aim: s.aim,
       nerve: s.nerve,
@@ -334,6 +401,8 @@ export function setup(c) {
   const count = blue.reduce((n, q) => n + q.members.length, 0)
   return {
     blue,
+    mode: m.mode,
+    place: m.place,
     enemy: {
       count: Math.max(4, Math.min(50, Math.round(count * m.ratio))),
       tier: m.tier,
@@ -357,7 +426,7 @@ export function settle(c, s) {
   const pay = {
     base: s.retreat ? 0 : Math.round(m.reward * (won ? 1 : s.winner === 2 ? 0.6 : 0.35)),
     kills: foes.length * 6,
-    flags: flags * 15,
+    flags: s.retreat ? 0 : flags * 15,
   }
   pay.total = pay.base + pay.kills + pay.flags
   c.money += pay.total
@@ -403,7 +472,7 @@ export function settle(c, s) {
     } else {
       // Not everyone who falls is dead. The stretcher bearers find some,
       // more often when a medic lives and the field is ours.
-      const chance = 0.3 + (medics ? 0.2 : 0) + (won ? 0.15 : 0)
+      const chance = 0.4 + (medics ? 0.2 : 0) + (won ? 0.15 : 0)
       if (r() < chance) {
         v.status = 'wounded'
         v.out = 1
@@ -421,7 +490,7 @@ export function settle(c, s) {
   for (const v of c.roster.filter((x) => x.status === 'dead'))
     c.fallen.push({ name: v.name, rank: v.rank, kills: v.kills, battles: v.battles, mission: m.name })
   c.roster = c.roster.filter((x) => x.status !== 'dead')
-  c.log.push({ mission: m.name, won, pay: pay.total, lost: report.fallen.length })
+  c.log.push({ mission: m.name, won, mode: m.mode, winner: s.winner, pay: pay.total, lost: report.fallen.length })
   c.battles++
   if (won) c.chapter++
   // The depot never lets the company die out entirely.
