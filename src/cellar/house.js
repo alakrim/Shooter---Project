@@ -66,10 +66,15 @@ export async function loadHouse(progress = () => {}) {
   const index = new T.BufferAttribute(new (head.wide ? Uint32Array : Uint16Array)(data, at + head.index, head.indices), 1)
   if (head.probes) {
     const [w, h, d] = head.probes.size
-    const t = new T.Data3DTexture(new Uint8Array(data, at + head.probes.at, w * h * d * 4), w, h, d)
-    t.minFilter = t.magFilter = T.LinearFilter
-    t.needsUpdate = true
-    shared.uProbe.value = t
+    const grid = (o) => {
+      const t = new T.Data3DTexture(new Uint8Array(data, at + o, w * h * d * 4), w, h, d)
+      t.minFilter = t.magFilter = T.LinearFilter
+      t.needsUpdate = true
+      return t
+    }
+    shared.uProbe.value = grid(head.probes.at)
+    shared.uFrom.value = grid(head.probes.lamps)
+    shared.uFire.value = grid(head.probes.flames)
     const [sx, sy, sz] = head.probes.step
     shared.uSpan.value.set(1 / (w * sx), 1 / (h * sy), 1 / (d * sz))
     shared.uOrigin.value.fromArray(head.probes.origin).sub(new T.Vector3(sx / 2, sy / 2, sz / 2))

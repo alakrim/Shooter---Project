@@ -6,12 +6,16 @@ import * as T from 'three'
 // surface, so nothing needs a second pass over the depth.
 const nothing = new T.DataTexture(new Uint8Array([90, 0, 0, 0]), 1, 1)
 nothing.needsUpdate = true
-const still = new T.Data3DTexture(new Uint8Array([90, 0, 0, 0]), 1, 1, 1)
-still.needsUpdate = true
+const still = new T.Data3DTexture(new Uint8Array([90, 0, 0, 0]), 1, 1, 1),
+  nowhere = new T.Data3DTexture(new Uint8Array([128, 128, 128, 0]), 1, 1, 1)
+still.needsUpdate = nowhere.needsUpdate = true
 
 export const shared = {
   uLight: { value: nothing },
   uProbe: { value: still },
+  // Where the light of the lamps and of the flames comes from.
+  uFrom: { value: nowhere },
+  uFire: { value: nowhere },
   uOrigin: { value: new T.Vector3() },
   uSpan: { value: new T.Vector3(1, 1, 1) },
   // Open dark, steady lamps, flames, failing lamps.
@@ -30,10 +34,34 @@ export const shared = {
   uThick: { value: 0.02 },
 }
 
+// Light in the air, taken at the corners of a thing: how much, and from where.
+const air = /* glsl */ `
+uniform highp sampler3D uProbe, uFrom, uFire;
+uniform vec3 uOrigin, uSpan;
+uniform vec4 uGlow;
+varying vec4 vLamps, vFlames;
+varying float vDark;
+void breathe(vec3 at, vec3 n) {
+  vec3 q = (at + n * 0.2 - uOrigin) * uSpan;
+  vec4 a = texture(uProbe, q);
+  a.yzw *= a.yzw;
+  vDark = a.x * a.x * uGlow.x;
+  vLamps = vec4(texture(uFrom, q).xyz * 2.0 - 1.0, a.y * uGlow.y + a.w * uGlow.w);
+  vFlames = vec4(texture(uFire, q).xyz * 2.0 - 1.0, a.z * uGlow.z);
+}
+`
+const caught = /* glsl */ `
+varying vec4 vLamps, vFlames;
+varying float vDark;
+// How much of the light at a point a surface that looks along n gets.
+float side(vec3 d, vec3 n) {
+  float l = clamp(length(d), 0.001, 0.98), a = (1.0 - l) / (1.0 + l), p = 1.0 + 2.0 * l;
+  return a + (1.0 - a) * (p + 1.0) * pow(max(0.0, 0.5 + 0.5 * dot(d, n) / l), p);
+}
+`
 const head = /* glsl */ `
 uniform sampler2D uLight, uNoise;
-uniform sampler3D uProbe;
-uniform vec3 uOrigin, uSpan, uSky, uBulb, uFlame, uLamp, uBeam, uEye, uHaze;
+uniform vec3 uSky, uBulb, uFlame, uLamp, uBeam, uEye, uHaze;
 uniform vec4 uGlow;
 uniform vec2 uCone;
 uniform float uTime, uThick;
@@ -75,7 +103,7 @@ export function treat(material, { wall = false, floor = false, packed = true, ex
   material.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, shared)
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>' + at + (wall ? 'attribute vec2 light;\nvarying vec2 vLight;\n' : '') + (extra?.vertexHead ?? ''))
+      .replace('#include <common>', '#include <common>' + at + (wall ? 'attribute vec2 light;\nvarying vec2 vLight;\n' : air) + (extra?.vertexHead ?? ''))
       .replace(
         '#include <project_vertex>',
         `#include <project_vertex>
@@ -85,11 +113,11 @@ export function treat(material, { wall = false, floor = false, packed = true, ex
             w = instanceMatrix * w;
           #endif
           vAt = (modelMatrix * w).xyz;
-          ${wall ? 'vLight = light;' : ''}
+          ${wall ? 'vLight = light;' : 'breathe(vAt, inverseTransformDirection(normalize(transformedNormal), viewMatrix));'}
         }`,
       )
     if (extra?.vertex) s.vertexShader = extra.vertex(s.vertexShader)
-    let f = s.fragmentShader.replace('#include <common>', '#include <common>' + head + (wall ? 'varying vec2 vLight;\n' : '') + (extra?.head ?? ''))
+    let f = s.fragmentShader.replace('#include <common>', '#include <common>' + head + (wall ? 'varying vec2 vLight;\n' : caught) + (extra?.head ?? ''))
     if (packed) {
       f = f
         .replace(
@@ -122,8 +150,7 @@ export function treat(material, { wall = false, floor = false, packed = true, ex
             wall
               ? 'irradiance += lit(texture2D(uLight, vLight)) * PI;'
               : `vec3 out3 = inverseTransformDirection(geometryNormal, viewMatrix);
-          vec4 air = texture(uProbe, (vAt + out3 * 0.22 - uOrigin) * uSpan);
-          irradiance += lit(air) * PI * (0.72 + 0.28 * out3.y) VERTEX_SHADE;`
+          irradiance += (uSky * vDark * (0.72 + 0.28 * out3.y) + uBulb * vLamps.w * side(vLamps.xyz, out3) + uFlame * vFlames.w * side(vFlames.xyz, out3)) * PI VERTEX_SHADE;`
           }
         }`,
       )

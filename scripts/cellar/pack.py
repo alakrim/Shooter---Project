@@ -57,8 +57,11 @@ index = np.concatenate(i_all)
 index = index.astype(np.uint16) if nv < 65536 else index
 head = dict(vertices=nv, indices=ni, wide=nv >= 65536, position=block(np.concatenate(v_all)), normal=block(np.concatenate(n_all)), uv=block(np.concatenate(t_all)), light=block(np.concatenate(l_all)), index=block(index), meshes=meshes)
 if light['probes'] is not None:
-    p = light['probes']
-    head['probes'] = dict(at=block((np.clip(p, 0, 1) * 255 + 0.5).astype(np.uint8)), size=[p.shape[2], p.shape[0], p.shape[1]], origin=light['origin'], step=light['step'])
+    # A picture with depth is stored slice by slice: z, y, x.
+    p = light['probes'].transpose(1, 0, 2, 3)
+    from_ = np.concatenate([p[..., 4:7], np.zeros_like(p[..., :1]), p[..., 7:10], np.zeros_like(p[..., :1])], -1)
+    ways = (np.clip(from_ * 0.5 + 0.5, 0, 1) * 255 + 0.5).astype(np.uint8)
+    head['probes'] = dict(at=block((np.clip(p[..., :4], 0, 1) * 255 + 0.5).astype(np.uint8)), lamps=block(np.ascontiguousarray(ways[..., :4])), flames=block(np.ascontiguousarray(ways[..., 4:])), size=[p.shape[2], p.shape[1], p.shape[0]], origin=light['origin'], step=light['step'])
 j = json.dumps(head, separators=(',', ':')).encode()
 j += b' ' * (-len(j) % 4)
 os.makedirs(out, exist_ok=True)

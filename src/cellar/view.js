@@ -171,7 +171,7 @@ export async function createView(renderer, progress) {
       }
       shared.uHaze.value.copy(lamp.color).multiplyScalar(0.0062 * on)
       shared.uTime.value = now
-      shared.uGlow.value.set(0.014, s.power ? 1 : 0, 0.8 + 0.12 * Math.sin(now * 9) + 0.08 * Math.sin(now * 23.7), s.power ? (Math.sin(now * 17) + Math.sin(now * 5.3) > -0.6 ? 0.9 : 0.12) : 0)
+      shared.uGlow.value.set(0.014, s.power ? 1.5 : 0, 0.5 + 0.07 * Math.sin(now * 9) + 0.05 * Math.sin(now * 23.7), s.power ? (Math.sin(now * 17) + Math.sin(now * 5.3) > -0.6 ? 1.35 : 0.14) : 0)
     },
     cull(s, look) {
       const half = Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect) + 0.12

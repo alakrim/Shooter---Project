@@ -6,7 +6,8 @@ Reads <work>/shell.pkl and, if it is there, <work>/things.pkl (furniture that
 casts its shade on floor and wall). Writes <work>/light.pkl:
   uv      light map coordinates of every chart
   map     (h, w, 4) open sky, steady lamps, flames, failing lamps; 0..1
-  probes  the same four on a grid through the air
+  probes  the same four on a grid through the air, and where the light of the
+          lamps and of the flames comes from
 """
 import json, math, os, pickle, sys, time
 import bpy
@@ -175,7 +176,8 @@ if os.path.exists(work + '/things.pkl'):
             scene.collection.objects.link(o)
     say('furniture', len(things['place']))
 
-# --- probes: a very small tetrahedron at every point of a grid ---------------------
+# --- probes: a very small octahedron at every point of a grid. What each of its
+# faces catches says how much light there is and where it comes from.  ---------------
 STEP, LEVEL = 0.5, 0.62
 gx = np.arange(-20.5, 25.6, STEP)
 gz = np.arange(-21.3, 19.3, STEP)
@@ -190,9 +192,14 @@ for b in P['props']:
     if b.get('w'):
         ok &= ~((abs(grid[:, 0] - b['x']) < b['w'] / 2) & (abs(grid[:, 2] - b['z']) < b['d'] / 2) & (grid[:, 1] < b['h'] * 0.8))
 at = grid[ok]
-tet = np.array([(1, 1, 1), (1, -1, -1), (-1, 1, -1), (-1, -1, 1)]) * 0.004
+tet = np.array([(1, 0, 0), (0, 1, 0), (0, 0, 1), (-1, 0, 0), (0, -1, 0), (0, 0, -1)]) * 0.006
+facing = np.array([(x, y, z) for x in (1, -1) for y in (1, -1) for z in (1, -1)]) / 3 ** 0.5
+faces = []
+for n in facing:
+    a, b, c = (0 if n[0] > 0 else 3), (1 if n[1] > 0 else 4), (2 if n[2] > 0 else 5)
+    faces.append((a, b, c) if np.cross(tet[b] - tet[a], tet[c] - tet[a]) @ n > 0 else (a, c, b))
 tv = (at[:, None] + tet[None]).reshape(-1, 3)
-tf = (np.arange(len(at))[:, None, None] * 4 + np.array([(0, 1, 2), (0, 3, 1), (0, 2, 3), (1, 3, 2)])[None]).reshape(-1, 3)
+tf = (np.arange(len(at))[:, None, None] * 6 + np.array(faces)[None]).reshape(-1, 3)
 # Black would give nothing back, whatever falls on it.
 grey2 = material('probe', (0.8, 0.8, 0.8))
 probe = mesh('probe', tv, tf, [grey2], np.zeros(len(tf), int))
@@ -244,7 +251,7 @@ def bake(kind, n, ob):
     if ob is probe:
         c = np.empty(len(tf) * 3 * 4, np.float32)
         probe.data.color_attributes['c'].data.foreach_get('color', c)
-        return c.reshape(len(at), 12, 4)[..., :3].mean((1, 2))
+        return c.reshape(len(at), 8, 3, 4)[..., :3].mean((2, 3))
     a = np.empty(SIZE * SIZE * 4, np.float32)
     image.pixels.foreach_get(a)
     return a.reshape(SIZE, SIZE, 4)[..., :3].copy()
@@ -314,7 +321,7 @@ for i, l in enumerate(layers):
     out.append(smooth(l, 3, 0.22 if i == 0 else 0.4))
 say('smoothed')
 light = np.stack(out, -1)
-raw = np.stack(probes, -1)
+raw = np.stack([p.mean(1) for p in probes], -1)
 # One scale for wall and air, bright spots roll off.
 scale = [1.0] + [float(np.percentile(light[..., i][cover], 99.2)) for i in (1, 2, 3)]
 print('scales', scale)
@@ -326,12 +333,20 @@ def tone(v):
     return np.clip(v, 0, 1)
 
 
+def whence(*which):
+    """Where the light at each point comes from. Length 1: all of it from one side."""
+    e = sum(probes[i] / scale[i] for i in which)
+    b = 3 / 8 * e @ facing
+    b /= 2 * np.maximum(e.mean(1), 1e-6)[:, None]
+    return b / np.maximum(1, np.linalg.norm(b, axis=1))[:, None]
+
+
 light = tone(light)
-raw = tone(raw)
+raw = np.concatenate([tone(raw), whence(1, 3), whence(2)], 1)
 # Points inside things take the light of their neighbours.
-full = np.zeros((len(gy), len(gz), len(gx), 4), np.float32)
+full = np.zeros((len(gy), len(gz), len(gx), 10), np.float32)
 have = np.zeros(full.shape[:3], bool)
-full.reshape(-1, 4)[ok] = raw
+full.reshape(-1, 10)[ok] = raw
 have.reshape(-1)[ok] = True
 for _ in range(6):
     acc, n = np.zeros_like(full), np.zeros(have.shape, np.float32)
