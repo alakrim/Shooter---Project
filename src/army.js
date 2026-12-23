@@ -30,7 +30,7 @@ export function outfit({ id = 0, role = 0, helmet = true, officer = false, frags
   return m
 }
 
-async function binary(url) {
+export async function binary(url) {
   const response = await fetch(url)
   // A WebView serving local assets reports status 0.
   if (!response.ok && response.status !== 0) throw Error('asset ' + response.status)

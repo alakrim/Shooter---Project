@@ -134,6 +134,7 @@ export async function cellar({ leave }) {
           controls.drag = drag()
           advance(s, controls.read())
           view.dead.hear(s.events, s)
+          view.hands.hear(s.events)
           for (const e of s.events) happen(e)
         } else advance(s, { yaw: s.p.yaw, pitch: s.p.pitch })
       }
@@ -301,6 +302,7 @@ export async function cellar({ leave }) {
       Object.assign(view.jolt, { x: 0, y: 0, vx: 0, vy: 0 })
       view.held.set = false
       view.down = 0
+      view.hands.reset()
       hud.clear()
       hud.root.hidden = false
       hud.root.classList.remove('away')

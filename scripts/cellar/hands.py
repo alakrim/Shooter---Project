@@ -66,7 +66,11 @@ def hand(side, curls, thumb, wrist=(0, 0), spread=0.0):
             p = V - W
             r = p * c + np.cross(axis, p) * q + np.outer(p @ axis, axis) * (1 - c)
             V = V + (r - p) * arm[:, None]
-    faces = [f for f in G['body'] if np.mean([keep[i] for i in F[f]]) > 0.35]
+    # Nothing further up the sleeve than anyone can see.
+    far = V[arm > 0.9]
+    up_ = unit(far[np.argsort(-np.linalg.norm(far - W, axis=1))[:40]].mean(0) - W)
+    deep = (V - W) @ up_
+    faces = [f for f in G['body'] if np.mean([keep[i] for i in F[f]]) > 0.35 and max(deep[i] for i in F[f]) < 0.105]
     used = np.unique([i for f in faces for i in F[f]])
     back = {int(o): i for i, o in enumerate(used)}
     out = unit(np.cross(index, ahead) * sign)
@@ -74,11 +78,9 @@ def hand(side, curls, thumb, wrist=(0, 0), spread=0.0):
     centre = (kn('middle') + kn('ring')) / 2 - ahead * 0.02
     joints = {k: frame @ (np.array(J[k][0]) - centre) for k in ['hand_' + s, 'lowerarm_' + s] + fingers}
     tips = {q: frame @ (np.array(J[f'{q}_03_{s}'][1]) - centre) for q in ('thumb', 'index', 'middle', 'ring', 'pinky')}
-    elbow = W + (np.array(J['lowerarm_' + s][0]) - W)
     m = Mesh((V[used] - centre) @ frame.T, [tuple(back[i] for i in F[f]) for f in faces], finger=sum(full[k] for k in fingers)[used], arm=arm[used])
     # Where the elbow went with the wrist bent.
-    e = m.v[m.a['arm'] > 0.9]
-    joints['elbow'] = e[np.argmax(np.linalg.norm(e - joints['hand_' + s], axis=1))] if len(e) else frame @ (elbow - centre)
+    joints['elbow'] = joints['hand_' + s] + 0.25 * (frame @ up_)
     return m, joints, tips
 
 
@@ -207,11 +209,13 @@ def arm(name, side, curls, thumb, wrist, ahead, palm, at, seed, tris=1500, **kw)
     m, j, t = hand(side, np.array(curls) * D, np.array(thumb) * D, np.array(wrist) * D)
     # The source looks down -Y with z up; its hands are mirror images in game space.
     m, j, t = place(m, j, t, ahead, palm, np.asarray(at, float), side)
+    e = unit(j['elbow'] - j['hand_' + side.lower()])
+    print(name, 'arm goes', e.round(2), 'fingers', np.round(unit(ahead), 2), flush=True)
     m, paint = living(m, j, t, side, seed)
     keep = np.clip(m.a['finger'], 0, 1) * 0.8
-    add(name, m, paint, tris, 1.25, keep=keep, group=name)
+    add(name, m, paint, tris, 1.3, keep=keep, group=name)
     c, cp = sleeve(m, j, side, seed + 40, **kw)
-    add(name + '-sleeve', c, cp, 620, 0.8, group=name)
+    add(name + '-sleeve', c, cp, 620, 0.62, group=name)
     return m, j, t
 
 
@@ -334,11 +338,14 @@ def revolver():
     guard.v[:, 0] *= 1.5
     trig = solid([(-0.0395, 0.043), (-0.0355, 0.030), (-0.0375, 0.019), (-0.0425, 0.0125), (-0.0405, 0.0118), (-0.0335, 0.019), (-0.0305, 0.030), (-0.0315, 0.043)], 0.0058, 0.0012)
     ham = solid([(0.004, BORE + 0.002), (0.0085, BORE + 0.019), (0.0165, BORE + 0.0265), (0.0245, BORE + 0.0275), (0.0265, BORE + 0.0245), (0.0195, BORE + 0.0195), (0.0165, BORE + 0.008), (0.0185, BORE - 0.006)], 0.0068, 0.0014)
-    steel = glue(dense(frame, 0.004), dense(ring, 0.004), cyl, dense(tube_, 0.004), dense(rib, 0.004), dense(sight, 0.003), dense(rod, 0.003), dense(guard, 0.003), dense(trig, 0.003), dense(ham, 0.003))
+    steel = glue(dense(frame, 0.004), dense(ring, 0.004), dense(tube_, 0.004), dense(rib, 0.004), dense(sight, 0.003), dense(rod, 0.003), dense(guard, 0.003), dense(trig, 0.003))
     paint = metal(steel, 0x26292d, 7)
     p = steel.v
     paint.lay(0.55 * step(-0.16, -0.196, p[:, 2]) + 0.35 * bell(p[:, 2], -0.0635, 0.004), 0x0b0a0a, 0.7)
-    add('revolver', steel, paint, 2700, 1.15, group='revolver', cage=0.004)
+    add('revolver', steel, paint, 2000, 1.7, group='revolver', cage=0.004)
+    add('cylinder', cyl, metal(cyl, 0x26292d, 17), 640, 1.7, group='revolver', cage=0.003)
+    ham = dense(ham, 0.003)
+    add('hammer', ham, metal(ham, 0x34373a, 19, worn=0.9), 160, 1.7, group='revolver', cage=0.003)
     # The grip: chequered walnut either side of the strap.
     outline = [(-0.0065, 0.030), (0.012, 0.026), (0.0235, 0.010), (0.0325, -0.012), (0.0395, -0.034), (0.0425, -0.050), (0.0365, -0.0575), (0.0215, -0.0565), (0.0135, -0.050), (0.0095, -0.034), (0.0035, -0.014), (-0.0035, 0.008)]
     g = dense(solid(outline, 0.0275, 0.0062), 0.0021)
@@ -354,7 +361,7 @@ def revolver():
     wood.lay(0.7 * step(-0.1, 0.4, grain), 0x2c1a0f).lay(0.75 * cut, 0x150d08, 0.8).lay(0.4 * step(0.1, 0.5, fbm(p, 60, 3, seed=8)), 0x7a5433, 0.4)
     strap_ = step(0.0045, 0.0035, np.abs(p[:, 0]))
     wood.lay(strap_, 0x2a2c2f, 0.35).lay(0.6 * strap_ * step(-0.2, 0.3, fbm(p, 70, 3, seed=9)), 0x77797a, 0.3)
-    add('grip', g, wood, 620, 1.1, group='revolver', cage=0.004)
+    add('grip', g, wood, 700, 1.7, group='revolver', cage=0.004)
     v, f = kit.tube([[0, -0.056, 0.031], [0.006, -0.0625, 0.0315], [0.0062, -0.070, 0.0325], [0, -0.0745, 0.033], [-0.0062, -0.070, 0.0325], [-0.006, -0.0625, 0.0315], [0, -0.056, 0.031]], 0.0016, 10, 0.002)
     l = Mesh(v, f)
     add('ring', l, metal(l, 0x3b3d3f, 9), 120, 0.8, group='revolver', cage=0.004)
@@ -403,20 +410,20 @@ def lamp():
     m = Mesh(np.stack([-q[:, 0], q[:, 2], q[:, 1]], 1), [tuple(c) for c in np.concatenate(f)])
     paint.lay(0.6 * step(0.05, 0.5, fbm(m.v, 40, 4, seed=4)), 0x2e2318, 0.85)
     paint.lay(0.7 * step(0.3, 0.5, fbm(m.v, 60, 4, seed=6)), 0x4a2413, 0.9)
-    add('lamp', m, paint, 1500, 1.0, group='lamp', cage=0.006)
+    add('lamp', m, paint, 1300, 1.15, group='lamp', cage=0.006)
 
 
 # Fist round a grip, one finger at the trigger.
-grip = dict(curls=[(10, 48, 26), (58, 82, 40), (64, 84, 42), (70, 84, 42)], thumb=(-10, 28, 24, 58), wrist=(-8, 0))
+grip = dict(curls=[(10, 48, 26), (58, 82, 40), (64, 84, 42), (70, 84, 42)], thumb=(-10, 28, 24, 58), wrist=(12, 56))
 arm('right', 'R', ahead=(0.04, -0.34, -0.94), palm=(-1, 0, 0.02), at=(0.0275, -0.010, 0.021), seed=3, **grip)
 revolver()
 # Thumb on the near side, fingers round the far one.
-hold = dict(curls=[(46, 36, 20), (50, 38, 22), (54, 38, 22), (58, 36, 20)], thumb=(4, 18, 14, 22), wrist=(0, 0))
+hold = dict(curls=[(46, 36, 20), (50, 38, 22), (54, 38, 22), (58, 36, 20)], thumb=(4, 18, 14, 22), wrist=(8, 40))
 arm('left', 'L', ahead=(0.10, 0.02, -0.99), palm=(1, 0, 0.1), at=(-0.049, 0.03, -0.005), seed=11, **hold)
 lamp()
 # Under a fore-end: the wood lies in the palm, the thumb along its near side.
-under = dict(curls=[(24, 42, 26), (28, 44, 28), (32, 46, 28), (36, 46, 28)], thumb=(-4, 8, 10, 6), wrist=(-14, 0))
-arm('under', 'L', ahead=(0.80, 0.12, -0.58), palm=(-0.05, 1, 0.05), at=(-0.004, -0.030, 0.012), seed=23, tris=1300, **under)
+under = dict(curls=[(24, 42, 26), (28, 44, 28), (32, 46, 28), (36, 46, 28)], thumb=(-4, 8, 10, 6), wrist=(12, 14))
+arm('under', 'L', ahead=(0.62, 0.38, -0.68), palm=(-0.05, 1, 0.05), at=(-0.004, -0.030, 0.012), seed=23, tris=1300, **under)
 print('sculpted', round(time.time() - t0, 1), [(p['name'], len(p['m'].f)) for p in parts], flush=True)
 if look:
     # Seen the way the player will, from the side, and from the front.

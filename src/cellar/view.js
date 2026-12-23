@@ -6,6 +6,7 @@ import { blotches, cookie, shared, treat } from './look.js'
 import { loadHouse, visible } from './house.js'
 import { furnish } from './room.js'
 import { createDead } from './dead.js'
+import { createHands } from './hands.js'
 
 // What you see down there. The rules live in sim.js; this only looks at them.
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
@@ -39,7 +40,7 @@ const finish = {
 export async function createView(renderer, progress) {
   const scene = new T.Scene()
   scene.background = new T.Color(0, 0, 0)
-  const camera = new T.PerspectiveCamera(60, 1, 0.04, 60)
+  const camera = new T.PerspectiveCamera(60, 1, 0.02, 60)
   camera.rotation.order = 'YXZ'
   scene.add(camera)
   shared.uNoise.value = blotches()
@@ -49,11 +50,13 @@ export async function createView(renderer, progress) {
       part[i] = k
       progress?.(part[0] * 0.45 + part[1] * 0.2 + part[2] * 0.35)
     }
-  const [[house, room], dead] = await Promise.all([
+  const [[house, room], dead, hands] = await Promise.all([
     loadHouse(say(0)).then(async (h) => [h, await furnish(h.surfaces, say(1))]),
     createDead(renderer, say(2)),
+    createHands(),
   ])
   scene.add(house.group, room.group, dead.group)
+  camera.add(hands.group)
 
   // --- the lamp
   const lamp = new T.SpotLight(0xffe2b8, 0, 30, 0.56, 0.35, 2)
@@ -84,7 +87,7 @@ export async function createView(renderer, progress) {
   const p3 = new T.Vector3(),
     dir = new T.Vector3()
   const view = {
-    scene, camera, house, room, dead, lamp, bounce, post, held, rooms: new Set(), scale: 1, wide: 1, far: 5, near: 1, aim: 0, down: 0, jolt: { x: 0, y: 0, vx: 0, vy: 0 },
+    scene, camera, house, room, dead, hands, lamp, bounce, post, held, rooms: new Set(), scale: 1, wide: 1, far: 5, near: 1, aim: 0, down: 0, jolt: { x: 0, y: 0, vx: 0, vy: 0 },
     resize(w, h, ratio) {
       camera.aspect = w / h
       view.fov = clamp(62 - (w / h - 1.4) * 9, 50, 74)
@@ -123,7 +126,11 @@ export async function createView(renderer, progress) {
       const yaw = held.yaw + swing * 0.012 * k,
         pitch = held.pitch - 0.02 + (lift - 0.6) * 0.014 * k
       camera.updateMatrixWorld()
-      lamp.position.set(-0.2, -0.19, -0.22).applyMatrix4(camera.matrixWorld)
+      hands.update(s, dt, look, view.aim, view.on ?? 1, view.far)
+      // Just in front of the glass, but never inside a wall.
+      lamp.position.copy(hands.lens)
+      lamp.position.z = Math.max(-0.24, lamp.position.z)
+      lamp.position.applyMatrix4(camera.matrixWorld)
       dir.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch))
       lamp.target.position.copy(lamp.position).add(p3.copy(dir).multiplyScalar(4))
       lamp.target.updateMatrixWorld()
@@ -146,6 +153,12 @@ export async function createView(renderer, progress) {
       bounce.position.copy(lamp.position).addScaledVector(dir, back)
       const spread = 1 / (0.7 + far * far * 0.12)
       bounce.intensity = 1.5 * on * spread * (box?.prop !== undefined ? 0.6 : 1)
+      bounce.color.setHex(0xffd9b0)
+      if (hands.flash > 0) {
+        bounce.position.copy(hands.muzzle).applyMatrix4(camera.matrixWorld)
+        bounce.intensity = 26 * hands.flash
+        bounce.color.setHex(0xffb060)
+      }
       shared.uHaze.value.copy(lamp.color).multiplyScalar(0.0055 * on)
       shared.uTime.value = now
       shared.uGlow.value.set(0.014, s.power ? 1 : 0, 0.8 + 0.12 * Math.sin(now * 9) + 0.08 * Math.sin(now * 23.7), s.power ? (Math.sin(now * 17) + Math.sin(now * 5.3) > -0.6 ? 0.9 : 0.12) : 0)
