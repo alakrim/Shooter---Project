@@ -1,56 +1,48 @@
 import test from 'node:test'
-import { once } from 'node:events'
 import assert from 'node:assert/strict'
-import { host } from '../server.js'
 import { basePlan } from '../src/orders.js'
-import WebSocket from 'ws'
 import { create } from '../src/battle.js'
 import { match } from '../src/match.js'
-import { validPacket } from '../src/lan.js'
+import { battleLine, validPacket } from '../src/lan.js'
 
-test(
-  'two clients share a battle, swap uniquely and cannot set their own health',
-  { timeout: 8000 },
-  async (t) => {
-    const server = host().listen(0, '127.0.0.1')
-    await once(server, 'listening')
-    const url = 'ws://127.0.0.1:' + server.address().port + '/battle'
-    const a = new WebSocket(url),
-      b = new WebSocket(url)
-    t.after(() => {
-      a.terminate()
-      b.terminate()
-      server.close()
+test('two ends of a line share a battle, swap uniquely and cannot set their own health', { timeout: 8000 }, async (t) => {
+  const orders = basePlan()
+  for (const o of orders)
+    o.slots = Array.from({ length: 10 }, (_, i) => ({ dx: i, dz: 0, watch: { x: o.x + i, z: 20, yaw: i * 0.2, low: i % 2 === 0 } }))
+  // What goes over the line is text, there and back.
+  let a, b
+  const copy = (m) => JSON.parse(JSON.stringify(m)),
+    started = new Promise((r) => {
+      b = battleLine((m) => a.hear(copy(m)), null, undefined)
+      a = battleLine((m) => { const first = b.hear(copy(m)); if (first) r(first) }, orders, 50)
     })
-    const read = async (ws) => JSON.parse((await once(ws, 'message'))[0])
-    await Promise.all([once(a, 'open'), once(b, 'open')])
-    const orders = basePlan()
-    for (const o of orders)
-      o.slots = Array.from({ length: 10 }, (_, i) => ({
-        dx: i,
-        dz: 0,
-        watch: { x: o.x + i, z: 20, yaw: i * 0.2, low: i % 2 === 0 },
-      }))
-    a.send(JSON.stringify({ host: orders, size: 50 }))
-    const { code } = await read(a)
-    assert.match(code, /^[A-F0-9]{6}$/)
-    b.send(JSON.stringify({ join: code }))
-    const [first, second] = await Promise.all([read(a), read(b)])
-    assert.notEqual(first.id, second.id)
-    assert.deepEqual(first.state, second.state)
-    assert.equal(first.state.units.length, 100)
-    for (const client of [first, second]) assert.deepEqual(client.start, orders)
-    a.send(JSON.stringify({ id: first.id, swap: true, hp: 9999 }))
-    let msg = await read(a)
-    while (msg.id === first.id) msg = await read(a)
-    assert.notEqual(msg.id, second.id)
-    assert.equal(msg.ally, second.id)
-    assert.equal(msg.state.units[msg.id][3], 100)
-    assert.ok(msg.cooldown > msg.state.tick)
-    a.close()
-    await once(b, 'close')
-  },
-)
+  t.after(() => (a.close(), b.close()))
+  const first = a.begin(),
+    second = await started
+  assert.notEqual(first.id, second.id)
+  assert.deepEqual(copy(first.state), second.state)
+  assert.equal(first.state.units.length, 100)
+  for (const end of [first, second]) assert.deepEqual(copy(end.start), copy(orders))
+  const until = (end, ok) => new Promise((r) => (end.onmessage = ({ data }) => { const m = JSON.parse(data); if (ok(m)) r(m) }))
+  b.send(JSON.stringify({ id: second.id }))
+  const swapped = until(a, (m) => m.id !== first.id)
+  a.send(JSON.stringify({ id: first.id, swap: true, hp: 9999 }))
+  const msg = await swapped
+  assert.notEqual(msg.id, second.id)
+  assert.equal(msg.ally, second.id)
+  assert.equal(msg.state.units[msg.id][3], 100)
+  assert.ok(msg.cooldown > msg.state.tick)
+  // The guest walks because he pushes, on the picture that comes back to him.
+  const there = second.state.units[second.id].slice(1, 3)
+  const walked = until(b, (m) => Math.hypot(m.state.units[second.id][1] - there[0], m.state.units[second.id][2] - there[1]) > 0.5)
+  const push = setInterval(() => b.send(JSON.stringify({ id: second.id, z: 1, yaw: 0 })), 33)
+  await walked
+  clearInterval(push)
+  // Nonsense closes it.
+  const shut = new Promise((r) => (b.onclose = r))
+  b.hear({ id: 1, state: 'no' })
+  assert.equal((await shut).reason, 'invalid')
+})
 
 test('a player who falls goes on as a mate, and rides along once his squad is gone', () => {
   const game = match(basePlan())

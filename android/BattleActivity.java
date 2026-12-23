@@ -3,30 +3,33 @@ package game.ashline.ridge;
 import android.app.Activity;
 import android.os.Bundle;
 import android.os.Build;
-import android.net.*;
-import java.net.Inet4Address;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.Uri;
+import java.net.*;
 import android.view.View;
 import android.webkit.*;
 import java.io.IOException;
+import java.util.*;
 
 public final class BattleActivity extends Activity {
     private WebView game;
     private WebMessagePort port;
-    private LanRoom room;
+    private Room room;
     private int generation;
 
-    private Inet4Address wifiAddress() {
+    // The phone may prefer the mobile network when the Wi-Fi has no internet.
+    @SuppressWarnings("deprecation")
+    private void byWifi(Socket socket) throws IOException {
         ConnectivityManager manager = getSystemService(ConnectivityManager.class);
-        Network active = manager.getActiveNetwork();
-        if (active == null) return null;
-        NetworkCapabilities caps = manager.getNetworkCapabilities(active);
-        LinkProperties links = manager.getLinkProperties(active);
-        if (caps == null || links == null || !caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return null;
-        for (LinkAddress link : links.getLinkAddresses()) {
-            if (link.getAddress() instanceof Inet4Address && link.getAddress().isSiteLocalAddress())
-                return (Inet4Address)link.getAddress();
+        for (Network n : manager.getAllNetworks()) {
+            NetworkCapabilities caps = manager.getNetworkCapabilities(n);
+            if (caps == null || !caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) continue;
+            n.bindSocket(socket);
+            return;
         }
-        return null;
+        // Not on a Wi-Fi: then the others are on the hotspot of this phone.
     }
 
     private void disconnect() {
@@ -35,25 +38,34 @@ public final class BattleActivity extends Activity {
         room = null;
     }
 
+    // What the page wants, in the words of src/link.js.
     private void command(String message) {
         if (message == null) return;
-        if ("close".equals(message)) disconnect();
-        else if (message.startsWith("last ")) {
-            if (room != null) room.finish(message.substring(5));
-        } else if (message.startsWith("data ")) {
+        if (message.startsWith("data ")) {
             if (room != null) room.send(message.substring(5));
-        } else if ("host".equals(message) || message.startsWith("join ")) {
+        } else if ("admit".equals(message)) {
+            if (room != null) room.admit();
+        } else if ("refuse".equals(message)) {
+            if (room != null) room.refuse();
+        } else if ("close".equals(message)) disconnect();
+        else if ("host".equals(message) || message.startsWith("join ")) {
             disconnect();
-            Inet4Address local = wifiAddress();
-            if (local == null) {
+            List<Inet4Address> near;
+            try {
+                near = Room.addresses();
+            } catch (SocketException none) {
+                near = Collections.emptyList();
+            }
+            if (near.isEmpty()) {
                 port.postMessage(new WebMessage("wifi"));
                 return;
             }
             int session = generation;
-            room = new LanRoom(local, frame -> runOnUiThread(() -> {
-                if (session == generation) port.postMessage(new WebMessage(frame));
+            room = new Room(getAssets()::open, word -> runOnUiThread(() -> {
+                if (session == generation) port.postMessage(new WebMessage(word));
             }));
-            room.open("host".equals(message) ? null : message.substring(5));
+            if ("host".equals(message)) room.host(near.get(0));
+            else room.join(message.substring(5), this::byWifi);
         }
     }
 
@@ -97,15 +109,8 @@ public final class BattleActivity extends Activity {
                 if (!url.startsWith(ORIGIN)) return new WebResourceResponse("text/plain", "utf-8", null);
                 String path = url.substring(ORIGIN.length());
                 if (path.contains("..")) return new WebResourceResponse("text/plain", "utf-8", null);
-                String ext = path.substring(path.lastIndexOf('.') + 1);
-                String mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
-                switch (ext) {
-                    case "js": mime = "text/javascript"; break;
-                    case "css": mime = "text/css"; break;
-                    case "bin": mime = "application/octet-stream"; break;
-                    case "ogg": mime = "audio/ogg"; break;
-                    case "woff": case "woff2": mime = "font/" + ext; break;
-                }
+                String mime = Room.kind(path);
+                if (mime != null) mime = mime.split(";")[0];
                 try {
                     return new WebResourceResponse(mime, null, getAssets().open(path));
                 } catch (IOException missing) {

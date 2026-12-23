@@ -22,7 +22,7 @@ if [[ ${ASHLINE_PREVIEW:-0} == 1 ]]; then
   apk=out/Ashline-field.apk
 fi
 "$tools/aapt2" link -I "$jar" --manifest "$manifest" -A dist -o "$dir/base.apk" "$dir/res.zip"
-java -m jdk.compiler/com.sun.tools.javac.Main -source 8 -target 8 -bootclasspath "$jar:$tools/core-lambda-stubs.jar" -d "$dir/classes" android/BattleActivity.java android/LanRoom.java
+java -m jdk.compiler/com.sun.tools.javac.Main -source 8 -target 8 -bootclasspath "$jar:$tools/core-lambda-stubs.jar" -d "$dir/classes" android/BattleActivity.java android/Room.java
 "$tools/d8" --min-api 26 --lib "$jar" --output "$dir/dex" "$dir"/classes/game/ashline/ridge/*.class
 (cd "$dir/dex" && zip -q -0 ../base.apk classes.dex)
 "$tools/zipalign" -f -p 4 "$dir/base.apk" "$dir/aligned.apk"

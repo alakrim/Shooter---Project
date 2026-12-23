@@ -10,6 +10,7 @@ import { t } from './words.js'
 //
 //   host → guest   go { to, map, seed, size }, start, and whatever the game says
 //   guest → host   ready, and whatever the game says
+const version = typeof __VERSION__ === 'undefined' ? 'dev' : __VERSION__
 let l = null,
   port = null,
   lead = false,
@@ -60,19 +61,24 @@ function leave() {
 }
 function open() {
   lead = true
-  const head = el('h2', t('One moment…')),
-    text = el('p', '')
-  ask([head, text, back('Close the door', leave)], leave)
+  let at = ''
+  const read = () => {
+    const head = el('h2', at || t('One moment…'))
+    head.classList.toggle('address', !!at)
+    ask([head, el('p', at && t('Type this into the browser of the other device: Edge, Chrome, whatever is on it. You are asked before anybody is let in.')), back('Close the door', leave)], leave)
+  }
+  read()
   l = line(port, {
     door(address) {
-      head.className = 'address'
-      head.textContent = address
-      text.textContent = t('Type this into the browser of the other device: Edge, Chrome, whatever is on it. You are asked before anybody is let in.')
+      at = address
+      read()
     },
+    // He did not wait.
+    away: read,
     knock() {
       ask([el('h2', t('Somebody is at the door')), button(t('Let them in'), () => l.admit(), { kind: 'primary' }), back('Not now', () => (l.refuse(), leave()))], () => (l.refuse(), leave()))
     },
-    open: lobby,
+    open: greet,
     data: hear,
     closed: gone,
   })
@@ -87,7 +93,7 @@ function join() {
 export function knock(address) {
   lead = false
   ask([el('h2', t('You have knocked')), el('p', t('Your friend has to let you in.')), back('Go away', leave)], leave)
-  l = line(port, { open: lobby, data: hear, closed: gone })
+  l = line(port, { open: greet, data: hear, closed: gone })
   l.join(address)
 }
 function gone(why) {
@@ -103,6 +109,16 @@ function gone(why) {
     ],
     shut,
   )
+}
+
+// Two phones may have two different games on them. A browser always gets ours.
+function greet() {
+  l.send({ k: 'hello', v: version })
+  lobby()
+}
+function strangers() {
+  leave()
+  ask([el('h2', t('Two different games')), el('p', t('Both of you need the same version of Ashline. This one is {n}.', { n: version })), button(t('Back'), shut, { kind: 'primary' })], shut)
 }
 
 // --- between two games -----------------------------------------------------------
@@ -135,6 +151,7 @@ function enter(what) {
   if (what.to === 'battle') return battle()
 }
 function hear(what) {
+  if (what.k === 'hello') return void (what.v !== version && strangers())
   if (what.k === 'go' && !lead) {
     playing = null
     early = []

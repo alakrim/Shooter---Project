@@ -6,7 +6,7 @@
 // browser talks to whoever sent it the page: a phone, or `npm run host`.
 //
 //   us      host | join <address> | knock | admit | refuse | data <text>
-//   them    door <address> | knock | open | data <text> | wifi | closed
+//   them    door <address> | knock | away | open | data <text> | wifi | busy | closed
 //
 // Over a WebSocket the word `data` is left out once the line is open.
 const here = 3000,
@@ -73,6 +73,7 @@ export function line(port, on) {
       state = 'door'
       on.door?.(text.slice(5))
     } else if (text === 'knock') on.knock?.()
+    else if (text === 'away') on.away?.()
     else if (text === 'open') open()
     else if (['wifi', 'closed', 'busy'].includes(text)) end(text)
   }

@@ -46,8 +46,8 @@ export function host() {
     peer.on('error', () => peer.terminate())
     peer.on('message', (raw) => {
       const text = raw.toString()
-      if (room.guest && peer === room.host) return void (room.guest.bufferedAmount < 1 << 21 && room.guest.send(text))
-      if (peer === room.guest) return void (room.host.bufferedAmount < 1 << 21 && room.host.send(text))
+      if (room.guest && peer === room.host) return void (room.guest.bufferedAmount < 1 << 21 ? room.guest.send(text) : empty())
+      if (peer === room.guest) return void (room.host.bufferedAmount < 1 << 21 ? room.host.send(text) : empty())
       if (text === 'host') {
         if (room.host) return peer.send('busy')
         room = { host: peer }
@@ -71,7 +71,10 @@ export function host() {
     })
     peer.on('close', () => {
       if (peer === room.host || peer === room.guest) empty()
-      else if (peer === room.waiting) room.waiting = null
+      else if (peer === room.waiting) {
+        room.waiting = null
+        room.host.send('away')
+      }
     })
   })
   return server
