@@ -122,7 +122,7 @@ Mesh and navigation and post
 Co-op servers
 - NanoHTTPD 2.3.1: BSD 3-clause, core jar 51 KB + nanohttpd-websocket 22 KB. Last Maven release 2016: effectively unmaintained. https://github.com/NanoHttpd/nanohttpd
 - Java-WebSocket 1.6.1: MIT, 144 KB, Maven updated 2026-12-22, needs slf4j-api (MIT). WebSocket only, serves no files. https://github.com/TooTallNate/Java-WebSocket
-- We already hand-write a LAN socket (android/LanRoom.java); adding static GET + the WebSocket handshake there is a realistic no-dependency alternative.
+- Done without either: android/Room.java is our own, 450 lines without a library.
 Gamepad and plain http
 - Chromium source: navigator.getGamepads has no [SecureContext] (third_party/blink/renderer/modules/gamepad/navigator_gamepad.idl, main branch, read today). So Edge/Chrome on the Ally should read the pad over http://192.168.x.x today.
 - But MDN lists Gamepad among secure-context features (https://developer.mozilla.org/en-US/docs/Web/Security/Secure_Contexts/features_restricted_to_secure_contexts), Firefox enforces it, and Chromium could later. Test on the real Ally first. Gamepads appear only after a button press on a focused page (MDN).

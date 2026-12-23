@@ -1,6 +1,6 @@
 # Ashline: Black Ridge
 
-**Version 0.12.0** is an Android-first tactical shooter set on the Western Front in November 1917, with a horror mode under it. You run a small company on a quiet stretch of the line where a secret Russian programme has left something behind. Your flag hangs in your command post, theirs hangs in theirs. Plan who guards and who goes, give one man the whistle, and cross the wire as one of them. Then, when you are ready, open the mill cellar. The whole game speaks English, Spanish and Portuguese.
+**Version 0.13.0** is an Android-first tactical shooter set on the Western Front in November 1917, with a horror mode under it. You run a small company on a quiet stretch of the line where a secret Russian programme has left something behind. Your flag hangs in your command post, theirs hangs in theirs. Plan who guards and who goes, give one man the whistle, and cross the wire as one of them. Then, when you are ready, open the mill cellar. Everything but the campaign can be played by two, each on their own device or both on one big screen. The whole game speaks English, Spanish and Portuguese.
 
 [Campaign story](LORE.md) · [Working notes for the cellar](docs/cellar/README.md) · [Compare devices offline](docs/benchmark.html)
 
@@ -8,7 +8,7 @@
 
 ## Zombies: the mill and the quarry
 
-You go down alone, in first person, with a revolver, six rounds in it and a lamp that eats its battery. Under the mill is a closed hospital: a ward, a wash room, a theatre, a morgue, a chapel, stores, a boiler room, cells. What was done there was done to the patients, and they have not stopped. A drain leads on to the old sugar works next door, with halls the moon shines into. And there is a second place, a chalk quarry that two armies shared.
+You go down alone or with a friend, in first person, with a revolver, six rounds in it and a lamp that eats its battery. Under the mill is a closed hospital: a ward, a wash room, a theatre, a morgue, a chapel, stores, a boiler room, cells. What was done there was done to the patients, and they have not stopped. A drain leads on to the old sugar works next door, with halls the moon shines into. And there is a second place, a chalk quarry that two armies shared.
 
 ![The hall under the mill](docs/v110/hall.webp)
 
@@ -92,13 +92,50 @@ A win pays, and so does each enemy killed. Survivors get better at what they did
 
 Each gun has its own damage, range, accuracy, rate, recoil and handling. Some load a round at a time and can be fired half full. Some jam. Machine guns overheat and spray on the move. Braced, they decide battles.
 
-## Two Android phones on Wi-Fi
+## With a friend
 
-1. Install the same APK on both phones and join the same trusted Wi-Fi.
-2. On the first phone, choose **Play with a friend**, then **Host with my plan**. The first phone runs the battle with the plan on its map.
-3. On the second phone, choose **Play with a friend**, type the room code and press **Join with a code** within two minutes.
+![Both of them on one screen](docs/v130/one-screen.webp)
 
-The phones talk directly over TCP port 38471 without encryption. Use a network you trust. If they cannot find each other, look for a guest network with client isolation, a VPN or an IPv6-only network. The battle is the same as the single one: two flags, a whistle on each phone, and a player who falls goes on as a mate. The live map stays closed in this mode, because time cannot slow down for two. The cellar is for one player so far.
+One of you needs the app. The other one needs a browser on the same Wi-Fi: a handheld PC, a laptop, a second phone. No Wi-Fi? Turn on the hotspot of the phone and let the other device join that.
+
+1. In the app choose **Play with a friend**, then **Open the door**. It shows an address, something like `192.168.1.20:8080`.
+2. Type the address into the browser of the other device (Edge or Chrome). The phone sends it the whole game. Press **Knock**.
+3. **Let them in** on the phone. Then choose where the two of you go: the mill cellar, the chalk quarry or the ridge.
+
+Two phones with the app do the same: the second one chooses **Join somebody** and types the address. Both need the same version.
+
+**Each on your own screen** is the usual way. **One screen for both** is for a projector or a television: the device that is connected to it shows both views, one above the other, and the other device becomes a controller, with its own buttons if it has any and with big touch controls if not. The device at the projector draws everything twice, so let the stronger one do it.
+
+**Under the mill with two:**
+
+- Each has his own money, weapons and lamp. More of them come, and each of them picks one of you.
+- Whoever goes down lies there with his pistol for 45 seconds. The other one can kneel and get him up. That takes three and a half seconds.
+- Nobody came? Then he is gone until the next round and sees what his comrade sees. He comes back with half of his money and a revolver.
+- When both are down it is over. The way out waits for both of you. If one is down or gone, the other can go without him.
+- Scares are not shared. What one of you sees the other may not.
+
+**On the ridge** both of you lead men of the same side with the plan of whoever opened the door. The live map stays closed, because time cannot slow down for two.
+
+The two devices talk directly, without encryption and without any server on the internet. Use a network you trust. The address only answers while the door is open, and nobody gets in without being let in. If the browser finds nothing, look for a guest network that keeps its devices apart, or a VPN.
+
+## With a controller
+
+Everything works with a controller, in the browser and in the app: Xbox, PlayStation and handhelds like the ROG Ally. Handhelds have a desktop mode that hides the controller from the browser. If the page says it sees none, switch to gamepad mode.
+
+| | Zombies | Battle |
+| --- | --- | --- |
+| Left stick, pressed | walk, run | walk, run |
+| Right stick | look | look |
+| RT, LT | fire, aim | fire, aim |
+| A | hold to work, search, buy, help | run |
+| B | | crouch |
+| X | reload | reload |
+| Y | change weapon | change soldier |
+| RB, LB | lamp, dressing | grenade, smoke |
+| Up | lamp | whistle |
+| Start | pause | pause |
+
+In the menus the cross or the left stick chooses, A presses and B goes back.
 
 ## Run locally
 
@@ -112,15 +149,9 @@ npm run dev
 
 Open the development server on port 5173. For production assets, run `npm run build` and serve `dist/` over HTTP. The game ships with all fonts, artwork, geometry and audio locally. No accounts or API keys are needed.
 
-## Browser co-op using a computer on the LAN
+## For two without the app
 
-This separate mode uses a six-character code. Both players use a browser for this mode.
-
-1. On a computer on your trusted Wi-Fi network run `npm run build` and then `PORT=5281 npm run host`.
-2. Both players open `http://<computer-LAN-IP>:5281/` in their mobile browsers. The host chooses **Play with a friend**, then **Host with my plan**.
-3. The other player types the six-character room code within two minutes. Both get different soldiers on the same side.
-
-The Node server owns movement, swaps, hits, objectives and bot decisions at 30 Hz. It sends snapshots at 15 Hz. The match stays live when one player pauses and ends on disconnect. The prototype uses an in-memory room and plain HTTP on a trusted LAN. Keep it off the public internet. Online matchmaking and reconnects remain future work.
+A computer can hold the door open as well. Run `npm run build` and then `npm run host` on it (`PORT=5281 npm run host` for another port than 8080). It prints the address. Both players open it in a browser, and the first to press **Open the door** is the host. Keep it off the public internet: it is plain HTTP for a home network.
 
 ## Build the APK
 
@@ -143,13 +174,13 @@ The build produces `out/Ashline-debug.apk` and verifies it with apksigner. The l
 
 **Drawing a hundred men.** All bones live in one texture and each side is drawn with one call per level of detail. The battlefield, the menus and the map share one WebGL context.
 
-**The simulation** in `src/battle.js` is separate from the drawing, runs at a fixed 30 Hz and is deterministic for a seed. The same code runs both sides, the phone host and the computer host.
+**The simulation** in `src/battle.js` is separate from the drawing, runs at a fixed 30 Hz and is deterministic for a seed. The same code runs both sides and both players' devices.
 
 Run `node scripts/infantry.js` to regenerate the two shipped soldier meshes from the original uniform shapes and `scripts/infantry-rig.json`. The joint positions come from the 0.10 rig. The archived Blender soldier exporter uses a different vertex format. The weapon meshes can still be rebuilt with `python scripts/blender/guns.py src/assets`.
 
 ## Tests and measurements
 
-- `npm test` covers orders and arrows, the whistle, runners and officers, cover and sight lines, weapons, campaign, planted feet, mesh files, sound cues, phone packets and a two-client network battle.
+- `npm test` covers orders and arrows, the whistle, runners and officers, cover and sight lines, weapons, campaign, planted feet, mesh files, sound cues, zombies for two over a bad line, and the same questions to both servers, the one in the app (needs Java) and `server.js`.
 - `node scripts/scale.js` times the simulation at every size. `node scripts/contact.js` and `node scripts/check-sight.js` check first contact and that bots only shoot at what they can see.
 - With `npm run dev` running, `scripts/render-check.html`, `arms-check.html`, `field-check.html`, `effects-check.html` and `casualty-check.html` draw fixed scenes for comparing changes.
 - **Settings → Speed test** measures frame rate on a phone at 5 to 50 a side and copies the result as CSV. Paste it into [the offline viewer](docs/benchmark.html) to compare phones.

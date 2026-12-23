@@ -87,9 +87,11 @@ The zombies mode (`src/cellar/`) is the other side of the cellar door. What it s
 - **The hatch.** A dumb waiter with a clock instead of a floor number. You ring, and something is sent up from a floor that is on no plan: a gun, a gun nobody has written down, nothing, sometimes a hand. When the rope breaks a lantern lights over another shaft.
 - **The telephone.** The Bureau rings and wants small things: a file unopened, a while in the dark, standing still with your back to a room. It pays. It is not always the Bureau that is on the line.
 
+- **Two of them.** The Bureau does not mind if two go down. It pays each of them for the tags, and when one does not get up again it pays the other for his. He wakes up where he came in, with a tag on his toe. Nobody has told him how he got there. What one of them has seen the other has not always seen.
+
 Papers lie about in the drawers (`src/cellar/notes.js`). They are the only voice down there and nobody explains anything. Keep it so.
 
-**Still open:** what the machine is for and who built it, what number nine is, who came up with the last lift, why the Bureau wants the place, who works the hatch, and whether the crates and the machine belong together.
+**Still open:** what the machine is for and who built it, what number nine is, who came up with the last lift, why the Bureau wants the place, who carries the ones who fall back to the lift, who works the hatch, and whether the crates and the machine belong together.
 
 ## In the quarry
 

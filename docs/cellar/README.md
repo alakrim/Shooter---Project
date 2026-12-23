@@ -10,6 +10,16 @@ For whoever goes on with the zombies mode. The player's side of it is in the REA
 - `test/cellar.test.js` finishes nights, walks the dead through every room and checks that no scare can hurt you. `test/quarry.test.js` runs the same twenty tests in the quarry (`MAP=quarry`).
 - `node scripts/words.mjs` lists sentences that have no translation. A new sentence in `src/cellar` needs one in `src/words/es.js` and `pt.js`, or `test/words.test.js` fails.
 
+## Two of them
+
+- `sim.js` has a list `s.men`. `s.p` is the man the rules are about at this moment, and `as(s, man, f)` changes him for the length of `f`. With one man in the list everything is as it was in 0.12.0, to the last digit. Events carry `e.man`.
+- `pair.js` keeps two devices in step. The host runs the rules for both. The guest gets what has changed thirty times a second, moves his own man at once and goes over his last steps again when the host has the final word. He sees and hears his own shot at once, but whether it hit is the host's word.
+- `mate.js` is the comrade: a body of his own (`mate.bin`), walking, aiming, loading, lying, and his lamp with real shadows, drawn every second picture. He costs about 80 to 100 draw calls and 90,000 triangles while his light is in sight.
+- His files come from the same scripts: `ASHLINE_ALIVE=1` for `motion.py` (he walks like somebody who is alive), `dead.py comrade`, then `packdead.py <work> <motion.pkl> public/cellar mate comrade`.
+- `src/link.js` is the line between two devices, `src/room.js` everything on the screen between knocking and leaving. In the app the other end of the line is `android/Room.java`, a small web server with one room, on a computer it is `server.js`. `test/room.test.js` asks both the same questions.
+- `src/both.js` shows the whole game twice on one page, in two frames, and `src/remote.js` turns the other device into a controller. The halves talk like two devices do. `src/pad.js` reads controllers for all of it.
+- A page from `http://192.168…` is no secure place for a browser. Controllers, the mouse lock, full screen, sound and WebGL work there all the same (Chromium 158). The wake lock and audio worklets do not.
+
 ## How the files in `public/cellar` are made
 
 All of it comes from the scripts in `scripts/cellar` with Blender as a Python module (`bpy` 5.3), numpy and Pillow. Three folders are needed that are not in the repository, all CC0:
@@ -59,14 +69,14 @@ With `npm run dev` running and Playwright at hand:
 
 ## State on 23 December
 
-Version 0.12.0. Two places (the mill with the sugar works, the quarry), each with its own light, marks, papers and way out. Six kinds of dead and number nine, nine weapons with hands that fit and reloads in steps, money, lockers, bottles, the bench, the hatch, the telephone and its jobs, the counting room, sounds, scares. Everything in English, Spanish and Portuguese.
+Version 0.13.0. Two places (the mill with the sugar works, the quarry), each with its own light, marks, papers and way out. Six kinds of dead and number nine, nine weapons with hands that fit and reloads in steps, money, lockers, bottles, the bench, the hatch, the telephone and its jobs, the counting room, sounds, scares. All of it for one or for two, with touch, keys or a controller. Everything in English, Spanish and Portuguese.
 
 Measured with scripted men: in the mill one who knows the house by heart and goes straight for the lift gets out about one time in three, before round four. In the quarry he gets as far as the last stand in more than half of the nights and out in one of six or seven. One who does not know the place dies in round three to five after five to ten minutes. Calling the lift or pushing the plunger brings the strength of round five at least, so the way out is the worst of it.
 
 A picture is 60 to 230 draw calls and up to 300,000 triangles (half of them for the shadow of the lamp), half a millisecond of script. Only what stands in the visible part of a room is drawn (`within` in `room.js`). In 0.11.0 the pictures took 420 MB on the card, a quarter of that on a phone with 4 GB or less; not measured again since. If a phone is slow the picture gets coarser by itself (`pacing` in `game.js`).
 
-Not checked: a real phone, and the sound by ear. Loudness was only measured.
+Not checked: a real phone, a real handheld, a real projector, a real Wi-Fi and a controller plugged into the phone (all of it was tried with browsers, a pretended controller and the app's own server on one computer), and the sound by ear. Loudness was only measured. Not balanced with scripted men: nights for two.
 
-Later, when the owner says so: controller support, zombies for two, joining from a browser, a shared screen.
+Ideas for later: lending the comrade money, coming back into a night after the line broke. If the line breaks now, the night is over for both.
 
 [Free resources](free-resources.md) lists what was found on the web, with licences and what to stay away from.
