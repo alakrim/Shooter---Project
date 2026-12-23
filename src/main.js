@@ -16,7 +16,7 @@ import { muster, observed, planFor, resize, squadNames } from './orders.js'
 import { Planner } from './planner.js'
 import { onLeave, prepareWorld, start } from './play.js'
 import { Relief } from './relief.js'
-import { Parade } from './parade.js'
+import { Bench } from './bench.js'
 import { createMenuBackdrop } from './backdrop.js'
 import { maps, records } from './cellar/kept.js'
 import { loadArmy } from './army.js'
@@ -28,17 +28,17 @@ import { $, button, dialog, el, remember, settings, sure } from './ui.js'
 for (const node of document.querySelectorAll('[data-icon]')) node.innerHTML = icon(node.dataset.icon)
 document.body.classList.toggle('touch', matchMedia('(pointer:coarse)').matches)
 
-// --- the two things a menu can stand in front of: the men, or the map -------
-let parade, planner
+// --- what a menu can stand in front of: a painting, a gun, or the map -------
+let guns, planner, scene
 async function curtain() {
   await Promise.all([audio.prepare(), loadArmy(), ...['italic 600 20px Besley', '800 20px Besley', '500 20px "Libre Franklin"'].map((f) => document.fonts.load(f).catch(() => {}))])
 }
 const ready = curtain()
-async function men() {
+async function bench() {
   await ready
   const world = await prepareWorld()
   if (!world) return null
-  return (parade ??= new Parade(world))
+  return (guns ??= new Bench(world))
 }
 export async function table() {
   await ready
@@ -46,19 +46,26 @@ export async function table() {
 }
 function screen(name) {
   for (const id of ['title', 'hub', 'table']) $('#' + id).hidden = id !== name
-  if (name !== 'title') scene?.stop()
+  painted(name === 'title' || name === 'hub' ? chosen : null)
   $('#live').hidden = true
+}
+
+// The ridge or the cellar, painted, with the shells and the bad lamp alive.
+function painted(which) {
+  $('#scene').hidden = !which
+  if (!which) return scene?.stop()
+  show(null)
+  scene ??= createMenuBackdrop($('#scene'))
+  scene.setMode(which === 'dead' ? 'zombie' : 'classical')
+  scene.start()
 }
 
 // --- title ------------------------------------------------------------------
 // Two games under one name. Whichever is chosen brings its own picture and
 // opens its own ways in.
-let scene = null,
-  chosen = 'war'
-async function title() {
+let chosen = 'war'
+function title() {
   screen('title')
-  show(null)
-  scene ??= createMenuBackdrop($('#scene'))
   const c = hub.campaign
   $('#where').textContent = 'Black Ridge, Picardy. November 1917.'
   const loud = button('', () => {
@@ -95,7 +102,7 @@ async function title() {
     chosen = id
     for (const node of $('#menu').children) node.classList.toggle('on', node.dataset.way === id)
     $('#title').classList.toggle('dead', id === 'dead')
-    scene.setMode(id === 'dead' ? 'zombie' : 'classical')
+    painted(id)
   }
   $('#menu').replaceChildren(
     ...Object.entries(ways).map(([id, w]) => {
@@ -112,9 +119,8 @@ async function title() {
     }),
   )
   pick(chosen)
-  scene.start()
-  // The company is got ready behind the picture, so the next page opens at once.
-  setTimeout(() => $('#title').hidden || men(), 1500)
+  // The ridge is got ready behind the picture, so the next page opens at once.
+  setTimeout(() => $('#title').hidden || bench(), 1500)
 }
 // The cellar brings its own pictures and sounds, so it is only fetched when asked for.
 async function below(map) {
@@ -124,11 +130,23 @@ async function below(map) {
   const { cellar } = await import('./cellar/game.js')
   cellar({ map, leave: title })
 }
-async function company() {
+const routes = {
+  plan: (c) => attack(c),
+  leave: () => title(),
+  // The stores show the gun itself, everything else the painted ridge.
+  async gun(index) {
+    if (index === null) return painted('war')
+    const b = await bench()
+    if (!b || $('#hub').hidden || !$('#hub').classList.contains('stores')) return
+    b.show(index)
+    painted(null)
+    show(b)
+  },
+}
+function company() {
+  chosen = 'war'
   screen('hub')
-  const p = await men()
-  if (p) show(p)
-  hub.open(p, { plan: attack, leave: title })
+  hub.open(routes)
 }
 
 // --- single battle ----------------------------------------------------------
@@ -362,11 +380,9 @@ async function attack(c) {
       seed: dice,
       commander: commander(),
       lead: commander(),
-      debrief: async (s) => {
+      debrief: (s) => {
         screen('hub')
-        const p = await men()
-        if (p) show(p)
-        hub.debrief(p, s, { plan: attack, leave: title })
+        hub.debrief(s, routes)
       },
     })
   }
@@ -397,7 +413,7 @@ function options() {
     speed,
     row(
       button('Speed test', async () => {
-        if (!(await men())) return
+        if (!(await bench())) return
         $('#modal').close()
         show(null)
         const { benchmark } = await import('./benchmark.js')

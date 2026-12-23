@@ -1,5 +1,5 @@
-// The company between battles: its photograph, its stores, the men waiting to
-// join it and its papers. Everything happens in front of the men themselves.
+// The company between battles: the roll, its stores, the men waiting to join
+// it and its papers.
 import {
   buyGear, buyWeapon, currentPlan, depot, dismiss, duties, dutyOf, equip, fit, hire, mission, missions,
   newCampaign, ranks, settle, stock, task, toggleMedic, valid,
@@ -7,6 +7,7 @@ import {
 import { gear, weapon, weaponIndex, weapons } from './arsenal.js'
 import { codex } from './lore.js'
 import { heading } from './report.js'
+import { chevrons } from './icons.js'
 import { $, button, dialog, el, sure } from './ui.js'
 
 const store = 'ashline.campaign.v1'
@@ -45,7 +46,6 @@ const cap = (t) => t[0].toUpperCase() + t.slice(1)
 const surname = (s) => s.name.split(' ').at(-1)
 
 let c = loadCampaign(),
-  parade,
   go,
   tab = 'company',
   who = null
@@ -57,17 +57,26 @@ function line(text, value) {
   r.append(el('span', text), el('b', value))
   return r
 }
-function lastLoss() {
-  const l = c.log.at(-1)
-  return l ? l.lost : 0
+// A card for every man: what he is, what he carries, what he has done.
+function roll(men, about) {
+  const list = el('div', '', 'roll')
+  for (const s of men) {
+    const b = button('', () => choose(who === s.id ? null : s.id), { on: who === s.id, kind: 'card' })
+    const sign = el('i')
+    sign.innerHTML = chevrons(s.rank)
+    const words = el('div')
+    const [text, tone] = about(s)
+    const first = el('p')
+    first.append(el('b', s.name), el('em', text, tone))
+    words.append(first, el('span', ranks[s.rank].name + ', ' + duties[dutyOf(s)].toLowerCase()), el('span', weapon(s.weapon).name))
+    b.append(sign, words)
+    list.append(b)
+  }
+  return list
 }
-const line_up = () => c.roster.filter((s) => s.status === 'fit').slice(0, 26)
-function pose(instant) {
-  if (!parade) return
-  if (tab === 'stores') return parade.gun(weaponIndex(shelf))
-  if (tab === 'recruits') parade.company(c.recruits, 0, true)
-  else if (tab === 'company') parade.company(line_up(), lastLoss(), instant ?? true)
-}
+const state = (s) =>
+  s.status === 'wounded' ? ['in hospital', 'hurt'] : s.reserve ? ['resting', 'soft'] : c.lead === s.id ? ['has the whistle', 'brass'] : s.battles ? [count(s.kills, 'kill'), ''] : ['new', 'soft']
+const by = (a, b) => (a.status === 'wounded') - (b.status === 'wounded') || b.rank - a.rank || b.xp - a.xp
 function render() {
   const r = root()
   r.className = 'screen ' + tab
@@ -79,30 +88,25 @@ function render() {
       button(name, () => {
         tab = id
         who = null
-        pose()
+        go.gun(id === 'stores' ? weaponIndex(shelf) : null)
         render()
       }, { on: tab === id }),
     )
   top.append(nav, el('b', money(c.money), 'money'))
-  const touch = el('div', '', 'touch')
-  touch.onpointerup = (e) => {
-    if (tab !== 'company' && tab !== 'recruits') return
-    const hit = parade?.at(e.clientX, e.clientY)
-    if (hit === undefined && who === null) return
-    choose(hit === who || hit === undefined ? null : hit)
-  }
   const sheet = el('aside', '', 'sheet')
-  r.append(touch, top, sheet)
+  r.append(top, sheet)
+  if (tab === 'company') r.append(roll([...c.roster].sort(by), state))
+  if (tab === 'recruits') r.append(roll(c.recruits, (s) => [money(s.price), 'brass']))
   if (tab === 'company') who === null ? orders(sheet) : man(sheet)
   else if (tab === 'stores') stores(sheet)
   else if (tab === 'recruits') recruits(sheet)
   else papers(r, sheet)
 }
 function choose(id) {
+  const at = root().querySelector('.roll')?.scrollTop
   who = id
-  if (id === null) parade?.group()
-  else parade?.face(id)
   render()
+  if (at) root().querySelector('.roll').scrollTop = at
 }
 
 // --- the next attack
@@ -119,7 +123,7 @@ function orders(sheet) {
       currentPlan(c)
       save()
       go.plan(c)
-    }, { kind: 'primary', off: !ready }),
+    }, { kind: 'primary last', off: !ready }),
     button('Leave', go.leave, { kind: 'plain' }),
   )
 }
@@ -183,7 +187,6 @@ function man(sheet) {
         currentPlan(c)
         save()
         who = null
-        pose()
         render()
       }),
     )
@@ -192,11 +195,7 @@ function man(sheet) {
 function changed() {
   save()
   const keep = root().querySelector('.sheet').scrollTop
-  if (parade && tab === 'company') {
-    parade.company(line_up(), lastLoss(), false)
-    parade.face(who)
-  }
-  render()
+  choose(who)
   root().querySelector('.sheet').scrollTop = keep
 }
 
@@ -210,7 +209,7 @@ function stores(sheet) {
   for (const g of weapons.filter((v) => v.price)) {
     const b = button('', () => {
       shelf = g.id
-      parade?.gun(weaponIndex(g.id))
+      go.gun(weaponIndex(g.id))
       const at = root().querySelector('.sheet').scrollTop
       render()
       root().querySelector('.sheet').scrollTop = at
@@ -247,12 +246,7 @@ function recruits(sheet) {
   }
   const s = c.recruits.find((r) => r.id === who)
   if (!s) {
-    sheet.append(el('h2', cap(count(c.recruits.length, 'volunteer'))), el('p', 'They came up from the depot last night. Tap a man to talk to him.'))
-    for (const r of c.recruits) {
-      const b = button('', () => choose(r.id), { kind: 'item' })
-      b.append(el('span', r.name), el('b', money(r.price)))
-      sheet.append(b)
-    }
+    sheet.append(el('h2', cap(count(c.recruits.length, 'volunteer'))), el('p', 'They came up from the depot last night. Most are fresh drafts. Now and then an older corporal walks in from the hospital and asks for better pay.'))
     return
   }
   sheet.append(
@@ -268,7 +262,6 @@ function recruits(sheet) {
       currentPlan(c)
       save()
       who = null
-      pose()
       render()
     }, { kind: 'primary', off: c.money < s.price || c.roster.length >= 40 }),
     button('Back', () => choose(null), { kind: 'plain' }),
@@ -299,7 +292,6 @@ function papers(r, sheet) {
       save()
       tab = 'company'
       who = null
-      pose()
       render()
       intro()
     }),
@@ -322,7 +314,6 @@ function result(s) {
   save()
   tab = 'company'
   who = null
-  pose()
   render()
   const m = $('#modal')
   const list = el('div', '', 'names')
@@ -344,7 +335,7 @@ function result(s) {
   if (report.replacements) list.append(el('p', 'The depot has sent ' + count(report.replacements, 'conscript') + ' to keep the company alive.'))
   dialog(
     el('h2', s.retreat ? 'We fell back' : heading(s)),
-    el('p', report.fallen.length ? cap(count(report.fallen.length, 'man', 'men')) + ' will not be in the next photograph.' : 'Everyone is accounted for.'),
+    el('p', report.fallen.length ? cap(count(report.fallen.length, 'man', 'men')) + ' will not answer the next roll call.' : 'Everyone is accounted for.'),
     list,
     line('Paid', money(report.pay.total)),
     button('Back to the company', () => m.close(), { kind: 'primary' }),
@@ -354,8 +345,7 @@ function result(s) {
 export const hub = {
   campaign: c,
   save,
-  open(p, routes) {
-    parade = p
+  open(routes) {
     go = routes
     who = null
     tab = 'company'
@@ -364,12 +354,10 @@ export const hub = {
       c = hub.campaign = newCampaign()
       save()
     }
-    pose()
     render()
     if (fresh) intro()
   },
-  debrief(p, s, routes) {
-    parade = p
+  debrief(s, routes) {
     go = routes
     result(s)
   },

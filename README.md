@@ -4,11 +4,13 @@
 
 [Campaign story](LORE.md) · [Working notes for the cellar](docs/cellar/README.md) · [Compare devices offline](docs/benchmark.html)
 
-![The hall under the mill](docs/v110/hall.webp)
+![The front page, with the two games](docs/v120/title.webp)
 
 ## Zombies: the mill cellar
 
 You go down alone, in first person, with a revolver, six rounds in it and a lamp that eats its battery. Under the mill is a closed hospital: a ward, a wash room, a theatre, a morgue, a chapel, stores, a boiler room, cells. What was done there was done to the patients, and they have not stopped.
+
+![The hall under the mill](docs/v110/hall.webp)
 
 | | |
 | --- | --- |
@@ -65,9 +67,9 @@ The shoulder camera sits close. You have a compass, a point to reach, and your e
 
 ## The campaign
 
-![Five men of the company, with the next mission](docs/v101/company.webp)
+![The roll of the company, with the next mission](docs/v120/company.webp)
 
-You start with five riflemen and 150 francs. The company stands in front of you between missions, each man carrying the gun and kit you gave him. Stores sells sixteen weapons, Recruits brings a few volunteers after each battle, and Papers holds the story and the names of the dead.
+You start with five riflemen and 150 francs. Between missions you have the roll in front of you: rank, duty, gun and record of every man, and who is in hospital. Stores sells sixteen weapons, Recruits brings a few volunteers after each battle, and Papers holds the story and the names of the dead.
 
 Eight missions, each fought differently: hold the flag at First Light, keep the quarry, take the relay, go round to the mill, two flags against Nordlicht, everyone at once for the Russian, two flags again in the Counterstroke, and a raid for the key to the cellar. After that the line has to be held for as long as you can.
 

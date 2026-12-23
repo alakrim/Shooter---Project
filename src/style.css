@@ -123,10 +123,9 @@ button.plain {
   display: flex;
   flex-direction: column;
   padding: 16px var(--right) 14px calc(var(--left) + 10px);
-  background: #060809;
 }
 #scene {
-  position: absolute;
+  position: fixed;
   inset: 0;
   width: 100%;
   height: 100%;
@@ -255,6 +254,11 @@ button.plain {
 .sheet .fill {
   flex: 1 0 4px;
 }
+.sheet .last {
+  position: sticky;
+  bottom: 0;
+  box-shadow: 0 0 0 6px var(--night);
+}
 .sheet .stay {
   position: sticky;
   bottom: -16px;
@@ -362,8 +366,7 @@ button.plain {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 18px 26px var(--left);
-  background: linear-gradient(#141d27cc, #141d2700);
+  padding: 12px 18px 12px var(--left);
 }
 #hub nav {
   display: flex;
@@ -386,7 +389,96 @@ button.plain {
 #hub.papers header {
   right: 0;
   z-index: 1;
-  padding-bottom: 12px;
+}
+#hub.stores header {
+  padding-bottom: 26px;
+  background: linear-gradient(#141d27e6, #141d2700);
+}
+#hub:not(.stores)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #0b1117a6;
+}
+/* the roll: a card for every man */
+.roll {
+  position: absolute;
+  inset: 70px calc(var(--sheet) + var(--right) + 16px) 0 var(--left);
+  padding-bottom: 18px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  align-content: start;
+  gap: 8px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-width: none;
+}
+.card {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  min-height: 72px;
+  padding: 0 12px 0 0;
+  background: #17222de0;
+  text-align: left;
+}
+.card i {
+  display: grid;
+  place-items: center;
+  width: 50px;
+  flex: none;
+  color: var(--brass);
+  background: #0b11178c;
+  border-radius: 3px 0 0 3px;
+}
+.card svg {
+  width: 28px;
+  height: 28px;
+}
+.card div {
+  flex: 1;
+  min-width: 0;
+  align-self: center;
+  display: grid;
+  gap: 2px;
+}
+.card p {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+}
+.card b,
+.card span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.card span {
+  font-size: 13.5px;
+  color: var(--dim);
+}
+.card em {
+  font-style: normal;
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+.card em.soft {
+  color: var(--dim);
+}
+.card em.brass {
+  color: var(--brass);
+}
+.card em.hurt {
+  color: #f0c08a;
+}
+.card[aria-pressed='true'] span,
+.card[aria-pressed='true'] em {
+  color: #3c4a57;
+}
+.card[aria-pressed='true'] i {
+  color: var(--chalk);
   background: var(--night);
 }
 .item {
@@ -438,7 +530,6 @@ article.papers {
   padding: 12px var(--right) 40px var(--left);
   overflow: auto;
   touch-action: pan-y;
-  background: var(--night);
   columns: 340px;
   column-gap: 44px;
 }

@@ -19,6 +19,13 @@ Object.assign(shapes, {
   gear: '!M16 11a5 5 0 1 0 .01 0M16 3v4m0 18v4M3 16h4m18 0h4M6.8 6.8l2.9 2.9m12.6 12.6 2.9 2.9M25.2 6.8l-2.9 2.9M9.7 22.3l-2.9 2.9',
   bolt: 'M18 3L7 18h8l-2 11 12-16h-8z',
 })
+// Three angles are the most an arm holds. Above that comes a bar, then two.
+export function chevrons(rank) {
+  const n = Math.min(3, rank),
+    bars = rank === 0 ? 1 : Math.max(0, rank - 3)
+  const d = Array.from({ length: n }, (_, i) => `M5 ${13 + i * 6}l11-7 11 7`).join('') + Array.from({ length: bars }, (_, i) => `M${rank ? 6 : 10} ${rank ? 29 - i * 5 + (bars > 1 ? 0 : -2) : 16}h${rank ? 20 : 12}`).join('')
+  return '<svg aria-hidden="true" viewBox="0 0 32 32"><path fill="none" stroke="currentColor" stroke-width="2.8" d="' + d + '"/></svg>'
+}
 export function icon(name) {
   const d = shapes[name]
   const style = d.startsWith('!')
