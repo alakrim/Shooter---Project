@@ -244,7 +244,7 @@ async function battle() {
     b = battleLine((m) => mine.send({ k: 'battle', m }), lead ? plan : null, size)
   const began = (msg) => {
     shut()
-    games.battle(msg, b, mine.done)
+    games.battle(msg, b, mine)
   }
   const both = () => lead && their && own && began(b.begin())
   mine.listen({

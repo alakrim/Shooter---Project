@@ -172,7 +172,8 @@ function exit() {
 }
 export const onLeave = (action) => (leaving = action)
 // The other one has gone back to the room, so this one goes as well.
-export const quit = () => active && exit()
+// Unless it is over: then he may read the report to its end.
+export const quit = () => active && s.winner === -1 && exit()
 function pause() {
   if (!active || paused) return
   cancelAnimationFrame(raf)
@@ -201,7 +202,7 @@ function pause() {
     el(
       'p',
       kind() === 'pad'
-        ? t('Left stick walks, press it to run. {rt} fires, {lt} aims, {x} reloads, {b} crouches, {y} changes the soldier. {rb} throws a grenade, {lb} smoke. {back} opens the map.', Object.fromEntries(['rt', 'lt', 'x', 'b', 'y', 'rb', 'lb', 'back'].map((n) => [n, pad.letter(n)])))
+        ? t('Left stick walks, press it to run. {rt} fires, {lt} aims, {x} reloads, {b} crouches, {y} changes the soldier. {rb} throws a grenade, {lb} smoke.', Object.fromEntries(['rt', 'lt', 'x', 'b', 'y', 'rb', 'lb'].map((n) => [n, pad.letter(n)]))) + (net ? '' : ' ' + t('{back} opens the map.', { back: pad.letter('back') }))
         : kind() === 'glass'
         ? t('Left thumb walks, push it all the way up to run. Right thumb looks. Hold the red button to fire and slide on it to follow a target.')
         : t('W A S D to walk, Shift to run, mouse to look and fire, right click to aim. C crouches, R reloads, F throws a grenade, G smoke, M opens the map.'),
@@ -246,12 +247,13 @@ function end() {
   modal.append(choice)
   if (!modal.open) modal.showModal()
 }
-modal.oncancel = (e) => {
+// Added, not set: the room for two uses the same dialog and clears what it set.
+modal.addEventListener('cancel', (e) => {
   if (!active) return
   e.preventDefault()
   if (s.winner === -1) resume()
   else exit()
-}
+})
 // Android generates a compatibility click only for the primary touch.
 // Dispatch every pad on its own press. Keep keyboard and accessibility clicks.
 function press(id, action) {
@@ -496,7 +498,10 @@ function events(list) {
       continue
     }
     world.event(e, p, s.obstacles)
-    audio.event(e, p, input.yaw, s.obstacles, world.field.surface)
+    // On one screen the loudspeaker is shared: what is nearer to the other one
+    // sounds in his half.
+    const o = net?.one && ally >= 0 && ally !== p.id && s.units[ally]
+    if (!o || e.x === undefined || distance(e, o) > distance(e, p) || (net.lead && distance(e, o) === distance(e, p))) audio.event(e, p, input.yaw, s.obstacles, world.field.surface)
     if (e.kind === 'hit') {
       if (e.by === p.id) {
         hit = e.dead ? 0.36 : 0.17

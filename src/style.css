@@ -924,7 +924,20 @@ body:not(.touch) :is(#stick, .pad) {
   white-space: nowrap;
 }
 #modal.lobby {
-  gap: 8px;
+  gap: 7px;
+  padding-block: 12px;
+}
+/* half a screen is not high */
+@media (max-height: 340px) {
+  dialog {
+    padding: 10px 22px;
+  }
+  dialog[open] {
+    gap: 5px;
+  }
+  dialog button {
+    min-height: 38px;
+  }
 }
 #modal.lobby > .where {
   margin: 6px 0 -2px;
@@ -1204,6 +1217,10 @@ body.gamepad #live :is(#swap, #chart, #blow, #pause)::before {
   margin-right: 8px;
   font: 600 14px/1 'Libre Franklin', sans-serif;
   color: var(--brass);
+}
+body.gamepad #live #swap {
+  display: flex;
+  align-items: center;
 }
 body.gamepad #live #swap::before {
   content: var(--pad-y);

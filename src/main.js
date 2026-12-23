@@ -487,14 +487,14 @@ const together = {
     show(null)
   },
   cellar: ({ map, pair }) => below(map, pair),
-  battle(msg, socket, done) {
+  battle(msg, socket, { done, one, lead }) {
     audio.init()
     onLeave(() => {
       title()
       done()
     })
     screen('battle')
-    start(msg.start, { connection: { socket, msg } })
+    start(msg.start, { connection: { socket, msg, one, lead } })
   },
 }
 function meet(port) {
