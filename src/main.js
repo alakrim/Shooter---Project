@@ -485,6 +485,7 @@ const together = {
       title()
       done()
     })
+    screen('battle')
     start(msg.start, { connection: { socket, msg } })
   },
 }
