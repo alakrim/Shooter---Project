@@ -209,7 +209,7 @@ export function reachable(s) {
     const at = s.holes[id]
     if (at.boards < 5 && !s.dead.some((u) => u.hole === id && u.state === 'climb')) offer(h.x, h.z, { kind: 'nail', id, need: 0.85, text: 'Nail it shut' }, 1.45, 0.7)
   })
-  if (!s.power) offer(engine.x, engine.z, s.fuses < 3 ? { kind: 'none', need: 0, text: 'It needs ' + ['three fuses', 'two more fuses', 'one more fuse'][s.fuses] } : { kind: 'start', need: 4, text: 'Start the engine' }, 1.8)
+  if (!s.power) offer(engine.x, engine.z, s.fuses < 3 ? { kind: 'none', need: 0, text: ['It needs three fuses', 'It needs two more fuses', 'It needs one more fuse'][s.fuses] } : { kind: 'start', need: 4, text: 'Start the engine' }, 1.8)
   else if (s.tone) offer(machine.x, machine.z, { kind: 'stop', need: 5, text: 'Stop the machine' }, 1.8)
   if (s.power && s.lift !== 'coming') offer(cage.x, cage.z, s.lift === 'here' ? { kind: 'leave', need: 1.6, text: 'Go up' } : { kind: 'call', need: 0, text: 'Call the lift' }, 2)
   return best.it
@@ -424,7 +424,9 @@ function fire(s, input) {
   const tight = input.aim ? 0.35 : 1 + p.moving * 0.8
   const o = [p.x, eye, p.z]
   tell(s, 'shot', { gun: g.id, x: p.x, z: p.z })
-  loud(s, p.x, p.z, 22)
+  loud(s, p.x, p.z, a.flame ? 9 : a.horn ? 40 : 22)
+  if (a.flame) return burn(s, a)
+  if (a.horn) return blow(s, a)
   const struck = new Map()
   let any = false
   for (let k = 0; k < (a.pellets ?? 1); k++) {
@@ -449,6 +451,42 @@ function fire(s, input) {
   // Those who saw the flash and were not hit get out of the way.
   for (const u of s.dead) if (u.kind === 'dodger' && u.state === 'hunt' && u.calm <= 0 && distance(u, p) < 12 && s.rng() < 0.5) sidestep(s, u)
 }
+// Everybody in front of you as far as `reach`, and how far out of the middle.
+function before(s, reach) {
+  const p = s.p
+  return s.dead
+    .filter((u) => u.hp > 0 && !['dig', 'sleep'].includes(u.state))
+    .map((u) => ({ u, d: distance(u, p), off: abs(wrap(atan2(u.x - p.x, p.z - u.z) - p.yaw)) }))
+    .filter((v) => v.d < reach && (v.d < 0.7 || sees(p.x, p.z, v.u.x, v.u.z, s.doors)))
+}
+const from = (p, u, d) => [(u.x - p.x) / max(0.1, d), 0, (u.z - p.z) / max(0.1, d)]
+// Burning oil. It sticks, and it goes on when you have let go.
+function burn(s, a) {
+  let any = false
+  for (const { u, d, off } of before(s, a.flame)) {
+    if (off > 0.15 + 0.45 / max(0.6, d)) continue
+    any = true
+    u.fire = s.time + 3.2
+    wound(s, u, 'chest', a.damage * clamp(1.3 - d / a.flame, 0.35, 1), from(s.p, u, d), 'burn', [u.x, 1.2, u.z])
+  }
+  if (any) s.hits++
+}
+function smoulder(s, u) {
+  if (!(u.fire > s.time) || s.tick % 15) return
+  wound(s, u, 'chest', 6 + u.full * 0.035, [0, 0, 0], 'burn', [u.x, 1.1, u.z])
+}
+// The note, turned inside out. Whatever hears it from the front comes apart.
+function blow(s, a) {
+  let any = false
+  for (const { u, d, off } of before(s, a.horn)) {
+    if (off > 0.55 + 0.3 / max(0.6, d)) continue
+    any = true
+    const way = from(s.p, u, d)
+    wound(s, u, 'chest', a.damage * clamp(1.4 - d / a.horn, 0.35, 1), way, 'horn', [u.x, 1.25, u.z])
+    if (u.hp > 0 && u.kind !== 'matron') Object.assign(u, { state: 'reel', t: -0.5, y: 0, kx: way[0] * 6, kz: way[2] * 6 })
+  }
+  if (any) s.hits++
+}
 const beside = (s) =>
   s.dead.filter((u) => u.hp > 0 && !['dig', 'sleep'].includes(u.state) && u.high < 0.5 && distance(u, s.p) < club.reach && abs(wrap(atan2(u.x - s.p.x, s.p.z - u.z) - s.p.yaw)) < 0.8)
 export const inReach = (s) => beside(s).length > 0
@@ -469,6 +507,7 @@ export function advance(s, input = {}) {
     u.t += step
     u.cd = max(0, u.cd - step)
     u.calm = max(0, u.calm - step)
+    if (u.hp > 0 && u.fire) smoulder(s, u)
     if (u.hp > 0) think(s, u)
   }
   crowd(s)
@@ -1175,11 +1214,11 @@ function crowd(s) {
     }
   }
 }
-// What to do next, in one line.
+// What to do next, in one line: { text, …what goes into it }.
 export function purpose(s) {
-  if (s.lift === 'here') return 'The lift is here. Get out.'
-  if (s.lift === 'coming') return 'The lift comes in ' + max(1, Math.ceil(s.liftAt - s.time)) + ' s. Hold on.'
-  if (!s.power) return s.fuses < 3 ? (s.fuses ? 'Fuses ' + s.fuses + ' of 3' : 'Find three fuses for the engine') : 'Start the engine in the boiler room'
-  return s.tone ? 'Call the lift. Or stop the machine in the chapel' : 'Call the lift'
+  if (s.lift === 'here') return { text: 'The lift is here. Get out.' }
+  if (s.lift === 'coming') return { text: 'The lift comes in {n} s. Hold on.', n: max(1, Math.ceil(s.liftAt - s.time)) }
+  if (!s.power) return s.fuses >= 3 ? { text: 'Start the engine in the boiler room' } : s.fuses ? { text: 'Fuses {n} of 3', n: s.fuses } : { text: 'Find three fuses for the engine' }
+  return { text: s.tone ? 'Call the lift. Or stop the machine in the chapel' : 'Call the lift' }
 }
 export { limit, far, sqrt }

@@ -10,7 +10,7 @@ export const arms = {
   lewis: { name: 'Lewis gun', damage: 58, magazine: 47, spare: 141, every: 0.115, reload: 4.2, spread: 0.028, kick: 0.022, through: 2, found: 47, heavy: 0.82 },
   // Only the hatch has these.
   flame: { name: 'Wex flame thrower', damage: 26, magazine: 100, spare: 200, every: 0.1, reload: 4.6, spread: 0, kick: 0.002, through: 99, found: 100, heavy: 0.84, flame: 6.4 },
-  horn: { name: 'horn', damage: 900, magazine: 1, spare: 9, every: 1.1, reload: 3.2, spread: 0, kick: 0.06, through: 99, found: 4, single: true, heavy: 0.9, horn: 11 },
+  horn: { name: 'Horn', damage: 900, magazine: 1, spare: 9, every: 1.1, reload: 3.2, spread: 0, kick: 0.06, through: 99, found: 4, single: true, heavy: 0.9, horn: 11 },
 }
 // What the bench in the laboratory makes of a gun.
 const tuned = Object.fromEntries(
@@ -20,9 +20,6 @@ const tuned = Object.fromEntries(
   ]),
 )
 export const stats = (g) => (g.tuned ? tuned : arms)[g.id]
-// In the middle of a sentence, and at the start of one.
-export const called = (id, first = false) => {
-  const n = arms[id].name.replace(/^(Trench|Revolver)/, (v) => v.toLowerCase())
-  return first ? n[0].toUpperCase() + n.slice(1) : n
-}
+// In the middle of a sentence, whole, because other languages bend the article.
+export const called = (id) => 'the ' + arms[id].name.replace(/^(Trench|Revolver|Horn)/, (v) => v.toLowerCase())
 export const club = { damage: 60, reach: 1.45, every: 0.8, lands: 0.16 }

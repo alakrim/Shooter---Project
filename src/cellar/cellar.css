@@ -122,16 +122,83 @@
 #cellar .round svg {
   transform-origin: left top;
 }
-#cellar .goal {
+#cellar .lines {
   position: absolute;
   left: var(--left);
   top: 52px;
   max-width: 34vw;
+  pointer-events: none;
+}
+#cellar .job {
+  margin-top: 5px;
+  font-size: 14px;
+  color: var(--brass);
+}
+/* What the Bureau owes you. Brass, like everything that is money. */
+#cellar .purse {
+  position: absolute;
+  right: calc(var(--right) + 52px);
+  top: 17px;
+  text-align: right;
+  pointer-events: none;
+}
+#cellar .purse b {
+  font: 700 21px/1.1 Besley, serif;
+  color: var(--brass);
+  font-variant-numeric: tabular-nums;
+}
+#cellar .ticks {
+  position: absolute;
+  right: calc(100% + 12px);
+  top: 3px;
+  display: grid;
+  justify-items: end;
+}
+#cellar .ticks i {
+  grid-area: 1 / 1;
+  font: 600 15px/1.2 'Libre Franklin', sans-serif;
+  color: var(--chalk);
+  animation: tick 1.1s ease-out forwards;
+}
+#cellar .ticks i.out {
+  color: #ff8b78;
+}
+@keyframes tick {
+  0% {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  15%,
+  50% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-9px);
+  }
+}
+#cellar .luck {
+  margin-top: 3px;
+  font-size: 14px;
+  color: var(--chalk);
+}
+#cellar .drunk {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-top: 5px;
+}
+#cellar .drunk svg {
+  height: 20px;
+  fill: #e0b25a2e;
+  stroke: var(--brass);
+  stroke-width: 1.4;
+}
+#cellar .goal {
   font-size: 14px;
   color: #dfe5e4;
   opacity: 0.62;
   transition: opacity 1.2s;
-  pointer-events: none;
 }
 #cellar .goal.new {
   opacity: 1;
@@ -259,9 +326,10 @@
   left: 50%;
   bottom: 27%;
   transform: translateX(-50%);
+  align-content: center;
   min-width: 132px;
-  height: 48px;
-  padding: 0 20px;
+  min-height: 48px;
+  padding: 7px 20px;
   border-radius: 3px;
   background: #0a0f13a6;
   font-weight: 600;
@@ -276,6 +344,16 @@
 }
 #cellar .act span {
   position: relative;
+  max-width: 280px;
+}
+#cellar .act em {
+  position: relative;
+  margin-top: 3px;
+  font: 600 14px/1 'Libre Franklin', sans-serif;
+  color: var(--brass);
+}
+#cellar .act em:empty {
+  display: none;
 }
 #cellar .act.mere {
   background: none;

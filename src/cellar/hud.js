@@ -1,13 +1,15 @@
 import { el } from '../ui.js'
 import { icon } from '../icons.js'
-import { arms } from './arms.js'
+import { t } from '../words.js'
+import { called, stats } from './arms.js'
 import { purpose } from './sim.js'
 import './cellar.css'
 
 // The little that is on screen down there. Rounds are chalk strokes on the
 // wall of the picture, everything else is a word or a number you need now.
-const numbers = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve']
-const said = (n) => numbers[n] ?? String(n)
+// A line of the rules in the player's own language: { text, gun, at, n }.
+export const phrase = (v) => t(v.text, { gun: v.gun && t(called(v.gun)), room: v.at && t(v.at), n: v.n })
+const bottle = '<svg viewBox="0 0 12 26"><path d="M4.5 1h3v6c0 2.4 3 2.6 3 6v10.5a1.5 1.5 0 0 1-1.5 1.5h-6A1.5 1.5 0 0 1 1.5 23.5V13c0-3.4 3-3.6 3-6z"/></svg>'
 
 // Strokes in fives, the way a man on guard counts nights.
 export function tally(n) {
@@ -24,7 +26,7 @@ export function tally(n) {
       x += 10
     }
   }
-  return '<svg viewBox="0 0 ' + x + ' 34" style="width:' + (x / 34).toFixed(2) + 'em" role="img" aria-label="Round ' + n + '"><path d="' + d + '"/></svg>'
+  return '<svg viewBox="0 0 ' + x + ' 34" style="width:' + (x / 34).toFixed(2) + 'em" role="img" aria-label="' + t('Round {n}', { n }) + '"><path d="' + d + '"/></svg>'
 }
 
 export function createHud() {
@@ -32,22 +34,25 @@ export function createHud() {
   root.id = 'cellar'
   root.innerHTML =
     '<div class="field"></div><div class="mark"></div><div class="from"></div>' +
-    '<div class="round"></div><p class="goal"></p><p class="say" role="status"></p>' +
-    '<button class="pause" aria-label="Pause">' + icon('pause') + '</button>' +
+    '<div class="round"></div><div class="lines"><p class="goal"></p><p class="job"></p></div><p class="say" role="status"></p>' +
+    '<div class="purse"><b></b><span class="ticks"></span><p class="luck"></p><p class="drunk"></p></div>' +
+    '<button class="pause" aria-label="' + t('Pause') + '">' + icon('pause') + '</button>' +
     '<div class="stick"><i></i></div>' +
-    '<button class="lamp" aria-label="Lamp">' + icon('lamp') + '<svg class="arc" viewBox="0 0 36 36"><circle cx="18" cy="18" r="16.4" pathLength="100"/></svg><b></b></button>' +
-    '<button class="act"><i></i><span></span></button>' +
-    '<button class="dress" aria-label="Use a dressing">' + icon('dressing') + '<b></b></button>' +
-    '<button class="other" aria-label="Change weapon">' + icon('other') + '</button>' +
-    '<button class="aim" aria-label="Aim">' + icon('scope') + '</button>' +
-    '<button class="fire" aria-label="Fire">' + icon('bullet') + '</button>' +
-    '<button class="reload" aria-label="Reload"><b></b></button>'
+    '<button class="lamp" aria-label="' + t('Lamp') + '">' + icon('lamp') + '<svg class="arc" viewBox="0 0 36 36"><circle cx="18" cy="18" r="16.4" pathLength="100"/></svg><b></b></button>' +
+    '<button class="act"><i></i><span></span><em></em></button>' +
+    '<button class="dress" aria-label="' + t('Use a dressing') + '">' + icon('dressing') + '<b></b></button>' +
+    '<button class="other" aria-label="' + t('Change weapon') + '">' + icon('other') + '</button>' +
+    '<button class="aim" aria-label="' + t('Aim') + '">' + icon('scope') + '</button>' +
+    '<button class="fire" aria-label="' + t('Fire') + '">' + icon('bullet') + '</button>' +
+    '<button class="reload" aria-label="' + t('Reload') + '"><b></b></button>'
   document.body.insertBefore(root, document.querySelector('#modal'))
   const q = (n) => root.querySelector('.' + n)
-  const n = Object.fromEntries(['mark', 'from', 'round', 'goal', 'say', 'lamp', 'act', 'dress', 'other', 'aim', 'fire', 'reload'].map((k) => [k, q(k)]))
+  const n = Object.fromEntries(['mark', 'from', 'round', 'goal', 'job', 'luck', 'drunk', 'ticks', 'say', 'lamp', 'act', 'dress', 'other', 'aim', 'fire', 'reload'].map((k) => [k, q(k)]))
   const arc = q('arc circle'),
     bar = q('act i'),
-    word = q('act span')
+    word = q('act span'),
+    price = q('act em'),
+    money = q('purse b')
   const was = {}
   // Touch the page only when something is different.
   const set = (key, value, apply) => {
@@ -72,17 +77,17 @@ export function createHud() {
     show(s, c, now) {
       const p = s.p,
         g = p.guns[p.slot],
-        a = arms[g.id]
+        a = stats(g)
       if (now > sayTill) {
         const next = queue.shift()
-        set('say', next?.[0] ?? '', (t) => {
-          n.say.textContent = t
-          n.say.classList.toggle('on', !!t)
+        set('say', next?.[0] ?? '', (v) => {
+          n.say.textContent = v
+          n.say.classList.toggle('on', !!v)
         })
         sayTill = next ? now + next[1] : 0
       }
-      set('goal', purpose(s), (t) => {
-        n.goal.textContent = t
+      set('goal', phrase(purpose(s)), (v) => {
+        n.goal.textContent = v
         n.goal.classList.add('new')
         goalTill = now + 5
       })
@@ -90,21 +95,26 @@ export function createHud() {
         goalTill = 0
         n.goal.classList.remove('new')
       }
+      const j = s.shop.job
+      set('job', j ? phrase({ text: j.line, at: j.at }) + (j.need > 1 ? '  ' + Math.floor(j.got) + ' / ' + j.need + j.unit : '') : '', (v) => (n.job.textContent = v))
+      set('money', p.money, (v) => (money.textContent = v + ' fr'))
+      const left = (till) => Math.ceil(till - s.time)
+      set('luck', [left(s.shop.double) > 0 && t('Double pay') + ' ' + left(s.shop.double), left(s.shop.brandy) > 0 && t('Brandy') + ' ' + left(s.shop.brandy)].filter(Boolean).join('   '), (v) => (n.luck.textContent = v))
+      set('drunk', Object.keys(p.tonics).length, (v) => (n.drunk.innerHTML = bottle.repeat(v)))
       const it = s.over ? null : s.offer
-      set('offer', it ? it.kind + it.text : '', () => {
+      set('offer', it ? it.kind + it.text + it.gun + it.price + (it.short ?? '') : '', () => {
         n.act.hidden = !it
         if (!it) return
-        word.textContent = it.text
+        word.textContent = phrase(it) + (it.does ? '. ' + t(it.does) : '')
+        price.textContent = it.price ? it.price + ' fr' + (it.short ? ', ' + t('{n} short', { n: it.short }) : '') : ''
         n.act.classList.toggle('mere', it.kind === 'none')
       })
       const k = p.act ? (p.act.kind === 'pry' ? 1 - s.doors[p.act.id].barred / p.act.need : p.act.t / p.act.need) : 0
       set('work', Math.round(Math.max(0, Math.min(1, k)) * 60), (v) => (bar.style.transform = 'scaleX(' + v / 60 + ')'))
-      set('ammo', g.ammo + ' · ' + g.spare, (t) => {
-        n.reload.firstChild.textContent = t
-      })
+      set('ammo', g.ammo + ' · ' + g.spare, (v) => (n.reload.firstChild.textContent = v))
       n.reload.classList.toggle('low', g.ammo <= a.magazine * 0.34)
       n.reload.classList.toggle('busy', p.load > 0)
-      set('dress', p.hp < 95 && p.dressings ? p.dressings : 0, (v) => {
+      set('dress', p.hp < p.full - 5 && p.dressings ? p.dressings : 0, (v) => {
         n.dress.hidden = !v
         n.dress.lastChild.textContent = v > 1 ? v : ''
       })
@@ -133,14 +143,23 @@ export function createHud() {
       void n.round.offsetWidth
       n.round.classList.add('fresh')
     },
+    // What came in or went out, one after the other under the purse.
+    tick(amount) {
+      const v = el('i', (amount > 0 ? '+' : '−') + Math.abs(amount))
+      v.classList.toggle('out', amount < 0)
+      v.onanimationend = () => v.remove()
+      n.ticks.append(v)
+      if (n.ticks.children.length > 6) n.ticks.firstChild.remove()
+    },
     found(e, s) {
       const w = {
-        fuse: () => (s.fuses < 3 ? 'A fuse. ' + (3 - s.fuses === 1 ? 'One more.' : 'Two more.') : 'The third fuse. The engine is in the boiler room.'),
-        rounds: () => said(arms[e.gun].found) + ' rounds for the ' + arms[e.gun].name.replace(/^(Trench|Lewis|Revolver)/, (v) => v.toLowerCase()).replace('lewis', 'Lewis') + '.',
-        dressing: () => 'A clean dressing.',
-        cell: () => 'A cell for the lamp.',
-        rat: () => 'Only a rat.',
-        nothing: () => 'Nothing.',
+        fuse: () => t(['A fuse. Two more.', 'A fuse. One more.', 'The third fuse. The engine is in the boiler room.'][s.fuses - 1]),
+        rounds: () => t('{n} cartridges for {gun}.', { n: stats(s.p.guns.find((g) => g.id === e.gun)).found, gun: t(called(e.gun)) }),
+        dressing: () => t('A clean dressing.'),
+        cell: () => t('A cell for the lamp.'),
+        coins: () => t('A pay packet. The name has been cut out.'),
+        rat: () => t('Only a rat.'),
+        nothing: () => t('Nothing.'),
       }[e.item]
       if (w) hud.say(w())
     },
@@ -148,7 +167,7 @@ export function createHud() {
       for (const k in was) delete was[k]
       queue.length = 0
       sayTill = goalTill = 0
-      n.round.innerHTML = ''
+      n.round.innerHTML = n.ticks.innerHTML = ''
       n.act.hidden = n.dress.hidden = n.other.hidden = true
     },
     dispose() {

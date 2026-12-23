@@ -17,4 +17,6 @@ export function keep(change) {
     // No storage, no record.
   }
 }
-export const records = () => ({ round: kept.round ?? 0, killed: kept.killed ?? 0 })
+// Nights from before there was more than one place.
+if (kept.round && !kept.best) keep({ best: { mill: { round: kept.round, killed: kept.killed, out: kept.out } } })
+export const records = () => ({ round: Math.max(0, ...Object.values(kept.best ?? {}).map((b) => b.round ?? 0)) })

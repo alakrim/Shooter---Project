@@ -2,10 +2,12 @@ import { $, button, dialog, el, remember, settings, sure } from '../ui.js'
 import { show, stageRenderer } from '../stage.js'
 import { advance, create, distance, step } from './sim.js'
 import { notes } from './notes.js'
-import { use } from './plan.js'
+import { map as here, phones, roomOf, use } from './plan.js'
+import { t } from '../words.js'
+import { bottles } from './trade.js'
 import { createView } from './view.js'
 import { createControls, touch } from './controls.js'
-import { createHud, tally } from './hud.js'
+import { createHud, phrase, tally } from './hud.js'
 import { createSound } from './sound.js'
 import { audio } from '../sound.js'
 import { keep, kept } from './kept.js'
@@ -60,25 +62,23 @@ export async function cellar({ leave, map = 'mill' }) {
     veil.style.opacity = on ? 1 : 0
   }
 
+  const best = () => kept.best?.[here.id] ?? {}
   // --- before
   const bar = el('i')
   function above() {
     phase = 'above'
     page.hidden = false
-    const best = kept.round
-      ? 'Best so far: ' + (kept.out ? 'you came back up. ' : '') + 'Round ' + kept.round + ', ' + kept.killed + ' put down.'
-      : 'Better with headphones.'
-    const go = button('Go down', begin, { kind: 'primary', off: !view })
+    const own = best()
+    const go = button(t('Go down'), begin, { kind: 'primary', off: !view })
     const load = el('div', '', 'load')
     load.append(bar)
     load.hidden = !!view
     const row = el('div', '', 'row')
-    row.append(go, button('Back', out, { kind: 'plain' }))
+    row.append(go, button(t('Back'), out, { kind: 'plain' }))
     page.replaceChildren(
-      el('h1', 'The mill cellar'),
-      el('p', 'Eighty-one volunteers walked down there. Somebody nailed the drains shut and sent the lift key up without them.'),
-      el('p', 'Find three fuses, start the engine, call the lift. They come in rounds, and every round is worse. You see what your lamp sees.'),
-      el('p', best, 'soft'),
+      el('h1', t(here.name)),
+      ...here.about.map((v) => el('p', t(v))),
+      el('p', own.round ? (own.out ? t('Best so far: you came back up. Round {n}, {k} put down.', { n: own.round, k: own.killed }) : t('Best so far: round {n}, {k} put down.', { n: own.round, k: own.killed })) : t('Better with headphones.'), 'soft'),
       load,
       row,
     )
@@ -95,7 +95,7 @@ export async function cellar({ leave, map = 'mill' }) {
   function idle() {
     s = create(11)
     view.clear()
-    Object.assign(s.p, { x: -12.2, z: 7.25, yaw: 1.3 })
+    Object.assign(s.p, here.seat)
     Object.assign(look, { yaw: s.p.yaw, pitch: -0.05, x: s.p.x, z: s.p.z, bob: 0 })
     clock = 1
   }
@@ -104,9 +104,9 @@ export async function cellar({ leave, map = 'mill' }) {
     const n = Math.floor(clock / 9),
       t = clock % 9
     s.p.dark = n && t < 0.34 ? 0.2 : 0
-    const x = n && t > 0.2 ? [null, -3.6, null, -6.4, null, -8.9][n % 6] : null
+    const x = n && t > 0.2 ? [null, 8.6, null, 5.8, null, 3.3][n % 6] : null
     if (x === null) s.nine = null
-    else s.nine ??= { kind: 'nine', id: -9, hp: 1, gone: 0, high: 0, look: 0, seed: 0.37, x, y: 0, z: 6.9, yaw: -Math.PI / 2, pace: 0, t: 0, seen: 0, told: true, state: 'stand' }
+    else s.nine ??= { kind: 'nine', id: -9, hp: 1, gone: 0, high: 0, look: 0, seed: 0.37, x: here.seat.x + Math.sin(here.seat.yaw) * x, y: 0, z: here.seat.z - Math.cos(here.seat.yaw) * x, yaw: here.seat.yaw + Math.PI, pace: 0, t: 0, seen: 0, told: true, state: 'stand' }
   }
 
   try {
@@ -114,7 +114,7 @@ export async function cellar({ leave, map = 'mill' }) {
     await load()
   } catch (error) {
     console.error(error)
-    page.append(el('p', 'The cellar could not be loaded. ' + error.message))
+    page.append(el('p', t('The cellar could not be loaded.') + ' ' + error.message))
     return
   }
   if (!page.isConnected) {
@@ -238,9 +238,58 @@ export async function cellar({ leave, map = 'mill' }) {
         break
       case 'take':
         controls.aim = false
+        hud.say(phrase({ text: { flame: 'The flame thrower. It burns what it touches.', horn: 'A horn. Nobody has written down what it does.' }[e.gun] ?? 'Now you have {gun}.', gun: e.gun }))
+        break
+      case 'pay':
+        hud.tick(e.amount)
+        break
+      case 'spend':
+        hud.tick(-e.amount)
+        if (!kept.coin) {
+          keep({ coin: true })
+          hud.say(t('The coins roll down behind the wall. You do not hear them land.'), 4)
+        }
+        break
+      case 'drink':
+        hud.say(t(bottles[e.what].name) + '. ' + t(bottles[e.what].does) + '.')
+        break
+      case 'again':
+        hud.say(t('Not yet. You get up once more.'), 3)
+        break
+      case 'tune':
+        view.jolt.vy -= 0.3
+        hud.say(t('Your name is stamped into it. You have not told anybody your name.'), 4)
+        break
+      case 'hatch':
+        if (e.how === 'opens' && e.item === 'nothing') hud.say(t('Nothing. The tray is still warm.'))
+        if (e.how === 'opens' && e.item === 'rope') hud.say(t('The rope has snapped. The money comes back.'), 3)
+        if (e.how === 'hand') {
+          view.jolt.vx += 1.6
+          navigator.vibrate?.(120)
+          hud.say(t('Somebody down there wanted to know if you are real.'), 3.5)
+        }
+        if (e.how === 'moves') hud.tell(['', 1], [t('A bell, further away. The lantern burns {room} now.', { room: t(roomOf[e.room].at) }), 4])
+        break
+      case 'phone':
+        if (e.how === 'rings') hud.say(t('A telephone rings {room}.', { room: t(roomOf[phones[e.id].room].at) }), 4)
+        if (e.how === 'stops') hud.say(t('It has stopped ringing.'))
+        if (e.how === 'answer') hud.say('“' + phrase({ text: e.say, at: e.at }) + '”', 5)
+        if (e.how === 'nobody')
+          hud.say(t(['Nobody. A coin, still rolling.', 'Your own voice, from yesterday.', 'Nobody. Somebody lays the receiver down very carefully.', 'It counts, in a child’s voice. It is at eighty-two.'][e.n]), 5)
+        break
+      case 'job':
+        if (e.how === 'done') hud.say(t('The Bureau pays {n} francs.', { n: e.pay }))
+        if (e.how === 'lost') hud.say(t('A scratch. The Bureau has rung off.'))
+        if (e.how === 'turned') hud.say(t('You turned round. From the beginning.'))
+        break
+      case 'file':
+        hud.say(t('It is thinner than it was a moment ago.'), 3)
+        break
+      case 'drop':
+        if (e.how === 'taken') hud.say(t({ cartridges: 'Cartridges, as many as you can carry.', pay: 'Pay day. Everything counts twice.', brandy: 'Brandy. For a while they go down like wheat.', kit: 'A surgeon’s kit. You are whole again.' }[e.what]))
         break
       case 'shot': {
-        const kick = { revolver: 1, trenchgun: 2.1, berthier: 1.8, mp18: 0.42, chauchat: 0.9, lewis: 0.55 }[e.gun]
+        const kick = { revolver: 1, trenchgun: 2.1, berthier: 1.8, mauser: 0.8, mp18: 0.42, chauchat: 0.9, lewis: 0.55, flame: 0.05, horn: 2.4 }[e.gun]
         view.jolt.vy += 0.62 * kick
         view.jolt.vx += (Math.random() - 0.5) * 0.5 * kick
         // Some of it stays: the hand has to bring the muzzle back.
@@ -262,16 +311,16 @@ export async function cellar({ leave, map = 'mill' }) {
         if (e.how === 'face') view.jolt.vy += 0.7
         break
       case 'power':
-        hud.say('It runs. The gates are open, and everything in the house has heard it.', 4)
+        hud.say(t('It runs. The gates are open, and everything in the house has heard it.'), 4)
         break
       case 'silence':
-        hud.say('The note has stopped. They have all lain down. All but one.', 5)
+        hud.say(t('The note has stopped. They have all lain down. All but one.'), 5)
         break
       case 'lift':
-        hud.say(e.how === 'here' ? 'The lift is here.' : 'It is on its way down. So are they.', 3.5)
+        hud.say(t(e.how === 'here' ? 'The lift is here.' : 'It is on its way down. So are they.'), 3.5)
         break
       case 'cell':
-        hud.say('Fresh cell in the lamp.')
+        hud.say(t('Fresh cell in the lamp.'))
         break
       case 'over':
         finish(e.how)
@@ -283,7 +332,7 @@ export async function cellar({ leave, map = 'mill' }) {
     const sheet = el('div'),
       wrap_ = el('section')
     wrap_.id = 'paper'
-    sheet.append(el('p', text), button('Put it away', () => {
+    sheet.append(el('p', t(text)), button(t('Put it away'), () => {
       wrap_.remove()
       resume()
     }))
@@ -311,22 +360,23 @@ export async function cellar({ leave, map = 'mill' }) {
     const speed = el('input')
     Object.assign(speed, { type: 'range', min: 0.4, max: 2, step: 0.05, value: settings.look })
     speed.oninput = () => remember({ look: Number(speed.value) })
-    const label = el('label', 'Look speed')
+    const label = el('label', t('Look speed'))
     label.append(speed)
     const noise = button('', () => {
       audio.toggle()
       sound.level()
-      state.textContent = audio.enabled ? 'On' : 'Off'
+      state.textContent = t(audio.enabled ? 'On' : 'Off')
     }, { kind: 'switch' })
-    const state = el('b', audio.enabled ? 'On' : 'Off')
-    noise.append(el('span', 'Sound'), state)
+    const state = el('b', t(audio.enabled ? 'On' : 'Off'))
+    noise.append(el('span', t('Sound')), state)
     dialog(
-      el('h2', 'Round ' + s.round),
+      el('h2', t('Round {n}', { n: s.round })),
+      ...(Object.keys(s.p.tonics).length ? [el('p', Object.keys(s.p.tonics).map((k) => t(bottles[k].name) + ': ' + t(bottles[k].does)).join('. ') + '.', 'soft')] : []),
       label,
       noise,
-      el('p', touch ? 'Push the stick all the way to run. Hold the word in the middle to work on something.' : 'WASD to walk, Shift to run, E to work, F lamp, R reload, Q change weapon, H dressing.', 'soft'),
-      button('Go on', () => $('#modal').close(), { kind: 'primary' }),
-      sure('Give up', 'Tap again to leave the cellar', () => {
+      el('p', t(touch ? 'Push the stick all the way to run. Hold the word in the middle to work on something.' : 'WASD to walk, Shift to run, E to work, F lamp, R reload, Q change weapon, H dressing.'), 'soft'),
+      button(t('Go on'), () => $('#modal').close(), { kind: 'primary' }),
+      sure(t('Give up'), t('Tap again to leave the cellar'), () => {
         phase = 'above'
         $('#modal').close()
         home()
@@ -357,9 +407,11 @@ export async function cellar({ leave, map = 'mill' }) {
       dark(false, 2.4)
       if (!kept.told) {
         hud.tell(
+          ['', 2.5],
           ...(touch
-            ? [['', 2.5], ['Left thumb walks. Push it all the way to run.', 4.5], ['Right thumb looks around.', 4], ['The lamp eats its cell. Turn it off when you can stand it.', 5]]
-            : [['', 2.5], ['WASD walks, Shift runs, the mouse looks.', 4.5], ['E opens, searches and nails shut. F is the lamp.', 5]]),
+            ? [['Left thumb walks. Push it all the way to run.', 4.5], ['Right thumb looks around.', 4], ['The lamp eats its cell. Turn it off when you can stand it.', 5]]
+            : [['WASD walks, Shift runs, the mouse looks.', 4.5], ['E opens, searches, buys and nails shut. F is the lamp.', 5]]
+          ).map(([v, n]) => [t(v), n]),
         )
       }
       if (!touch) hud.root.querySelector('.field').requestPointerLock?.()?.catch?.(() => {})
@@ -371,8 +423,9 @@ export async function cellar({ leave, map = 'mill' }) {
     controls.let()
     document.exitPointerLock?.()
     hud.root.classList.add('away')
-    const better = s.round > (kept.round ?? 0) || (s.round === kept.round && s.killed > kept.killed)
-    keep({ told: true, ...(better ? { round: s.round, killed: s.killed } : {}), ...(how !== 'dead' ? { out: true } : {}) })
+    const own = best(),
+      better = s.round > (own.round ?? 0) || (s.round === own.round && s.killed > own.killed)
+    keep({ told: true, best: { ...kept.best, [here.id]: { ...own, ...(better ? { round: s.round, killed: s.killed } : {}), ...(how !== 'dead' ? { out: true } : {}) } } })
     setTimeout(
       () => {
         page.hidden = false
@@ -382,14 +435,16 @@ export async function cellar({ leave, map = 'mill' }) {
         }
         const mark = el('div', '', 'tally')
         if (s.round) mark.innerHTML = tally(s.round)
+        const now = best()
         page.replaceChildren(
-          el('h1', how === 'dead' ? 'You stay down there' : how === 'done' ? 'It is quiet now' : 'You came back up'),
+          el('h1', t(how === 'dead' ? 'You stay down there' : how === 'done' ? 'It is quiet now' : 'You came back up')),
           mark,
-          el('p', (how === 'dead' ? (by[s.by] ?? 'The dark got you.') : how === 'done' ? 'The machine is off and the lift goes up. Nobody comes after you.' : 'The gate shuts below you. The note goes on.') + ' ' + (s.round ? 'Round ' + s.round + ', ' : '') + s.killed + ' put down' + (s.shots ? ', ' + Math.round((s.hits / s.shots) * 100) + '% of your shots hit.' : '.')),
-          el('p', better && s.round > 0 ? 'Further than ever before.' : kept.round ? 'Best so far: round ' + kept.round + ', ' + kept.killed + ' put down.' : '', 'soft'),
+          el('p', t(how === 'dead' ? (by[s.by] ?? 'The dark got you.') : how === 'done' ? 'The machine is off and the lift goes up. Nobody comes after you.' : 'The gate shuts below you. The note goes on.')),
+          el('p', [t('Round {n}, {k} put down.', { n: s.round, k: s.killed }), s.shots && t('{n}% of your shots hit.', { n: Math.round((s.hits / s.shots) * 100) }), t('You earned {n} francs. The wall kept {m} of them.', { n: s.p.earned, m: s.p.paid })].filter(Boolean).join(' ')),
+          el('p', better && s.round > 0 ? t('Further than ever before.') : now.round ? t('Best so far: round {n}, {k} put down.', { n: now.round, k: now.killed }) : '', 'soft'),
           (() => {
             const row = el('div', '', 'row')
-            row.append(button('Go down again', begin, { kind: 'primary' }), button('Leave', home, { kind: 'plain' }))
+            row.append(button(t('Go down again'), begin, { kind: 'primary' }), button(t('Leave'), home, { kind: 'plain' }))
             return row
           })(),
         )

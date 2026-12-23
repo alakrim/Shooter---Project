@@ -137,7 +137,7 @@ export async function createHands() {
     hear(events) {
       for (const e of events) {
         if (e.kind === 'shot') {
-          kickV += { revolver: 5.2, trenchgun: 8, berthier: 7, mp18: 2.2, chauchat: 4, lewis: 2.6 }[e.gun]
+          kickV += { revolver: 5.2, trenchgun: 8, berthier: 7, mauser: 4, mp18: 2.2, chauchat: 4, lewis: 2.6, flame: 0.35, horn: 9 }[e.gun]
           since = 0
           flash = 1
           drumGoal++

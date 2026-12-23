@@ -8,7 +8,7 @@ import { cellOf, centre, cols, flow, kindOf, limit, move, rows, walkable } from 
 import { haunt, kinds as turns } from '../src/cellar/dread.js'
 import { bearing } from '../src/cellar/senses.js'
 import { stats } from '../src/cellar/arms.js'
-import { hire, jobs, pay, ring, trade } from '../src/cellar/trade.js'
+import { fresh, hire, jobs, pay, ring, trade } from '../src/cellar/trade.js'
 
 const run = (s, seconds, input = {}, each) => {
   for (let i = 0; i < seconds * 60 && !s.over; i++) {
@@ -379,6 +379,27 @@ test('A locker sells a gun, then its cartridges, and never gives credit', () => 
   assert.deepEqual(s.p.guns.map((g) => g.id), ['revolver', lockers[1].gun])
 })
 
+test('The flame thrower burns on after you let go; the horn clears what is in front of you', () => {
+  const s = still(38)
+  Object.assign(s.p, { x: 0, z: 14, yaw: 0, guns: [fresh('flame')], slot: 0 })
+  const near = target(s, { x: 0.2, z: 11.5, hp: 400 }),
+    behind = target(s, { x: 0.2, z: 15.4, hp: 400 })
+  run(s, 0.5, { fire: true })
+  const then = near.hp
+  assert.ok(then < 400 && behind.hp === 400)
+  const was = s.p.money
+  run(s, 1.5, {})
+  assert.ok(near.hp < then, 'it sticks')
+  assert.ok(s.p.money - was < 200, 'they do not pay for every drop of oil')
+  const h = still(39)
+  Object.assign(h.p, { x: 0, z: 14, yaw: 0, guns: [fresh('horn')], slot: 0 })
+  const row = [-0.8, 0, 0.8].map((x) => target(h, { x, z: 11.2, hp: 200 })),
+    back = target(h, { x: 0, z: 15.3, hp: 200 })
+  advance(h, { fire: true })
+  assert.ok(row.every((u) => u.hp <= 0) && back.hp === 200)
+  assert.equal(h.p.guns[0].ammo, 0)
+})
+
 test('A door with a slot opens for money, and the works with it', () => {
   const s = still(33)
   const id = ways.findIndex((w) => w.lot),
@@ -460,7 +481,7 @@ test('Every job on the telephone can be done and is paid once', () => {
     assert.ok(hire(s, kind), kind)
     const j = s.shop.job,
       was = s.p.money
-    assert.ok(j.say && j.line && !j.say.includes('{'), j.say)
+    assert.ok(j.say && j.line && j.say.includes('{room}') === !!j.at, j.say)
     const event = { heads: { kind: 'kill', who: 'walker', how: 'shot', part: 'head', x: 0, z: 0 }, club: { kind: 'kill', who: 'walker', how: 'club', part: 'chest', x: 0, z: 0 }, sidearm: { kind: 'kill', who: 'walker', how: 'shot', side: true, x: 0, z: 0 }, boards: { kind: 'nail' }, whole: { kind: 'quiet', n: 1 } }[kind]
     const spot = j.spot !== undefined ? spots[j.spot] : null
     if (spot) face(s, spot)

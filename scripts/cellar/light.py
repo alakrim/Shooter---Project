@@ -165,6 +165,10 @@ if os.path.exists(work + '/things.pkl'):
     things = pickle.load(open(work + '/things.pkl', 'rb'))
     grey = material('things', (0.12, 0.1, 0.08))
     for kind, spots in P['place'].items():
+        # A room without a single pipe.
+        if kind not in things['mesh']:
+            assert kind.startswith('runs-'), kind
+            continue
         parts = [q for q in things['mesh'][kind] if not q.get('thin')]
         if not parts:
             continue

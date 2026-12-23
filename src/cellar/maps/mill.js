@@ -236,9 +236,16 @@ const lamps = [
 
 export const mill = {
   id: 'mill', name: 'The mill cellar',
+  // What stands under the name before you go down.
+  about: [
+    'Eighty-one volunteers walked down there. Somebody nailed the drains shut and sent the lift key up without them.',
+    'Find three fuses, start the engine, call the lift. The Bureau pays for every one you put down, and everything worth having down there has a slot in it.',
+  ],
   rooms, ways, holes, gaps, props, spots, lockers, tonics, hatches, phones, lamps,
   shaft: { id: 'shaft', room: 'lift', x0: -1.3, x1: 1.3, z0: 16, z1: 18.7, h: 3 },
   start: { x: 0, z: 14.4, yaw: 0 },
+  // Where the picture behind the first page is taken.
+  seat: { x: -12.2, z: 7.25, yaw: 1.3 },
   tracks: [{ room: 'siding', x0: 46.4, x1: 62, z: 3.5 }],
   // Where the moon stands, seen from the ground.
   moon: [-0.42, 0.84, 0.34],

@@ -1,4 +1,4 @@
-import { called, stats } from './arms.js'
+import { arms, stats } from './arms.js'
 import { reached } from './ground.js'
 import { hatches, holes, lockers, map, phones, roomAt, roomOf, spots, tonics, tuner, ways } from './plan.js'
 import { bearing, clamp, distance, step, tell, wrap } from './senses.js'
@@ -20,7 +20,6 @@ export const bottles = {
   steady: { name: 'Steady drops', does: 'Quicker hands' },
 }
 const drops = ['cartridges', 'pay', 'brandy', 'kit']
-const francs = (n) => n + ' fr'
 
 export const purse = () => ({
   // What stands where, and what it is doing.
@@ -155,9 +154,8 @@ export function hire(s, kind) {
     const v = list[floor(s.rng() * list.length)]
     Object.assign(job, { room: v.room, spot: v.id })
   }
-  const put = (t) => t.replace('{room}', job.room ? roomOf[job.room].at : '')
-  job.say = put(w.say)
-  job.line = put(w.line)
+  // `at` goes where the sentence says {room}.
+  Object.assign(job, { say: w.say, line: w.line, at: job.room && roomOf[job.room].at })
   if (kind === 'legs') job.of = []
   s.shop.job = job
   s.shop.last = kind
@@ -176,7 +174,7 @@ function answer(s) {
   }
   const list = jobs.filter((k) => k !== s.shop.last && (!works[k].fits || works[k].fits(s)))
   while (list.length) if (hire(s, list.splice(floor(s.rng() * list.length), 1)[0])) break
-  tell(s, 'phone', { how: 'answer', x: at.x, z: at.z, say: s.shop.job?.say })
+  tell(s, 'phone', { how: 'answer', x: at.x, z: at.z, say: s.shop.job?.say, at: s.shop.job?.at })
 }
 function telephone(s) {
   const q = s.shop.phone
@@ -248,16 +246,16 @@ export function wares(s, offer) {
     if (!close(v)) continue
     const own = p.guns.find((g) => g.id === v.gun),
       at = before(v)
-    if (!own) sell(at, v.price, { kind: 'gun', id: v.id, text: called(v.gun, true) })
+    if (!own) sell(at, v.price, { kind: 'gun', id: v.id, text: arms[v.gun].name })
     else if (whole(own)) offer(at.x, at.z, { kind: 'none', id: v.id, need: 0, text: 'You can carry no more of these' }, 1.45, 0.8)
-    else sell(at, again(own, v.price), { kind: 'rounds', id: v.id, text: 'Cartridges for the ' + called(v.gun) })
+    else sell(at, again(own, v.price), { kind: 'rounds', id: v.id, text: 'Cartridges for {gun}', gun: v.gun })
   }
   for (const v of tonics) {
     if (!close(v)) continue
     const b = bottles[v.kind],
       at = before(v)
-    if (p.tonics[v.kind]) offer(at.x, at.z, { kind: 'none', id: v.id, need: 0, text: b.name + '. One is enough' }, 1.45, 0.8)
-    else sell(at, v.price, { kind: 'drink', id: v.id, text: b.name + '. ' + b.does })
+    if (p.tonics[v.kind]) offer(at.x, at.z, { kind: 'none', id: v.id, need: 0, text: 'One bottle is enough' }, 1.45, 0.8)
+    else sell(at, v.price, { kind: 'drink', id: v.id, text: b.name, does: b.does })
   }
   const h = s.shop.hatch
   for (const v of hatches) {
@@ -265,14 +263,14 @@ export function wares(s, offer) {
     const at = before(v)
     if (v.id !== h.at) offer(at.x, at.z, { kind: 'none', id: v.id, need: 0, text: 'The rope is gone' }, 1.45, 0.8)
     else if (h.state === 'still') sell(at, ring, { kind: 'ring', id: v.id, text: 'Ring for it' })
-    else if (h.state === 'open' && !['nothing', 'hand', 'rope'].includes(h.item)) offer(at.x, at.z, { kind: 'lift', id: v.id, need: 0, text: 'Take the ' + called(h.item) }, 1.6, 0.95)
+    else if (h.state === 'open' && !['nothing', 'hand', 'rope'].includes(h.item)) offer(at.x, at.z, { kind: 'lift', id: v.id, need: 0, text: 'Take {gun}', gun: h.item }, 1.6, 0.95)
   }
   if (tuner && close(tuner)) {
     const g = p.guns[p.slot],
       at = before(tuner)
     if (!s.power && !map.current) offer(at.x, at.z, { kind: 'none', need: 0, text: 'No power' }, 1.6, 0.8)
     else if (g.tuned) offer(at.x, at.z, { kind: 'none', need: 0, text: 'It has your name on it already' }, 1.6, 0.8)
-    else sell(at, tuner.price, { kind: 'tune', need: 2.6, text: 'Give it the ' + called(g.id) }, 1.6)
+    else sell(at, tuner.price, { kind: 'tune', need: 2.6, text: 'Put {gun} in the vice', gun: g.id }, 1.6)
   }
   const q = s.shop.phone
   if (q.at >= 0) offer(phones[q.at].x, phones[q.at].z, { kind: 'answer', id: q.at, need: 0.4, text: 'Answer it' }, 1.6, 0.95)
@@ -391,7 +389,7 @@ export function trade(s) {
     job = () => s.shop.job,
     hits = new Set()
   for (const e of [...s.events]) {
-    if (e.kind === 'flesh' && !hits.has(e.id)) {
+    if (e.kind === 'flesh' && e.how !== 'burn' && !hits.has(e.id)) {
       hits.add(e.id)
       earn(s, pay.hit, 'hit')
     }
