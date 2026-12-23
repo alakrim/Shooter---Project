@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { advance, create, step, roles } from '../src/battle.js'
 import { formations } from '../src/formations.js'
 import { distance, preview, walkable, field, plan, move } from '../src/navigation.js'
-import { valid } from '../src/match.js'
+import { match, valid } from '../src/match.js'
 import { snapshot, receive } from '../src/protocol.js'
 import { validPacket } from '../src/lan.js'
 
@@ -56,11 +56,12 @@ test('manual travel and swaps keep the next waypoint in sync with a guest', () =
   Object.assign(u, u.waypoints[0])
   advance(host, { 2: { x: 0, z: 0, yaw: 0, pitch: 0 } })
   assert.deepEqual(u.waypoints, [second])
-  const packet = { start: orders, id: 2, state: snapshot(host) }
-  assert.equal(validPacket(packet, true), true)
-  receive(guest, packet.state)
-  receive(guest, packet.state)
+  const state = snapshot(host)
+  receive(guest, state)
+  receive(guest, state)
   assert.deepEqual(guest.units[2].waypoints, [second])
+  const packet = match(orders).initial()[1]
+  assert.equal(validPacket(packet, true), true)
   packet.state.routes[2][1] = -2
   assert.equal(validPacket(packet, true), false)
 })

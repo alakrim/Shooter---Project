@@ -25,13 +25,18 @@ export const fields = [
   'sprinting',
   'stamina',
   'exhausted',
+  'notice',
+  'heed',
+  'stab',
 ]
+export const flagNames = 'ABCDH'
 export function snapshot(s) {
   const round = (n) => (typeof n === 'number' ? Math.round(n * 1000) / 1000 : n)
   return {
     tick: s.tick,
     // Reveal the enemy plan only in the final debrief.
     operation: s.winner === -1 ? undefined : [s.command.index, s.command.reserve],
+    mode: s.mode,
     size: s.size,
     alive: s.alive,
     score: s.score,
@@ -44,7 +49,8 @@ export function snapshot(s) {
     destroyed: s.destroyed,
     // Orders are shared at join. Only the current destination and the
     // number of outstanding turns can change. Red routes stay private.
-    routes: s.units.slice(0, s.counts[0]).map((u) => ['ABC'.indexOf(u.order), u.waypoints.length]),
+    routes: s.units.slice(0, s.counts[0]).map((u) => [u.order ? flagNames.indexOf(u.order) : -1, u.waypoints.length]),
+    teams: s.teams?.filter((q) => !q.side).map((q) => [q.job, q.phase]),
     units: s.units.map((u) => fields.map((k) => round(u[k]))),
   }
 }
@@ -68,9 +74,11 @@ export function receive(s, { units, ...rest }) {
     'destroyed',
   ])
     s[key] = rest[key]
+  const ours = s.teams?.filter((q) => !q.side) ?? []
+  rest.teams?.forEach(([job, phase], i) => ours[i] && Object.assign(ours[i], { job, phase }))
   rest.routes.forEach(([flag, left], i) => {
     const u = s.units[i]
-    u.order = 'ABC'[flag]
+    u.order = flagNames[flag]
     if (u.waypoints.length > left) u.waypoints.splice(0, u.waypoints.length - left)
   })
   units.forEach((v, i) => fields.forEach((key, j) => (s.units[i][key] = v[j])))

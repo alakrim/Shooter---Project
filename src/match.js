@@ -1,6 +1,6 @@
 import { validWatch } from './watch.js'
 import { validDirective } from './tactics.js'
-import { create, assign, advance, clamp } from './battle.js'
+import { create, assign, advance, clamp, heir, lead, mateWait } from './battle.js'
 import { tactics, field } from './navigation.js'
 import { snapshot } from './protocol.js'
 
@@ -33,7 +33,8 @@ export const valid = (orders) =>
               Number.isFinite(v.dz) &&
               Math.abs(p.x + v.dx) <= field.deployX + 0.0051 &&
               p.z + v.dz >= field.front - 0.0051 &&
-              p.z + v.dz <= field.rear + 0.0051 &&
+              // The last posts round our flag lie a little behind the line.
+              p.z + v.dz <= field.last &&
               (v.watch === undefined || validWatch(v.watch)) &&
               (v.order === undefined || validDirective(v.order, false)),
           ))) &&
@@ -56,28 +57,36 @@ function controls(msg) {
     frag: !!msg.frag,
     crouch: !!msg.crouch,
     sprint: !!msg.sprint,
+    whistle: !!msg.whistle,
   }
 }
 
 // One authority for both the Node host and the Android room leader.
 export function match(orders, size = 25) {
   const peers = [{}, {}]
-  const s = create(orders, undefined, size)
+  const s = create(orders, undefined, size, { mode: 'bases' })
+  // Until `until` a player only rides along with this man, see heir().
+  function hand(peer, id, until = 0) {
+    if (!until) lead(s, id)
+    peer.id = id
+    peer.until = until
+    peer.fell = 0
+    peer.input = controls({ yaw: s.units[id].yaw, pitch: -0.152, crouch: s.units[id].crouch })
+  }
   function transfer(peer) {
     const id = assign(
       s,
       peers.map((p) => p.id),
     )
     if (id < 0) return false
-    peer.id = id
-    peer.input = controls({ yaw: s.units[id].yaw, pitch: -0.152, crouch: s.units[id].crouch })
-    peer.spawn = 0
+    hand(peer, id)
     return true
   }
-  for (const peer of peers) {
-    transfer(peer)
+  // Each starts with a squad of his own.
+  peers.forEach((peer, i) => {
+    hand(peer, s.units.find((u) => !u.side && u.squad === i).id)
     peer.cooldown = 0
-  }
+  })
 
   let events = []
   function input(index, msg) {
@@ -89,6 +98,7 @@ export function match(orders, size = 25) {
     next.frag ||= peer.input.frag
     next.smoke ||= peer.input.smoke
     next.reload ||= peer.input.reload
+    next.whistle ||= peer.input.whistle
     peer.input = next
   }
   function initial() {
@@ -99,16 +109,22 @@ export function match(orders, size = 25) {
     const inputs = {}
     for (const peer of peers) {
       if (!s.units[peer.id].hp) {
-        peer.spawn ||= s.tick + 45
-        if (s.tick >= peer.spawn) transfer(peer)
+        peer.fell ||= s.tick
+        const next = s.tick >= peer.fell + mateWait && heir(s, peer.id, peers.filter((p) => p !== peer).map((p) => p.id))
+        if (next) {
+          const until = peer.until || (next.own ? 0 : peer.fell + next.wait)
+          hand(peer, next.id, until > s.tick ? until : 0)
+        }
+      } else if (peer.until) {
+        if (s.tick >= peer.until) hand(peer, peer.id)
       } else if (peer.swap && s.tick >= peer.cooldown && transfer(peer)) peer.cooldown = s.tick + 240
       peer.swap = false
       if (Date.now() - peer.last > 350) Object.assign(peer.input, { fire: false, x: 0, z: 0 })
-      inputs[peer.id] = peer.input
+      if (!peer.until) inputs[peer.id] = peer.input
     }
     advance(s, inputs)
     events.push(...s.events)
-    for (const peer of peers) peer.input.reload = peer.input.smoke = peer.input.frag = false
+    for (const peer of peers) peer.input.reload = peer.input.smoke = peer.input.frag = peer.input.whistle = false
     if (s.tick % 2 === 0 || s.winner !== -1) {
       const state = snapshot(s)
 
@@ -117,11 +133,12 @@ export function match(orders, size = 25) {
         id: peer.id,
         ally: peers[1 - i].id,
         cooldown: peer.cooldown,
+        riding: peer.until,
         events,
       }))
       events = []
       return messages
     }
   }
-  return { initial, input, tick }
+  return { initial, input, tick, state: s }
 }

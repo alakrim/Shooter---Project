@@ -513,7 +513,8 @@ function online(connection) {
     receive(s, packet.state)
     ally = packet.ally
     swapAt = packet.cooldown
-    if (packet.id !== p.id) take(packet.id)
+    if (packet.id !== p.id || (riding && !packet.riding)) take(packet.id)
+    riding = packet.riding
     if (!paused) events(packet.events)
     else {
       // The room keeps fighting while this phone is in the pause menu.
@@ -908,7 +909,7 @@ function paint(dt) {
   // Two players cannot stop the clock to read a map, so they swap directly.
   if ($('#swap').hidden === !!net) $('#swap').hidden = !net
   if ($('#chart').hidden !== !!net) $('#chart').hidden = !!net
-  const whistles = !net && p.hp && !riding && s.tick >= (s.zero ?? 0) && waiting(s, 0) > 0
+  const whistles = p.hp && !riding && s.tick >= (s.zero ?? 0) && waiting(s, 0) > 0
   if ($('#blow').hidden === !!whistles) $('#blow').hidden = !whistles
   const near = p.hp && !riding && !!s.teams && !!inReach(s, p)
   if (near !== blade) {

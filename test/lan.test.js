@@ -2,11 +2,10 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { validPacket } from '../src/lan.js'
 import { match, valid } from '../src/match.js'
-import { plan } from '../src/navigation.js'
+import { basePlan } from '../src/orders.js'
 
 test('phone guest can consume a complete host battle including a smoke screen and swaps', () => {
-  const orders = plan()
-  Object.assign(orders[1], { tactic: 'Flank', flag: 'A' })
+  const orders = basePlan()
   const game = match(orders)
   const [host, guest] = game.initial()
   assert.ok(validPacket(guest, true))
@@ -15,7 +14,7 @@ test('phone guest can consume a complete host battle including a smoke screen an
   let frames,
     peak = 0,
     sawSmoke = false
-  for (let i = 0; i < 5400; i++) {
+  for (let i = 0; i < 10800; i++) {
     const packet = game.tick()
     if (!packet) continue
     frames = packet
@@ -36,7 +35,7 @@ test('phone guest can consume a complete host battle including a smoke screen an
   assert.ok(frames[1].state.winner >= 0)
 })
 test('unrecognized objectives, tactics, and incomplete snapshots are rejected', () => {
-  const orders = plan()
+  const orders = basePlan()
   assert.ok(valid(orders))
   const packet = match(orders).initial()[1]
   assert.ok(!validPacket({ ...packet, state: { tick: 0 } }, true))

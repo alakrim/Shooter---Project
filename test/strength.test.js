@@ -2,15 +2,16 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { create, advance, plan, sizes, roles, distance } from '../src/battle.js'
 import { match } from '../src/match.js'
+import { basePlan } from '../src/orders.js'
 import { validPacket } from '../src/lan.js'
 import { receive } from '../src/protocol.js'
 import { report } from '../src/report.js'
 
 test('all ten match sizes can host, join, swap and report the correct squad totals', () => {
   for (const size of sizes) {
-    const game = match(plan(), size)
+    const game = match(basePlan(size), size)
     const [host, guest] = game.initial()
-    const s = create(host.start, 7, host.state.size)
+    const s = create(host.start, 7, host.state.size, { mode: host.state.mode })
     assert.ok(validPacket(guest, true))
     assert.equal(validPacket(guest, true, size + 5), false)
     assert.deepEqual(host.state.alive, [size, size])

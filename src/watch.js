@@ -9,7 +9,7 @@ export function validWatch(v) {
     Number.isFinite(v?.x) &&
     Math.abs(v.x) <= field.deployX &&
     Number.isFinite(v.z) &&
-    Math.abs(v.z) <= field.rear &&
+    Math.abs(v.z) <= field.last &&
     Number.isFinite(v.yaw) &&
     Math.abs(v.yaw) <= Math.PI &&
     typeof v.low === 'boolean'

@@ -1,26 +1,29 @@
-import { operations } from './command.js'
 import { sizes } from './battle.js'
 import { cover } from './navigation.js'
 import { match, valid } from './match.js'
-import { fields } from './protocol.js'
+import { fields, flagNames } from './protocol.js'
 
 const number = Number.isFinite
 const position = (v) => number(v?.x) && number(v.z)
 const soldier = (id, size) => Number.isInteger(id) && id >= 0 && id < size
 const list = (xs, max, check) => Array.isArray(xs) && xs.length <= max && xs.every(check)
+// Two flags and six minutes, see brief() in staff.js.
+const last = 10800
+const word = (v) => typeof v === 'string' && /^[a-z]{2,10}$/.test(v)
 const coverId = (id) => Number.isInteger(id) && id >= 0 && id < cover.length
 function event(e, size) {
   if (!position(e)) return false
   if (e.kind === 'shell') return list(e.breached, cover.length, coverId)
+  if (e.kind === 'alarm') return [0, 1].includes(e.side)
   if (!Number.isInteger(e.id) || e.id < 0 || e.id >= 2 * size) return false
-  if (['throw', 'jam'].includes(e.kind)) return true
+  if (['throw', 'jam', 'stab', 'whistle'].includes(e.kind)) return true
   if (e.kind === 'hit')
     return (
       [e.y, e.dx, e.dz, e.offset, e.power, e.yaw].every(number) &&
       typeof e.low === 'boolean' &&
       Number.isInteger(e.tick) &&
       e.tick >= 0 &&
-      e.tick <= 5400 &&
+      e.tick <= last &&
       Math.abs(e.offset) <= 0.461 &&
       Math.abs(e.dx) <= 1 &&
       Math.abs(e.dz) <= 1 &&
@@ -52,6 +55,7 @@ export function validPacket(packet, first, expectedSize) {
       ? !valid(packet.start)
       : !list(packet.events, 400, (e) => event(e, size)) ||
         !number(packet.cooldown) ||
+        !number(packet.riding) ||
         !soldier(packet.ally, size)
   )
     return false
@@ -60,29 +64,31 @@ export function validPacket(packet, first, expectedSize) {
       (Array.isArray(s.operation) &&
         s.operation.length === 2 &&
         Number.isInteger(s.operation[0]) &&
-        !!operations[s.operation[0]] &&
         [-1, 0, 1, 2].includes(s.operation[1]))) &&
     Number.isInteger(s.tick) &&
     s.tick >= 0 &&
-    s.tick <= 5400 &&
+    s.tick <= last &&
+    s.mode === 'bases' &&
     [-1, 0, 1, 2].includes(s.winner) &&
     list(
       s.flags,
-      3,
+      2,
       (f, i) =>
         position(f) &&
         Array.isArray(f.held) &&
         f.held.length === 2 &&
         f.held.every(number) &&
-        f.name === 'ABC'[i] &&
+        f.name === 'HD'[i] &&
+        f.side === i &&
         [-1, 0, 1].includes(f.owner) &&
-        number(f.meter),
+        [f.meter, f.reach, f.inside].every(number),
     ) &&
-    s.flags.length === 3 &&
+    s.flags.length === 2 &&
+    list(s.teams, 5, (q) => list(q, 2, word) && q.length === 2) &&
     list(
       s.routes,
       size,
-      (r) => Array.isArray(r) && r.length === 2 && r.every((n) => Number.isInteger(n) && n >= 0 && n <= 2),
+      (r) => Array.isArray(r) && r.length === 2 && r.every(Number.isInteger) && r[0] >= -1 && r[0] < flagNames.length && r[1] >= 0 && r[1] <= 12,
     ) &&
     s.routes.length === size &&
     list(s.destroyed, cover.length, coverId) &&

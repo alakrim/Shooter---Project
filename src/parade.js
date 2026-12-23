@@ -8,7 +8,7 @@ import { height } from './ground.js'
 // Men without a battle around them. The title stands behind a few of them at
 // the parapet; the company poses for its photograph behind the lines.
 const wall = { x: -9.5, z: 20.3 }
-const photo = { x: 6, z: 44.5 }
+const photo = { x: -38, z: 45.5 }
 const standing = (id, x, z, yaw, more = {}) => ({
   id, x, z, yaw, side: 0, hp: 100, maxHp: 100, cycle: 0, walking: false, sprinting: false, crouch: false, suppression: 0,
   recoil: 0, load: 0, jam: 0, target: -1, role: 0, weapon: 1, frag: 1, moveYaw: yaw, death: 0, ready: 0, ...more,

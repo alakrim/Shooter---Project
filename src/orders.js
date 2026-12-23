@@ -259,7 +259,7 @@ export function takePlan(perSide = 25, place = 'B') {
   }
   return [
     squad(f.x - 14, 31, 'Pairs', f, { x: f.x - 16, z: f.z + 6 }, { wait: 20 }),
-    squad(f.x > 30 ? 20 : f.x + 22, 31, 'File', f, { x: Math.min(64, f.x + 18), z: f.z - 6 }, { how: 'quiet' }),
+    squad(f.x > 30 ? 62.5 : f.x + 22, 31, 'File', f, { x: Math.min(65, f.x + 18), z: f.z - 5 }, { how: 'quiet' }),
     squad(f.x, 30, 'Line', { x: f.x, z: 19 }),
     squad(f.x - 6, 31, 'Pairs', { x: f.x - 6, z: 19 }),
     squad(f.x + 6, 34, 'Line', f, null, { wait: 20 }),

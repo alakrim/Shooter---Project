@@ -5,7 +5,8 @@ import { collapse, groundAt } from '../src/casualty.js'
 import { Marks, strikeFace } from '../src/impacts.js'
 import { height } from '../src/ground.js'
 import { audio } from '../src/sound.js'
-import { snapshot } from '../src/protocol.js'
+import { match } from '../src/match.js'
+import { basePlan } from '../src/orders.js'
 import { validPacket } from '../src/lan.js'
 
 test('the bullet, the wound and the LAN event agree on the point of impact', () => {
@@ -24,7 +25,8 @@ test('the bullet, the wound and the LAN event agree on the point of impact', () 
   assert.ok(Math.abs(hit.y + height(hit.x, hit.z) - shot.ey) < 1e-6)
   assert.ok(Math.abs(hit.x - hit.dz * hit.offset - shot.ex) < 1e-6)
   assert.ok(Math.abs(hit.z + hit.dx * hit.offset - shot.ez) < 1e-6)
-  const packet = { id: 0, ally: 1, cooldown: 0, state: snapshot(s), events: s.events }
+  const room = match(basePlan())
+  const packet = { ...(room.tick() ?? room.tick())[1], events: s.events }
   assert.ok(validPacket(JSON.parse(JSON.stringify(packet)), false))
   for (const field of ['offset', 'power', 'dx', 'dz', 'yaw', 'tick']) {
     assert.ok(!validPacket({ ...packet, events: [{ ...hit, [field]: Infinity }] }, false))
