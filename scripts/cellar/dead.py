@@ -61,7 +61,7 @@ def flesh(b, tris, wounds=(), hide=None, ribs_=0.003, spine=0.007, cord=0.0022, 
         m, paint, head = m2, q, head[m2.of]
     hands = m.a['w'][:, [I[k + s] for s in 'LR' for k in ('hand', 'grip', 'toe')]].sum(1)
     add('body', m, paint, tris, keep=np.clip(head * 0.85 + hands * 0.45, 0, 1))
-    for n, q, c in teeth(b, bite, skin.get('seed', 0)):
+    for n, q, c in teeth(b, bite, skin.get('seed', 0)) if bite else ():
         add(n, q, c, 90 if n != 'tongue' else 40, 1.3)
     if eyes:
         for n, q, c in eyeballs(b, **(eyes if isinstance(eyes, dict) else {})):
@@ -316,11 +316,12 @@ def hang(b, under, top, low, width, seed=0, lift=0.012, waist=None):
             hit = s.ray_cast(Vector((x, -1.2, z)), Vector((0, 1, 0)))[0]
             v[j, i] = (x, hit[1] - lift if hit else np.nan, z)
     y = v[..., 1]
+    touch = np.where(np.isnan(y), 9, y + lift * 0.5)
     for j in range(nz + 1):
         ok = ~np.isnan(y[j])
         y[j] = np.interp(np.arange(nx + 1), np.nonzero(ok)[0], y[j][ok]) if ok.any() else y[j - 1]
         # Past the hips it bends back instead of standing out like a board.
-        x, mid = np.abs(v[j, :, 0]), y[j, nx // 2]
+        x, mid = np.abs(v[j, :, 0]), y[j].min()
         r = max(0.12, np.abs(v[j, ok, 0]).max() if ok.any() else 0.18)
         y[j] = np.maximum(y[j], mid + (r * 1.25) * (1 - np.sqrt(np.clip(1 - (x / (r * 1.32)) ** 2, 0, 1))) * step(0.3, 0.9, x / r))
     waist = waist or b.J['pelvis'][2] + 0.06
@@ -331,9 +332,10 @@ def hang(b, under, top, low, width, seed=0, lift=0.012, waist=None):
     for _ in range(3):
         y[1:-1] = (y[:-2] + y[1:-1] * 2 + y[2:]) / 4
         y[:, 1:-1] = np.minimum(y[:, 1:-1], (y[:, :-2] + y[:, 1:-1] * 2 + y[:, 2:]) / 4)
+    y[:] = np.minimum(y, touch)
     fall = step(waist, low, v[..., 2])
     u = np.linspace(-1, 1, nx + 1)[None]
-    v[..., 1] += fall * 0.018 * np.sin(u * 9 + seed) + fall * 0.012 * np.sin(u * 17 + 2 * seed)
+    v[..., 1] -= fall * (0.018 * (1 + np.sin(u * 9 + seed)) + 0.012 * (1 + np.sin(u * 17 + 2 * seed)))
     f = [(j * (nx + 1) + i, (j + 1) * (nx + 1) + i, (j + 1) * (nx + 1) + i + 1, j * (nx + 1) + i + 1) for j in range(nz) for i in range(nx)]
     m = Mesh(v.reshape(-1, 3), f).finer().finer()
     return m
@@ -450,7 +452,7 @@ def crawler():
             m.v[:, 1] += k * (e[1] - 0.006 - m.v[:, 1]) * 0.9
 
     wounds = [Wound([0.1, 0.08, 1.1], 0.06, 0.012, 0.2), Wound([-0.13, -0.05, 1.0], 0.05, 0.016, 0.2)]
-    m, sk = flesh(b, 3900, wounds, None, ribs_=0.006, spine=0.017, cord=0.0036, sunk=0.8, blood=1.0, tone=0xa3a198, seed=21, blue=0.8, vein_amp=1.5, eyes=dict(colour=0x9b8f88, iris=0x9b8f88, pupil=0x9b8f88), extra=blind, dirt=0.9, bite=2.4)
+    m, sk = flesh(b, 3900, wounds, None, ribs_=0.006, spine=0.017, cord=0.0036, sunk=0.8, blood=1.0, tone=0xa3a198, seed=21, blue=0.8, vein_amp=1.5, eyes=dict(colour=0x9b8f88, iris=0x9b8f88, pupil=0x9b8f88), extra=blind, dirt=0.9, bite=1.6)
     for q in parts:
         if q['name'].startswith('eye'):
             e = b.eyes[q['name'][-1]]
@@ -487,35 +489,66 @@ def dodger():
     seam = bell(g.v[:, 0], 0.012, 0.004) * (g.v[:, 1] < 0) * (g.v[:, 2] > 0.95)
     g.push(-0.004 * seam)
     paint.lay(seam * 0.6, 0x15140f)
-    hide = lambda p, w: 1 - ((w[:, [I[k + s] for s in 'LR' for k in ('hand', 'grip')]].sum(1) > 0.35) | (w[:, [I['head'], I['jaw'], I['neck']]].sum(1) > 0.6)).astype(float)
-    m, sk = flesh(b, 1300, [], hide, ribs_=0, spine=0, tone=0x8f8d80, seed=31, blood=0, eyes=False)
+    hide = lambda p, w: 1 - ((w[:, [I[k + s] for s in 'LR' for k in ('hand', 'grip')]].sum(1) > 0.35) | ((w[:, I['neck']] > 0.35) & (p[:, 2] < b.J['head'][2] + 0.015))).astype(float)
+    m, sk = flesh(b, 1300, [], hide, ribs_=0, spine=0, tone=0x8f8d80, seed=31, blood=0, eyes=False, bite=0)
     add('trousers', t, tp, 420, 0.6, cloth=True)
     add('coat', g, paint, 1900, 0.8, cloth=True, skirt=(1.0, 0.2))
     bo, bp = boots(b, 0.3)
     add('boots', bo, bp, 440, 0.7)
     belt, bp2 = strap(b, g, winding([0, 0.0, 1.04], [0, 0.02, 1], 0.2, 0.2, 0.0, 1.0)[:-1], 0.042, 0.005, 0x33231a, closed=True)
     add('belt', belt, bp2, 110, 0.8)
-    mask(b)
+    mask(b, g)
     return b
 
 
-def mask(b):
+def mask(b, clothes):
     """Poly Haven's old gas mask, pulled over what is left of the face."""
-    from mathutils import Matrix
-    path = os.environ['ASHLINE_HAVEN'] + '/old_gas_mask/old_gas_mask.gltf'
+    from PIL import Image
+    folder = os.environ['ASHLINE_HAVEN'] + '/old_gas_mask/'
     before = set(bpy.data.objects)
-    bpy.ops.import_scene.gltf(filepath=path)
-    new = [o for o in bpy.data.objects if o not in before]
-    for o in new:
-        if o.type != 'MESH':
-            continue
-        me = o.data
-        v = np.array([(o.matrix_world @ q.co)[:] for q in me.vertices])
-        uv = np.zeros((len(me.vertices), 2))
-        for l, u in zip(me.loops, me.uv_layers.active.data):
-            uv[l.vertex_index] = u.uv
-        print('mask', o.name, len(v), v.min(0), v.max(0), [m.name for m in me.materials])
-    raise SystemExit
+    bpy.ops.import_scene.gltf(filepath=folder + 'old_gas_mask.gltf')
+    o = next(q for q in bpy.data.objects if q not in before and q.type == 'MESH')
+    me = o.data
+    v = np.array([(o.matrix_world @ q.co)[:] for q in me.vertices])
+    uv = np.zeros((len(v), 2))
+    for l, u in zip(me.loops, me.uv_layers.active.data):
+        uv[l.vertex_index] = u.uv
+    for q in [q for q in bpy.data.objects if q not in before]:
+        bpy.data.objects.remove(q)
+    m = Mesh(v, [tuple(q.vertices) for q in me.polygons], uv=uv)
+    m = m.keep(np.nonzero(m.v[m.f][..., 2].mean(1) > -0.208)[0]).finer(False)
+    pick = lambda n: np.asarray(Image.open(folder + 'textures/' + n).convert('RGB'), float) / 255
+    at = lambda im: im[np.clip(((1 - m.a['uv'][:, 1] % 1) * len(im)).astype(int), 0, len(im) - 1), np.clip((m.a['uv'][:, 0] % 1 * len(im)).astype(int), 0, len(im) - 1)]
+    paint = Paint(len(m.v), 0)
+    paint.c = at(pick('old_gas_mask_diff_1k.jpg')) ** 2.2 * 1.9
+    paint.r = at(pick('old_gas_mask_arm_1k.jpg'))[:, 1]
+    x, z = np.abs(m.v[:, 0]) - 0.0485, m.v[:, 2] - 0.006
+    lens = step(0.030, 0.026, np.hypot(x, z * 0.92)) * (m.v[:, 1] < -0.06)
+    paint.lay(lens, 0x0d100e, 0.06)
+    paint.lay(0.6 * step(0.0, 0.5, fbm(m.v, 26, 4, seed=3)) * (1 - lens), 0x4a4235, 0.85)
+    paint.lay(0.8 * step(0.35, 0.5, fbm(m.v * [1, 1, 0.4], 30, 3, seed=6)) * (m.v[:, 2] < 0.0) * (1 - lens), 0x2a0808, 0.5)
+    m.a['eye'] = lens
+    eye_ = (b.eyes['l'] + b.eyes['r']) / 2
+    shift = eye_ - [0, -0.105, 0.006] + [0, 0.004, 0]
+    m.v = m.v * [1.0, 1.06, 1.06] + shift
+    add('mask', m, paint, 900, 1.35, bones=dict(head=1))
+    mouth = np.array([0, -0.150, -0.2]) * [1.0, 1.06, 1.06] + shift
+    low = b.J['spine'][2] + 0.06
+    s = kit.tree(clothes.v, [tuple(q) if q[2] != q[3] else tuple(q[:3]) for q in clothes.f])
+    y = lambda x_, z_: s.ray_cast(Vector((x_, -1, z_)), Vector((0, 1, 0)))[0][1]
+    can = np.array([0.10, y(0.1, low) - 0.045, low])
+    path = [mouth + [0, 0.012, 0.02], mouth + [0, -0.012, -0.05], [0.012, y(0.012, 1.34) - 0.05, 1.335], [0.05, y(0.05, 1.24) - 0.035, 1.235], can + [0, 0, 0.075]]
+    hv, hf = kit.tube(path, 0.0185, 20, 0.0028)
+    h = Mesh(hv, hf)
+    turn = np.repeat(np.arange(len(hv) // 20), 20)
+    h.push(0.0032 * np.sin(turn * 2 * np.pi / 4.0))
+    hp = Paint(len(hv), 0x1b1917, 0.6).lay(0.5 * step(0, 0.5, fbm(hv, 30, 3, seed=7)), 0x4a4235, 0.85)
+    along = turn / turn.max()
+    h.a['along'] = along
+    add('hose', h, hp, 460, 0.8, bones='hose')
+    cv, cf = kit.lathe([(0.0, -0.085), (0.046, -0.085), (0.05, -0.08), (0.05, -0.03), (0.0475, -0.027), (0.05, -0.022), (0.05, 0.05), (0.046, 0.055), (0.024, 0.062), (0.022, 0.08), (0.0, 0.082)], 40, (1.15, 0.85))
+    c = Mesh(cv + can, cf).finer()
+    add('canister', c, iron(c, 5, 0x3c4238, 0.5, 0.4), 150, 0.8, bones=dict(spine=0.6, chest=0.4))
 
 
 def stoker():
@@ -533,7 +566,7 @@ def stoker():
         m.push(-0.004 * np.exp(-(fbm(m.v, 17, 3, seed=8) / 0.05) ** 2) + 0.002 * k)
 
     hide = lambda p, w: ((p[:, 2] < low + 0.05) & (np.abs(p[:, 0]) < 0.36) | (w[:, [I['head'], I['jaw']]].sum(1) > 0.5)).astype(float)
-    m, sk = flesh(b, 2100, [Wound([0.1, 0.2, 1.35], 0.09, 0.016, 0.4), Wound([-0.16, 0.18, 1.2], 0.07, 0.014, 0.3)], hide, ribs_=0, spine=0.006, cord=0.003, tone=0x6b5a50, seed=41, blood=0, extra=burnt, eyes=False, dirt=1.0)
+    m, sk = flesh(b, 2100, [Wound([0.1, 0.2, 1.35], 0.09, 0.016, 0.4), Wound([-0.16, 0.18, 1.2], 0.07, 0.014, 0.3)], hide, ribs_=0, spine=0.006, cord=0.003, tone=0x6b5a50, seed=41, blood=0, extra=burnt, eyes=False, dirt=1.0, bite=0)
     crack = np.exp(-(fbm(m.v, 17, 3, seed=8) / 0.05) ** 2)
     char = step(-0.15, 0.4, fbm(m.v, 6, 4, seed=43))
     sk.lay(0.8 * char, 0x191412, 0.8).lay(0.7 * crack * char, 0x4e120d, 0.35)
@@ -573,7 +606,7 @@ def stoker():
     prof = [(0.138, -0.10), (0.142, -0.098), (0.142, 0.02), (0.142, 0.17), (0.136, 0.20), (0.115, 0.216), (0.06, 0.225), (0.0, 0.227)]
     dense = [(np.interp(t_, np.arange(len(prof)), [p_[0] for p_ in prof]), np.interp(t_, np.arange(len(prof)), [p_[1] for p_ in prof])) for t_ in np.linspace(0, len(prof) - 1, 90)]
     v, f = kit.lathe(dense, 150, (0.9, 1.12))
-    pot = Mesh(v + h, f)
+    pot = Mesh(v + h, f).finer()
     ang = np.arctan2(pot.v[:, 0] - h[0], -(pot.v[:, 1] - h[1]))
     z = pot.v[:, 2] - h[2]
     pot.push(-0.012 * bell(ang, 0.5, 0.18) * bell(z, 0.12, 0.04) - 0.008 * bell(ang, -1.6, 0.25) * bell(z, 0.05, 0.05))
@@ -616,7 +649,7 @@ def matron():
     m, sk = flesh(b, 1700, [], hide, ribs_=0, spine=0, tone=0xaaa69c, seed=51, blood=0.9, sunk=1.4, eyes=dict(colour=0x121010, iris=0x0c0a0a, pupil=0x050404))
     add('dress', g, paint, 1700, 0.62, cloth=True, skirt=(low + 0.12, 0.5))
     tup = lambda q: (q.v, [tuple(x) if x[2] != x[3] else tuple(x[:3]) for x in q.f])
-    a = hang(b, tup(g), b.J['armL'][2] - 0.1, 0.2, lambda z: 0.105 + 0.115 * step(low + 0.24, low + 0.06, z), 3, 0.014)
+    a = hang(b, tup(g), b.J['armL'][2] - 0.1, 0.2, lambda z: 0.105 + 0.115 * step(low + 0.24, low + 0.06, z), 3, 0.022)
     ap = linen(a, 0xa5a296, 95, 0.42, 0.8, hem=0.2)
     tatter(a, ap, a.v[:, 2] - a.v[:, 2].min(), 22, 0.02, 0.07)
     add('apron', a, ap, 700, 0.85, cloth=True, skirt=(low + 0.12, 0.5))
@@ -627,7 +660,7 @@ def matron():
     sel = head.keep(np.nonzero((head.a['w'][:, [I['head'], I['jaw'], I['neck'], I['chest'], I['clavicleL'], I['clavicleR'], I['armL'], I['armR']]].sum(1) > 0.4)[head.f].mean(1) > 0.5)[0])
     n = 40
     zt = head.v[:, 2].max()
-    grid = np.array([((i / n - 0.5) * 0.78, h[1] + 0.05 + (j / n - 0.45) * 0.84, zt + 0.03 + 0.0004 * ((i * 7 + j * 3) % 5)) for j in range(n + 1) for i in range(n + 1)])
+    grid = np.array([((i / n - 0.5) * 0.78, h[1] + 0.05 + (j / n - 0.6) * 0.9, zt + 0.03 + 0.0004 * ((i * 7 + j * 3) % 5)) for j in range(n + 1) for i in range(n + 1)])
     f = [(j * (n + 1) + i, j * (n + 1) + i + 1, (j + 1) * (n + 1) + i + 1, (j + 1) * (n + 1) + i) for j in range(n) for i in range(n)]
     pin = np.zeros(len(grid))
     pin[np.linalg.norm(grid[:, :2] - [0, h[1] + 0.03], axis=1) < 0.035] = 1
@@ -707,3 +740,194 @@ if look:
         bpy.data.objects.remove(o)
     print('looked', round(time.time() - t0, 1))
     sys.exit()
+
+
+# --- thin out ----------------------------------------------------------------------------
+tup = lambda f: [tuple(q) if q[2] != q[3] else tuple(q[:3]) for q in f]
+lows = []
+for p in parts:
+    m = p['m']
+    ob = kit.make('low-' + p['name'], m.v, tup(m.f))
+    ob.modifiers.new('t', 'TRIANGULATE')
+    count = sum(len(q) - 2 for q in tup(m.f))
+    d = ob.modifiers.new('d', 'DECIMATE')
+    d.ratio = min(1, p['tris'] / count)
+    d.use_collapse_triangulate = True
+    if p['keep'] is not None:
+        g = ob.vertex_groups.new(name='k')
+        for w in range(11):
+            some = np.nonzero(np.round(p['keep'] * 10) == w)[0]
+            if len(some):
+                g.add([int(i) for i in some], w / 10, 'REPLACE')
+        d.vertex_group, d.vertex_group_factor, d.invert_vertex_group = 'k', 3.0, True
+    v, f = kit.data(ob)
+    bpy.data.objects.remove(ob)
+    f = [q for q in f if len(q) == 3]
+    lo = kit.make(p['name'], v, f)
+    lows.append(lo)
+    near = tree_of(m.v)
+    p['v'], p['f'] = v, np.array(f)
+    at = [near.find(Vector(q))[1] for q in v]
+    p['eye'] = m.a['eye'][at] if 'eye' in m.a else np.zeros(len(v))
+    if p['name'] == 'body':
+        p['w'] = nearest(near, m.a['w'], v, 3)
+        print('head triangles', int((p['w'][:, [I['head'], I['jaw']]].sum(1)[p['f']].mean(1) > 0.5).sum()), 'hands', int((p['w'][:, [I['gripL'], I['gripR'], I['handL'], I['handR']]].sum(1)[p['f']].mean(1) > 0.5).sum()), 'of', len(f))
+    elif p['name'].startswith('eye'):
+        p['w'] = np.eye(len(BONES))[np.full(len(v), I['head'])]
+    elif p['name'] in ('upper-teeth', 'lower-teeth', 'tongue'):
+        p['w'] = np.eye(len(BONES))[np.full(len(v), I['head' if p['name'][0] == 'u' else 'jaw'])]
+    elif p['bones'] == 'hose':
+        a = m.a['along'][at]
+        w = np.zeros((len(v), len(BONES)))
+        w[:, I['head']], w[:, I['chest']], w[:, I['spine']] = 1 - step(0.1, 0.55, a), step(0.1, 0.55, a) * (1 - 0.6 * step(0.7, 1, a)), 0.6 * step(0.7, 1, a)
+        p['w'] = w
+    elif p['bones']:
+        w = np.zeros((len(v), len(BONES)))
+        for q, k in p['bones'].items():
+            w[:, I[q]] = k
+        p['w'] = w
+    else:
+        w = b.reach()(v)
+        w[:, I['head']] += w[:, I['jaw']]
+        w[:, I['jaw']] = 0
+        if p['skirt']:
+            top, length = p['skirt']
+            k = step(0, 1, (top - v[:, 2]) / length)
+            left = np.clip(v[:, 0] / 0.2 + 0.5, 0, 1)
+            hang_ = 0.12 + 0.42 * np.clip(v[:, 1] / 0.16 + 0.45, 0, 1)
+            shin = step(b.J['calfL'][2] + 0.08, b.J['footL'][2] + 0.1, v[:, 2]) * 0.55
+            w = w * (1 - k)[:, None]
+            w[:, I['pelvis']] += k * hang_
+            for s, side in (('L', left), ('R', 1 - left)):
+                w[:, I['thigh' + s]] += k * (1 - hang_) * side * (1 - shin)
+                w[:, I['calf' + s]] += k * (1 - hang_) * side * shin
+        p['w'] = w
+print('thin', sum(len(p['f']) for p in parts), {p['name']: len(p['f']) for p in parts}, round(time.time() - t0, 1), flush=True)
+
+# --- unwrap ---------------------------------------------------------------------------------
+for ob in bpy.data.objects:
+    ob.select_set(False)
+for lo in lows:
+    lo.data.uv_layers.new(name='uv')
+    lo.select_set(True)
+bpy.context.view_layer.objects.active = lows[0]
+
+
+def edit(*ops):
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    for op, kw in ops:
+        bpy.ops.uv.select_all(action='SELECT')
+        op(**kw)
+    bpy.ops.object.mode_set(mode='OBJECT')
+
+
+edit((bpy.ops.uv.smart_project, dict(angle_limit=1.2, island_margin=0.0, area_weight=0.4, scale_to_bounds=False)), (bpy.ops.uv.average_islands_scale, {}))
+for lo, p in zip(lows, parts):
+    a = np.empty(len(lo.data.uv_layers[0].data) * 2)
+    lo.data.uv_layers[0].data.foreach_get('uv', a)
+    a = a.reshape(-1, 3, 2) * p['density']
+    if p['keep'] is not None:
+        # Faces and hands get more of the sheet.
+        root = list(range(len(a)))
+
+        def find(i):
+            while root[i] != i:
+                root[i] = root[root[i]]
+                i = root[i]
+            return i
+
+        edges = {}
+        for i, (c, u) in enumerate(zip(p['f'], np.round(a * 8192).astype(int))):
+            for x, y in ((0, 1), (1, 2), (2, 0)):
+                k = tuple(sorted([(c[x], *u[x]), (c[y], *u[y])]))
+                if k in edges:
+                    root[find(i)] = find(edges[k])
+                else:
+                    edges[k] = i
+        label = np.array([find(i) for i in range(len(a))])
+        fine = p['w'][:, [I[q] for q in ('head', 'jaw')]].sum(1) + 0.45 * p['w'][:, [I[q + s] for s in 'LR' for q in ('hand', 'grip')]].sum(1)
+        for q in np.unique(label):
+            m_ = label == q
+            a[m_] = a[m_] * (1 + 0.75 * fine[p['f'][m_]].mean())
+    lo.data.uv_layers[0].data.foreach_set('uv', a.ravel())
+edit((bpy.ops.uv.pack_islands, dict(margin=0.003, rotate=True)))
+print('unwrapped', round(time.time() - t0, 1), flush=True)
+
+# --- bake ------------------------------------------------------------------------------------
+scene = bpy.context.scene
+scene.render.engine = 'CYCLES'
+scene.cycles.device = 'CPU'
+scene.cycles.use_denoising = False
+world = bpy.data.worlds.new('w')
+scene.world = world
+world.light_settings.distance = 0.16
+target = bpy.data.materials.new('target')
+target.use_nodes = True
+slot = target.node_tree.nodes.new('ShaderNodeTexImage')
+target.node_tree.nodes.active = slot
+show = {}
+for n in ('col', 'mat'):
+    mt = show[n] = bpy.data.materials.new(n)
+    mt.use_nodes = True
+    N, L = mt.node_tree.nodes, mt.node_tree.links
+    e, a = N.new('ShaderNodeEmission'), N.new('ShaderNodeVertexColor')
+    a.layer_name = n
+    L.new(a.outputs['Color'], e.inputs['Color'])
+    L.new(e.outputs[0], N['Material Output'].inputs['Surface'])
+highs = []
+for lo, p in zip(lows, parts):
+    lo.data.materials.append(target)
+    lo.hide_render = True
+    hi = surface(p, 'high-' + p['name'])
+    hi.data.materials.append(show['col'])
+    highs.append(hi)
+
+
+def bake(what, samples, paint=None, **kw):
+    img = bpy.data.images.new(what + str(paint), size, size, float_buffer=True)
+    img.colorspace_settings.name = 'Non-Color'
+    slot.image = img
+    scene.cycles.samples = samples
+    for i, (lo, hi) in enumerate(zip(lows, highs)):
+        for ob in bpy.data.objects:
+            ob.select_set(False)
+        for h in highs:
+            h.hide_render = what != 'AO' and h is not hi
+        if paint:
+            hi.data.materials[0] = show[paint]
+        lo.hide_render = False
+        hi.select_set(True)
+        lo.select_set(True)
+        bpy.context.view_layer.objects.active = lo
+        bpy.ops.object.bake(type=what, use_selected_to_active=True, cage_extrusion=0.02, max_ray_distance=0.05, margin=8, use_clear=i == 0, **kw)
+        lo.hide_render = True
+    a = np.empty(size * size * 4, np.float32)
+    img.pixels.foreach_get(a)
+    print(what, paint, round(time.time() - t0, 1), flush=True)
+    return a.reshape(size, size, 4)[::-1]
+
+
+from PIL import Image, ImageFilter
+normal = bake('NORMAL', 3, normal_space='TANGENT')
+colour = bake('EMIT', 3, 'col')
+mat = bake('EMIT', 3, 'mat')
+ao = bake('AO', 12)
+shade = np.asarray(Image.fromarray((np.clip(ao[..., 0], 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1)), np.float32)[..., None] / 255
+lin = np.clip(colour[..., :3], 0, 1) * (0.18 + 0.82 * shade ** 1.2)
+srgb = np.where(lin <= 0.0031308, lin * 12.92, 1.055 * np.maximum(lin, 1e-9) ** (1 / 2.4) - 0.055)
+empty = (mat[..., 3] < 0.5) | (mat[..., 0] < 0.01)
+bad = empty | (normal[..., :2].sum(-1) < 0.02)
+nr = np.concatenate([np.where(bad[..., None], 0.5, normal[..., :2]), np.where(empty, 0.8, mat[..., 0])[..., None]], -1)
+srgb[empty] = srgb[~empty].mean(0)
+alpha = np.where(empty, 1, mat[..., 1])
+u8 = lambda a: (np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8)
+Image.fromarray(np.concatenate([u8(srgb), u8(alpha)[..., None]], -1)).save(f'{work}/{kind}-colour.png')
+Image.fromarray(u8(nr)).save(f'{work}/{kind}-normal.png')
+out = dict(joints=b.J, ends=b.ends, eyes=b.eyes, mouth=b.mouth, parts=[])
+for lo, p in zip(lows, parts):
+    uv = np.empty(len(lo.data.uv_layers[0].data) * 2)
+    lo.data.uv_layers[0].data.foreach_get('uv', uv)
+    out['parts'].append(dict(name=p['name'], v=p['v'], f=p['f'], uv=uv.reshape(-1, 3, 2), n=kit.normals(p['v'], [tuple(q) for q in p['f']]), w=p['w'], eye=p['eye'], cloth=p['cloth']))
+pickle.dump(out, open(f'{work}/{kind}.pkl', 'wb'))
+print('done', round(time.time() - t0, 1), flush=True)
