@@ -986,3 +986,35 @@ progress {
     }
   }
 }
+
+/* A small telephone and longer words than the English ones. */
+#hub nav button,
+.money {
+  white-space: nowrap;
+}
+@media (max-width: 760px) {
+  #hub header {
+    padding-inline: calc(var(--left) - 8px) 8px;
+    gap: 4px;
+  }
+  #hub nav {
+    gap: 0;
+  }
+  #hub nav button {
+    padding: 0 7px;
+    font-size: 13.5px;
+  }
+  .money {
+    font-size: 17px;
+  }
+  .bench {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    padding-top: 40px;
+    padding-bottom: 10px;
+  }
+  .bench > div {
+    flex-basis: 100%;
+  }
+}

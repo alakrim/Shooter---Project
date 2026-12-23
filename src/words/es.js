@@ -105,7 +105,7 @@ export const es = {
   // single battle
   'Two flags': 'Dos banderas',
   'Take their flag before first light, and do not lose yours.': 'Toma su bandera antes del alba y no pierdas la tuya.',
-  'Begin the battle': 'Comenzar el combate',
+  'Begin the battle': 'Al combate',
   'Raid': 'Incursión',
   'Nobody comes for you tonight. Get in quietly and lower their flag.': 'Esta noche nadie viene por ti. Entra sin ruido y arría su bandera.',
   'Move out': 'Avanzar',
@@ -335,6 +335,7 @@ export const es = {
   'You killed 1 man yourself.': 'Tú abatiste a 1 hombre.',
   'You killed {n} men yourself.': 'Tú abatiste a {n} hombres.',
   'Squad': 'Escuadra',
+  '{n} {squad}': '{n} hombres, {squad}',
   'Killed': 'Abatidos',
   'Came back': 'Volvieron',
 

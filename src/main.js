@@ -209,7 +209,7 @@ function newSeed() {
 }
 async function skirmish() {
   screen('table')
-  const t = await table()
+  const board = await table()
   let plan, kind, seen, theirs
   const survey = () => {
     const s = create(plan.orders, seed, battle.perSide, { mode: battle.kind, odds: kind.odds })
@@ -249,7 +249,7 @@ async function skirmish() {
     setCommander: (key) => (plan.commander = key),
     seen: () => seen,
     changed: keep,
-    sheet(sheet, t) {
+    sheet(sheet, board) {
       const strength = el('div', '', 'pick')
       const step = (d) => {
         const n = sizes[sizes.indexOf(battle.perSide) + d]
@@ -259,10 +259,10 @@ async function skirmish() {
           resize(p.orders, n)
           if (Number(p.commander.split(':')[1]) >= n / 5) p.commander = '1:0'
         }
-        t.commit()
+        board.commit()
         survey()
-        t.refresh()
-        t.write()
+        board.refresh()
+        board.write()
       }
       strength.append(button('−', () => step(-1), { off: battle.perSide === sizes[0] }), el('b', t('{n} against {m}', { n: battle.perSide, m: theirs })), button('+', () => step(1), { off: battle.perSide === sizes.at(-1) }))
       const type = el('div', '', 'pick three')
@@ -271,7 +271,7 @@ async function skirmish() {
           button(t(kinds[name].name), () => {
             choose(name)
             keep()
-            t.open(model)
+            board.open(model)
           }, { on: battle.kind === name }),
         )
       sheet.append(
@@ -284,7 +284,7 @@ async function skirmish() {
         row(
           sure(t('Start over'), t('Clear my plan'), () => {
             Object.assign(plan, fresh(battle.kind, battle.perSide))
-            t.commit()
+            board.commit()
           }),
           button(t('Back'), title, { kind: 'plain' }),
         ),
@@ -303,8 +303,8 @@ async function skirmish() {
     skirmish()
   })
   choose(battle.kind)
-  t.open(model)
-  show(t)
+  board.open(model)
+  show(board)
 }
 function report(seen) {
   const box = el('div', '', 'report')
@@ -321,7 +321,7 @@ function row(...nodes) {
 // --- campaign attack --------------------------------------------------------
 async function attack(c) {
   screen('table')
-  const t = await table()
+  const board = await table()
   const m = mission(c)
   // The enemy does not redeploy because you closed the map.
   const dice = (c.seed ^ Math.imul(c.battles + 7, 0x9e3779b1)) >>> 1
@@ -375,7 +375,7 @@ async function attack(c) {
     setCommander: (id) => (c.lead = id),
     seen: () => seen,
     changed: () => hub.save(),
-    sheet(sheet, t) {
+    sheet(sheet, board) {
       const box = report(seen)
       if (c.photo !== c.battles && seen.length)
         box.append(
@@ -383,7 +383,7 @@ async function attack(c) {
             c.money -= 60
             c.photo = c.battles
             survey()
-            t.commit()
+            board.commit()
           }, { off: c.money < 60 }),
         )
       else if (seen.length) box.firstChild.textContent = t('The photograph shows all of them')
@@ -410,8 +410,8 @@ async function attack(c) {
       },
     })
   }
-  t.open(model)
-  show(t)
+  board.open(model)
+  show(board)
 }
 
 // --- settings ---------------------------------------------------------------

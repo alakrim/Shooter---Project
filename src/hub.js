@@ -9,7 +9,7 @@ import { codex } from './lore.js'
 import { heading } from './report.js'
 import { chevrons } from './icons.js'
 import { $, button, dialog, el, sure } from './ui.js'
-import { later, t } from './words.js'
+import { language, later, t } from './words.js'
 
 const store = 'ashline.campaign.v1'
 const money = (v) => v + ' fr'
@@ -33,7 +33,7 @@ export function traits(w) {
   const list = []
   const rate = Math.round(60 / w.delay)
   list.push(w.pellets ? t('pump action') : w.auto ? t('{n} rounds a minute', { n: rate }) : w.delay >= 1 ? t('single shots') : t('bolt action, {n} a minute', { n: rate }))
-  list.push(w.reload === 'single' ? t('loads a round at a time') : w.reload === 'clip' ? t('clips of {n}', { n: w.clip }) : t('{n} s to reload', { n: w.reloadTime }))
+  list.push(w.reload === 'single' ? t('loads a round at a time') : w.reload === 'clip' ? t('clips of {n}', { n: w.clip }) : t('{n} s to reload', { n: w.reloadTime.toLocaleString(language) }))
   if (w.jam) list.push(w.jam >= 0.02 ? t('jams often') : t('can jam'))
   if (w.heat) list.push(t('overheats'))
   if (w.brace) list.push(t('needs a rest'))
@@ -50,7 +50,7 @@ const kills = (n) => (n ? count(n, later('one kill'), later('{n} kills')) : t('n
 const battles = (n) => count(n, later('one battle'), later('{n} battles'))
 const lostMen = (n) => cap(count(n, later('one man lost.'), later('{n} men lost.')))
 const listed = (xs) => (xs.length > 1 ? t('{some} and {last}', { some: xs.slice(0, -1).join(', '), last: xs.at(-1) }) : xs[0])
-const cap = (t) => t[0].toUpperCase() + t.slice(1)
+const cap = (text) => text[0].toUpperCase() + text.slice(1)
 const surname = (s) => s.name.split(' ').at(-1)
 
 let c = loadCampaign(),

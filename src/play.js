@@ -673,16 +673,16 @@ async function openMap() {
       take(lead(s, id))
       closeMap()
     },
-    sheet(sheet, t) {
+    sheet(sheet, board) {
       const lost = leaderless(s, 0)
       sheet.append(el('h2', t('The map')), el('p', lost ? t('Nobody is in charge. Orders have to wait.') : t('Drag an arrow to send a squad somewhere else. Tap a man to fight as him.')))
-      for (const q of t.squads) {
+      for (const q of board.squads) {
         const r = s.runners?.find((v) => v.squad === q.k),
           a = arrowOf(q.order)
         const f = el('div', '', 'fact')
         const bound = a?.flag === raidPost.name ? t('to their flag') : a?.flag ? t({ A: later('to the Quarry'), B: later('to the Relay'), C: later('to the Mill') }[a.flag]) : a ? t('moving up') : t('holding')
         const word = r ? t('runner, {n} s', { n: Math.max(1, Math.ceil((r.at - s.tick) / 30)) }) : s.teams?.find((v) => !v.side && v.k === q.k)?.phase === 'await' ? t('waiting for you') : bound
-        f.append(el('span', q.men.length + ' ' + t(q.name).toLowerCase()), el('b', word))
+        f.append(el('span', t('{n} {squad}', { n: q.men.length, squad: t(q.name).toLowerCase() })), el('b', word))
         sheet.append(f)
       }
       sheet.append(el('span', '', 'fill'), button(t('Back to the fight'), closeMap, { kind: 'primary' }))
