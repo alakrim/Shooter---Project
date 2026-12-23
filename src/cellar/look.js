@@ -244,3 +244,34 @@ export function cookie(size = 256) {
   t.minFilter = T.LinearFilter
   return t
 }
+
+// Gives back everything the card holds for these things: shapes, paints,
+// pictures. Nothing of it can be drawn afterwards.
+export function free(...roots) {
+  const gone = new Set()
+  const drop = (v) => {
+    if (!v || typeof v !== 'object' || gone.has(v)) return
+    gone.add(v)
+    if (v.isMaterial) {
+      Object.values(v).forEach((q) => q?.isTexture && drop(q))
+      for (const u of Object.values(v.uniforms ?? {})) [u?.value].flat().forEach((q) => q?.isTexture && drop(q))
+    }
+    if (v.isTexture) v.image?.close?.()
+    v.dispose?.()
+  }
+  for (const root of roots) {
+    if (!root?.traverse) {
+      drop(root)
+      continue
+    }
+    root.traverse((o) => {
+      ;[o.geometry, o.material, o.customDepthMaterial, o.skeleton?.boneTexture, o.map].flat().forEach(drop)
+      if (o.isLight || o.isInstancedMesh) drop(o)
+    })
+  }
+  for (const [k, v] of Object.entries(empty)) {
+    if (shared[k].value !== v) drop(shared[k].value)
+    shared[k].value = v
+  }
+}
+const empty = { uLight: nothing, uNoise: nothing, uProbe: still, uFrom: nowhere, uFire: nowhere }

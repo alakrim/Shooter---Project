@@ -2,7 +2,7 @@ import * as T from 'three'
 import { eye, kinds, lampAt, rise } from './sim.js'
 import { hit, ray } from './ground.js'
 import { ways } from './plan.js'
-import { blotches, cookie, shared, treat } from './look.js'
+import { blotches, cookie, free, shared, treat } from './look.js'
 import { loadHouse, visible } from './house.js'
 import { furnish } from './room.js'
 import { createDead } from './dead.js'
@@ -242,7 +242,8 @@ export async function createView(renderer, progress) {
       view.clear()
     },
     dispose() {
-      target.dispose()
+      free(scene, flat, target, ...dead.paints)
+      scene.clear()
     },
   }
   return view

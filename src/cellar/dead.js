@@ -781,6 +781,7 @@ export async function createDead(renderer, progress) {
   }
 
   const dead = {
+    paints: Object.values(lib.stock).flatMap((q) => [q.material, q.body, ...Object.values(q.pieces)]),
     group, lib, active, still, flying,
     // Called with what the rules said happened since the last picture.
     hear(events, s) {

@@ -29,8 +29,26 @@ function keep(change) {
   }
 }
 
+// The whole building as it is drawn, for as long as somebody is down there.
 let view = null,
-  loading = null
+  loading = null,
+  progress = null
+async function load() {
+  loading ??= createView(stageRenderer(), (k) => progress?.(k)).then(async (v) => {
+    await v.warm(stageRenderer(), create(3))
+    return v
+  })
+  try {
+    return (view = await loading)
+  } catch (error) {
+    loading = null
+    throw error
+  }
+}
+function unload() {
+  view?.dispose()
+  view = loading = null
+}
 
 export async function cellar({ leave }) {
   let s = null,
@@ -42,7 +60,8 @@ export async function cellar({ leave }) {
     clock = 0,
     from = null
   const look = { yaw: 0, pitch: 0, x: 0, z: 0, bob: 0 }
-  const sound = createSound()
+  const sound = createSound(),
+    canvas = $('#view')
   const page = el('section')
   page.id = 'below'
   const veil = el('div')
@@ -94,18 +113,18 @@ export async function cellar({ leave }) {
   }
 
   try {
-    loading ??= createView(stageRenderer(), (k) => (bar.style.transform = 'scaleX(' + k * 0.92 + ')')).then(async (v) => {
-      await v.warm(stageRenderer(), create(3))
-      return v
-    })
-    view = await loading
+    progress = (k) => (bar.style.transform = 'scaleX(' + k * 0.92 + ')')
+    await load()
   } catch (error) {
-    loading = null
     console.error(error)
     page.append(el('p', 'The cellar could not be loaded. ' + error.message))
     return
   }
-  if (!page.isConnected) return
+  if (!page.isConnected) {
+    // Gone again before it was there.
+    if (!$('#below')) unload()
+    return
+  }
   first.go.disabled = false
   first.load.hidden = true
   hud = createHud()
@@ -388,6 +407,12 @@ export async function cellar({ leave }) {
   }
   function out() {
     document.removeEventListener('visibilitychange', unseen)
+    canvas.removeEventListener('webglcontextlost', lost)
+    canvas.removeEventListener('webglcontextrestored', again)
+    if (controls) {
+      show(null)
+      unload()
+    }
     sound.dispose()
     controls?.dispose()
     hud?.dispose()
@@ -395,6 +420,24 @@ export async function cellar({ leave }) {
     veil.remove()
     leave()
   }
+  // A phone may take the card away while you are elsewhere. The pictures were
+  // only there, so everything is fetched again and the night goes on.
+  function lost() {
+    if (phase === 'live') pause()
+    show(null)
+    dark(true, 0.2)
+  }
+  async function again() {
+    view = loading = null
+    await load()
+    if (!page.isConnected) return unload()
+    view.clear()
+    show(world)
+    world.resize()
+    dark(false)
+  }
+  canvas.addEventListener('webglcontextlost', lost)
+  canvas.addEventListener('webglcontextrestored', again)
   idle()
   show(world)
   world.resize()
@@ -404,6 +447,7 @@ export async function cellar({ leave }) {
     set stopped(v) { stopped = v },
     controls, look, world, begin, hud, sound,
     get s() { return s },
+    get renderer() { return stageRenderer() },
     get view() { return view },
     get phase() { return phase },
     pass(seconds, each) {
