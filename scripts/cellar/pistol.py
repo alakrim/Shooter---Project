@@ -1,182 +1,14 @@
-"""The ordnance revolver, 8 mm, model of 1892, built twice from one set of
-outlines: fine enough to sculpt and light enough to carry. Game space: muzzle
-to -Z, Y up, the middle of the grip at the origin.
+"""The ordnance revolver, 8 mm, model of 1892. Game space: muzzle to -Z, Y up,
+the middle of the grip at the origin.
 
 pistol() -> [dict(name, m, p, low, density, group, cage)] for atlas.finish.
 """
-from flesh import *
-from mathutils import Vector
-from mathutils.bvhtree import BVHTree
-from mathutils.geometry import tessellate_polygon
+from forge import *
 
 AXIS = 0.0685      # the drum turns about this height
 BORE = 0.0795      # and the top chamber stands before the barrel at this one
 RING = 0.0115      # chambers from the middle of the drum
 HINGE = 0.0425
-
-
-def line(points, steps):
-    """A closed curve through (z, y) points; a third value keeps the corner."""
-    p = np.array([q[:2] for q in points], float)
-    hard = [len(q) > 2 for q in points]
-    n, out = len(p), []
-    way = lambda a, b: (b - a) / max(1e-9, np.linalg.norm(b - a))
-    for i in range(n):
-        a, b = p[i], p[(i + 1) % n]
-        l = np.linalg.norm(b - a)
-        ta = way(a, b) if hard[i] else way(p[i - 1], b)
-        tb = way(a, b) if hard[(i + 1) % n] else way(a, p[(i + 2) % n])
-        for k in range(1 if hard[i] and hard[(i + 1) % n] else steps):
-            t = k / steps
-            out.append((2 * t ** 3 - 3 * t ** 2 + 1) * a + (t ** 3 - 2 * t ** 2 + t) * l * ta + (3 * t ** 2 - 2 * t ** 3) * b + (t ** 3 - t ** 2) * l * tb)
-    return np.array(out)
-
-
-def shrink(q, k):
-    """Every side of a closed outline moved in by k."""
-    d = np.roll(q, -1, 0) - q
-    d /= np.maximum(1e-9, np.linalg.norm(d, axis=1, keepdims=True))
-    area = 0.5 * np.sum(q[:, 0] * np.roll(q[:, 1], -1) - np.roll(q[:, 0], -1) * q[:, 1])
-    nrm = np.stack([-d[:, 1], d[:, 0]], 1) * (1 if area > 0 else -1)
-    before = np.roll(nrm, 1, 0)
-    return q + k * (nrm + before) / np.maximum(0.55, 1 + (nrm * before).sum(1, keepdims=True))
-
-
-def volume(m):
-    v, f = m.v, m.f
-    return ((v[f[:, 0]] * np.cross(v[f[:, 1]], v[f[:, 2]])).sum() + (v[f[:, 0]] * np.cross(v[f[:, 2]], v[f[:, 3]])).sum()) / 6
-
-
-def right_way(m):
-    if volume(m) < 0:
-        m.f = m.f[:, ::-1]
-        m.f = np.where((m.f[:, :1] == m.f[:, 1:2]), np.roll(m.f, -2, 1), m.f)
-    return m
-
-
-def slab(points, width, bevel, fine, deep=None, steps=(3, 7), segs=(2, 5), off=0.0):
-    """An outline with a thickness and rounded edges. `bevel` goes in from the
-    side, `deep` down from the face."""
-    o = line(points, steps[fine])
-    s = segs[fine]
-    deep = deep or bevel
-    half = (width(o[:, 0], o[:, 1]) if callable(width) else np.full(len(o), float(width))) / 2
-    n = len(o)
-    rows = []
-    for side in (-1, 1):
-        run = []
-        for k in range(s + 1):
-            t = k / s * np.pi / 2
-            q = shrink(o, bevel * (1 - np.sin(t)))
-            run.append(np.stack([side * (half - deep * (1 - np.cos(t))) + off, q[:, 1], q[:, 0]], 1))
-        rows += run if side < 0 else run[::-1]
-    f = []
-    for a in range(len(rows) - 1):
-        i, j = np.arange(n), (np.arange(n) + 1) % n
-        f += np.stack([a * n + i, a * n + j, (a + 1) * n + j, (a + 1) * n + i], 1).tolist()
-    # The two faces.
-    cap = [tuple(q) for q in tessellate_polygon([[Vector((p[2], p[1], 0)) for p in rows[0]]])]
-    first = rows[0]
-    area = sum((first[b, 2] - first[a, 2]) * (first[c, 1] - first[a, 1]) - (first[c, 2] - first[a, 2]) * (first[b, 1] - first[a, 1]) for a, b, c in cap)
-    loop = np.sum(first[:, 2] * np.roll(first[:, 1], -1) - np.roll(first[:, 2], -1) * first[:, 1])
-    assert abs(abs(area) - abs(loop)) < 0.02 * abs(loop), ('leaks', points[:2], area, loop)
-    if area * loop < 0:
-        cap = [q[::-1] for q in cap]
-    last = (len(rows) - 1) * n
-    f += [(c, b, a, a) for a, b, c in cap] + [(last + a, last + b, last + c, last + c) for a, b, c in cap]
-    return right_way(Mesh(np.concatenate(rows), np.array(f)))
-
-
-def turned(profile, at, fine, n=(20, 72), axis='z'):
-    """[(along, radius)] turned about the bore, or about x for pins."""
-    v, f = kit.lathe([(r, z) for z, r in profile], n[fine])
-    v = np.asarray(v)
-    if axis == 'x':
-        v = v[:, [2, 0, 1]]
-    # Points that share the middle become one.
-    q = [tuple(c) for c in f]
-    m = Mesh(v + np.asarray(at), q)
-    return m if volume(m) > 0 else right_way(m)
-
-
-def band(path, thick):
-    """A closed outline round a strip of metal along a path."""
-    p = line([(*q, 1) if i in (0, len(path) - 1) else q for i, q in enumerate(path)], 6)
-    p = p[:(len(path) - 1) * 6 + 1]
-    t = np.gradient(p, axis=0)
-    t /= np.linalg.norm(t, axis=1, keepdims=True)
-    side = np.stack([-t[:, 1], t[:, 0]], 1) * thick / 2
-    return np.concatenate([p + side, (p - side)[::-1]])
-
-
-def glue(ms):
-    v, f, k = [], [], 0
-    for m in ms:
-        v.append(m.v)
-        f.append(m.f + k)
-        k += len(m.v)
-    return Mesh(np.concatenate(v), np.concatenate(f))
-
-
-def cast(m, voxel):
-    """One solid out of many that run into each other, evenly divided."""
-    ob = kit.make('cast', m.v, [tuple(q) if q[2] != q[3] else tuple(q[:3]) for q in m.f.tolist()])
-    r = ob.modifiers.new('r', 'REMESH')
-    r.mode, r.voxel_size, r.adaptivity = 'VOXEL', voxel, 0.0
-    v, f = kit.data(ob)
-    bpy.data.objects.remove(ob)
-    m = Mesh(v, [tuple(q) if len(q) == 4 else tuple(q) + (q[-1],) for q in f])
-    return right_way(m)
-
-
-def even(m, times, amount=0.5):
-    """Quick smoothing for big meshes."""
-    f = m.f
-    a = np.concatenate([f[:, 0], f[:, 1], f[:, 2], f[:, 3]])
-    b = np.concatenate([f[:, 1], f[:, 2], f[:, 3], f[:, 0]])
-    a, b = np.concatenate([a, b]), np.concatenate([b, a])
-    n = len(m.v)
-    deg = np.maximum(1, np.bincount(a, minlength=n))[:, None]
-    v = m.v.copy()
-    for _ in range(times):
-        acc = np.stack([np.bincount(a, weights=v[b, k], minlength=n) for k in range(3)], 1)
-        v += (acc / deg - v) * amount
-    return v
-
-
-def proud(m, times):
-    """How far each point stands out of its softened surroundings, 0..1 by rank
-    at the top and at the bottom: edges and corners."""
-    d = ((m.v - even(m, times)) * m.normals()).sum(1)
-    hi, lo = np.percentile(d, 99), np.percentile(d, 1)
-    return np.clip(d / max(1e-9, hi), 0, 1), np.clip(d / min(-1e-9, lo), 0, 1)
-
-
-def thin(low, high, buried=0.0013):
-    """Triangles of the light version, without those inside the solid."""
-    tri = np.concatenate([low.f[:, [0, 1, 2]], low.f[low.f[:, 2] != low.f[:, 3]][:, [0, 2, 3]]])
-    tri = tri[(tri[:, 0] != tri[:, 1]) & (tri[:, 1] != tri[:, 2]) & (tri[:, 0] != tri[:, 2])]
-    a, b, c = (low.v[tri[:, k]] for k in range(3))
-    big = np.linalg.norm(np.cross(b - a, c - a), axis=1) > 1e-11
-    tri, a, b, c = tri[big], a[big], b[big], c[big]
-    n = np.cross(b - a, c - a)
-    n /= np.linalg.norm(n, axis=1, keepdims=True)
-    q = high.f
-    t = BVHTree.FromPolygons(high.v.tolist(), [tuple(k) if k[2] != k[3] else tuple(k[:3]) for k in q.tolist()])
-
-    def inside(p):
-        out = np.zeros(len(p), bool)
-        for i, x in enumerate(p):
-            at, m, _, d = t.find_nearest(Vector(x))
-            out[i] = d > buried and (Vector(x) - at).dot(m) < 0
-        return out
-
-    hid = np.ones(len(tri), bool)
-    for wa, wb in ((1 / 3, 1 / 3), (0.9, 0.05), (0.05, 0.9), (0.05, 0.05), (0.47, 0.47), (0.06, 0.47), (0.47, 0.06)):
-        hid &= inside(a * wa + b * wb + c * (1 - wa - wb) + n * 0.0002)
-    tri = tri[~hid]
-    used, back = np.unique(tri, return_inverse=True)
-    return low.v[used], back.reshape(-1, 3)
 
 
 # --- the pieces --------------------------------------------------------------------
@@ -239,26 +71,6 @@ def crane(fine):
 def drum(fine):
     m = turned([(-0.0605, 0.0001), (-0.0605, 0.0188), (-0.0600, 0.0198), (-0.0585, 0.0205), (-0.0225, 0.0205), (-0.0210, 0.0200), (-0.0205, 0.0190), (-0.0205, 0.0001)], (0, AXIS, 0), fine, (72, 72))
     return m
-
-
-# --- what forty years of holsters have done to it ----------------------------------------
-def steel(m, tone, seed, worn=0.75, rust=0.3, rough=0.30, wide=10):
-    p = m.v
-    out, dent = proud(m, wide)
-    mid, small = fbm(p, 55, 4, seed=seed), fbm(p, 420, 2, seed=seed + 1)
-    blue = Paint(len(p), tone, rough)
-    # The blue has gone brown in patches, thin where hands have been.
-    blue.lay(0.7 * step(-0.05, 0.45, mid), np.array(hexa(tone)) * [1.9, 1.75, 1.55], rough + 0.05)
-    blue.lay(rust * step(0.12, 0.42, fbm(p, 85, 4, seed=seed + 5)), 0x3d2416, 0.72)
-    blue.lay(0.5 * rust * step(0.3, 0.6, fbm(p, 260, 3, seed=seed + 6)), 0x5a3018, 0.85)
-    blue.lay(worn * step(0.18, 0.62, out) * step(-0.75, 0.0, mid), 0x85898c, 0.24)
-    blue.lay(0.75 * step(0.25, 0.9, dent), 0x090807, 0.85)
-    # Fine scratches along it.
-    s = fbm(p * [1.6, 1.6, 0.09], 900, 2, seed=seed + 9)
-    blue.lay(0.3 * step(0.56, 0.72, s) * step(-0.2, 0.4, mid), 0x6c7073, 0.28)
-    m.push(0.00005 * mid + 0.00002 * small - 0.00004 * step(0.56, 0.72, s))
-    blue.r = np.clip(blue.r + 0.08 * mid + 0.05 * small, 0.16, 0.95)
-    return blue
 
 
 def pistol():
@@ -378,16 +190,3 @@ def pistol():
     m = ring(1)
     add('ring', m, steel(m, 0x2c2e31, 9, wide=3), thin(ring(0), Mesh(m.v + 5, m.f)), density=0.8)
     return parts
-
-
-def simple(m, tris):
-    """For the fluted drum, which is one closed skin, collapsing works well."""
-    ob = kit.make('simple', m.v, [tuple(q) if q[2] != q[3] else tuple(q[:3]) for q in m.f.tolist()])
-    w = ob.modifiers.new('w', 'WELD')
-    w.merge_threshold = 0.00002
-    ob.modifiers.new('t', 'TRIANGULATE')
-    d = ob.modifiers.new('d', 'DECIMATE')
-    d.ratio = tris / (2 * len(m.f))
-    v, f = kit.data(ob)
-    bpy.data.objects.remove(ob)
-    return v, np.array([q for q in f if len(q) == 3])
