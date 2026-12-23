@@ -131,7 +131,7 @@ export class World {
     // Men and weapons arrive as assets. The field is playable to look at
     // before they do, and the match waits for them.
     this.ready = Promise.all([loadArmy(), scans.ready]).then(([assets]) => {
-      this.army = new Army(scene, assets, shared, { max: 100, shadows: true })
+      this.army = new Army(scene, assets, shared, { max: 144, shadows: true })
       return this
     })
     this.shadow = pool(
@@ -1245,7 +1245,9 @@ export class World {
     for (const mesh of this.pools) mesh.count = 0
     this.screens(s)
     this.army?.begin()
-    if (this.army) for (const u of s.units) this.soldier(s, u, p, input, { a, b, yaw, back, zoom })
+    // The living first: if there is ever no room for all, a body is missing and
+    // never the man who shoots at you.
+    if (this.army) for (const alive of [true, false]) for (const u of s.units) if (u.hp > 0 === alive) this.soldier(s, u, p, input, { a, b, yaw, back, zoom })
     this.army?.finish()
     const fabric = this.flags.geometry.attributes.position
     for (let i = 0; i < fabric.count; i++) {

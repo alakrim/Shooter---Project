@@ -83,7 +83,7 @@ async function company() {
 const kinds = {
   bases: { name: 'Two flags', about: 'Take their flag before first light, and do not lose yours.', go: 'Begin the battle', odds: 1 },
   raid: { name: 'Raid', about: 'Nobody comes for you tonight. Get in quietly and lower their flag.', go: 'Move out', odds: 0.65 },
-  hold: { name: 'Hold', about: 'There are more of them. Keep your flag up until first light.', go: 'Stand to', odds: 1.5 },
+  hold: { name: 'Hold', about: 'There are more of them. Keep your flag up until first light.', go: 'Stand to', odds: 1.8 },
 }
 const store = 'ashline.battle.v3'
 const fresh = (kind, size) => ({ orders: planFor[kind](size), commander: '1:0' })
