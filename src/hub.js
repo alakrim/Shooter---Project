@@ -420,6 +420,7 @@ export function campaignHub({ onDeploy, onLeave, onHome, modal }) {
   }
   function archive(pane) {
     pane.innerHTML =
+      '<div class="archive-grid">' +
       codex
         .map(
           (e) =>
@@ -464,7 +465,7 @@ export function campaignHub({ onDeploy, onLeave, onHome, modal }) {
             )
             .join('')
         : '<p>No entries logged yet.</p>') +
-      '</article><button id="restart">START A NEW CAMPAIGN</button>'
+      '</article></div><div class="archive-foot"><button id="restart">START A NEW CAMPAIGN</button></div>'
     $('#restart').onclick = () => {
       $('#restart').textContent = 'TAP AGAIN TO ERASE THIS COMPANY'
       $('#restart').onclick = () => {

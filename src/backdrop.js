@@ -53,10 +53,47 @@ function loadImage(src) {
   return img
 }
 
+// Soft irregular wispy smoke puff sprite (avoids flat dark circle artifacts on shell plumes)
+function makeSmokeSprite(warm = false) {
+  const c = document.createElement('canvas')
+  c.width = c.height = 128
+  const g = c.getContext('2d')
+  let seed = warm ? 9137 : 4219
+  const next = () => {
+    seed = (seed * 16807) % 2147483647
+    return (seed - 1) / 2147483646
+  }
+  for (let i = 0; i < 36; i++) {
+    const a = next() * Math.PI * 2
+    const dist = Math.pow(next(), 1.35) * 32
+    const x = 64 + Math.cos(a) * dist
+    const y = 64 + Math.sin(a) * dist * 0.82
+    const r = (36 - dist * 0.65) * (0.45 + next() * 0.6)
+    const grad = g.createRadialGradient(x, y, 0, x, y, r)
+    if (warm) {
+      grad.addColorStop(0, 'rgba(215, 118, 52, 0.24)')
+      grad.addColorStop(0.5, 'rgba(92, 54, 38, 0.12)')
+      grad.addColorStop(1, 'rgba(40, 34, 32, 0)')
+    } else {
+      const shade = Math.round(54 + next() * 34)
+      grad.addColorStop(0, `rgba(${shade}, ${shade + 4}, ${shade + 8}, 0.22)`)
+      grad.addColorStop(0.55, `rgba(${shade - 10}, ${shade - 8}, ${shade - 4}, 0.1)`)
+      grad.addColorStop(1, 'rgba(30, 34, 38, 0)')
+    }
+    g.fillStyle = grad
+    g.beginPath()
+    g.arc(x, y, r, 0, Math.PI * 2)
+    g.fill()
+  }
+  return c
+}
+
 export function createMenuBackdrop(canvas) {
   const ctx = canvas.getContext('2d', { alpha: false })
   const classicalImg = loadImage('./classical-front.webp')
   const zombieImg = loadImage('./zombie-room.webp')
+  const smokeCool = makeSmokeSprite(false)
+  const smokeWarm = makeSmokeSprite(true)
   const reducedMotion = matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 
   // Active target mode: 'classical' | 'zombie'
@@ -161,18 +198,20 @@ export function createMenuBackdrop(canvas) {
     skyFlashX = x
     if (!reducedMotion) shake = Math.max(shake, (scale > 0.98 ? 5.2 : 2.6) * scale)
 
-    // Dark earth / smoke plume puffs rising from the blast
-    const puffCount = Math.round(5 + scale * 4)
+    // Wispy earth & cordite smoke puffs rising from the blast
+    const puffCount = Math.round(5 + scale * 3)
     for (let i = 0; i < puffCount; i++) {
       smoke.push({
-        x: x + rand(-0.014, 0.014) * scale,
+        x: x + rand(-0.015, 0.015) * scale,
         y: y + rand(-0.01, 0.004) * scale,
-        vx: rand(-0.016, 0.004),
-        vy: rand(-0.055, -0.022) * scale,
-        r: rand(0.012, 0.026) * scale,
-        grow: rand(0.018, 0.036) * scale,
+        vx: rand(-0.018, 0.002),
+        vy: rand(-0.044, -0.018) * scale,
+        r: rand(0.014, 0.026) * scale,
+        grow: rand(0.011, 0.02) * scale,
+        rot: rand(0, Math.PI * 2),
+        vrot: rand(-0.45, 0.45),
         age: 0,
-        life: rand(2.6, 4.9),
+        life: rand(2.2, 4.1),
         glow: 1,
       })
     }
@@ -263,7 +302,7 @@ export function createMenuBackdrop(canvas) {
           if (running && blend < 0.85) spawnBlast()
         }, rand(180, 420))
       }
-      nextBlast = reducedMotion ? rand(3.2, 5.4) : rand(1.35, 3.1)
+      nextBlast = reducedMotion ? rand(2.8, 4.6) : rand(0.95, 2.25)
     }
 
     // Machine-gun & rifle crossfire bursts
@@ -283,7 +322,7 @@ export function createMenuBackdrop(canvas) {
           shots: Math.floor(rand(3, 9)),
           cd: 0,
         }
-        nextBurst = reducedMotion ? rand(1.6, 3.0) : rand(0.45, 1.45)
+        nextBurst = reducedMotion ? rand(1.6, 3.0) : rand(0.4, 1.25)
       }
     }
 
@@ -322,6 +361,7 @@ export function createMenuBackdrop(canvas) {
       s.y += s.vy * dt
       s.vy *= Math.pow(0.55, dt)
       s.r += s.grow * dt
+      s.rot += s.vrot * dt
       s.glow = Math.max(0, 1 - s.age / 0.85)
       if (s.age >= s.life) smoke.splice(i, 1)
     }
@@ -467,26 +507,26 @@ export function createMenuBackdrop(canvas) {
     }
 
     // Subtle flicker over the distant burning ridge on the far right
-    const emberPulse = 0.2 + 0.1 * Math.sin(clock * 6.3) + 0.06 * Math.sin(clock * 14.1)
+    const emberPulse = 0.24 + 0.12 * Math.sin(clock * 6.3) + 0.07 * Math.sin(clock * 14.1)
     ctx.save()
     ctx.globalCompositeOperation = 'screen'
     const fx = px(0.9)
     const fy = py(0.35)
-    const fireGlow = ctx.createRadialGradient(fx, fy, 0, fx, fy, rect.w * 0.19)
+    const fireGlow = ctx.createRadialGradient(fx, fy, 0, fx, fy, rect.w * 0.2)
     fireGlow.addColorStop(0, `rgba(255, 138, 42, ${emberPulse * alpha})`)
     fireGlow.addColorStop(0.45, `rgba(220, 74, 22, ${emberPulse * 0.45 * alpha})`)
     fireGlow.addColorStop(1, 'rgba(0,0,0,0)')
     ctx.fillStyle = fireGlow
-    ctx.fillRect(fx - rect.w * 0.2, fy - rect.w * 0.2, rect.w * 0.4, rect.w * 0.4)
+    ctx.fillRect(fx - rect.w * 0.22, fy - rect.w * 0.22, rect.w * 0.44, rect.w * 0.44)
 
     // Atmospheric blast bounce across storm clouds & flooded shell holes
     if (skyFlash > 0.01) {
       const gx = px(skyFlashX)
       const gy = py(0.32)
-      const rad = rect.w * 0.44
+      const rad = rect.w * 0.46
       const sg = ctx.createRadialGradient(gx, gy, 0, gx, gy, rad)
-      sg.addColorStop(0, `rgba(255, 178, 88, ${clamp(skyFlash * 0.42, 0, 0.5) * alpha})`)
-      sg.addColorStop(0.42, `rgba(230, 108, 44, ${clamp(skyFlash * 0.18, 0, 0.24) * alpha})`)
+      sg.addColorStop(0, `rgba(255, 178, 88, ${clamp(skyFlash * 0.46, 0, 0.54) * alpha})`)
+      sg.addColorStop(0.42, `rgba(230, 108, 44, ${clamp(skyFlash * 0.2, 0, 0.26) * alpha})`)
       sg.addColorStop(1, 'rgba(0,0,0,0)')
       ctx.fillStyle = sg
       ctx.fillRect(0, 0, vw, vh)
@@ -537,24 +577,24 @@ export function createMenuBackdrop(canvas) {
       ctx.restore()
     }
 
-    // Rising dark blast smoke plumes with glowing orange undersides
+    // Rising wispy blast smoke plumes with warm lit core fading into misty cordite haze
     for (const s of smoke) {
       const t = s.age / s.life
-      const fade = Math.sin(Math.min(1, t * 6) * Math.PI * 0.5) * (1 - t)
+      const fade = Math.sin(Math.min(1, t * 7) * Math.PI * 0.5) * Math.pow(1 - t, 1.35)
       const sxp = px(s.x)
       const syp = py(s.y)
-      const rad = s.r * rect.w
-      const sg = ctx.createRadialGradient(sxp, syp + rad * 0.18, rad * 0.1, sxp, syp, rad)
-      const r = Math.round(28 + s.glow * 185)
-      const g = Math.round(30 + s.glow * 82)
-      const b = Math.round(33 + s.glow * 18)
-      sg.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${fade * 0.62 * alpha})`)
-      sg.addColorStop(0.55, `rgba(26, 28, 31, ${fade * 0.44 * alpha})`)
-      sg.addColorStop(1, 'rgba(20, 22, 24, 0)')
-      ctx.fillStyle = sg
-      ctx.beginPath()
-      ctx.arc(sxp, syp, rad, 0, Math.PI * 2)
-      ctx.fill()
+      const sz = s.r * rect.w * 2.2
+      ctx.save()
+      ctx.translate(sxp, syp)
+      ctx.rotate(s.rot)
+      ctx.scale(1.22, 0.88)
+      ctx.globalAlpha = fade * 0.55 * alpha
+      ctx.drawImage(smokeCool, -sz * 0.5, -sz * 0.5, sz, sz)
+      if (s.glow > 0.04) {
+        ctx.globalAlpha = fade * s.glow * 0.72 * alpha
+        ctx.drawImage(smokeWarm, -sz * 0.45, -sz * 0.45, sz * 0.9, sz * 0.9)
+      }
+      ctx.restore()
     }
 
     // Explosions, muzzle flashes & tracer fire (additive glow)
@@ -565,30 +605,30 @@ export function createMenuBackdrop(canvas) {
       const t = b.age / b.duration
       const bx = px(b.x)
       const by = py(b.y)
-      const flashInt = Math.max(0, 1 - t * 3.1)
-      const bloomInt = Math.pow(Math.max(0, 1 - t), 1.7)
-      const maxR = rect.w * (0.045 + t * 0.085) * b.scale
+      const flashInt = Math.max(0, 1 - t * 2.8)
+      const bloomInt = Math.pow(Math.max(0, 1 - t), 1.55)
+      const maxR = rect.w * (0.05 + t * 0.095) * b.scale
 
       // Outer shockwave warm orange glow
-      const og = ctx.createRadialGradient(bx, by, 0, bx, by, maxR * 2.1)
-      og.addColorStop(0, `rgba(255, 198, 108, ${bloomInt * 0.72 * alpha})`)
-      og.addColorStop(0.28, `rgba(255, 118, 36, ${bloomInt * 0.48 * alpha})`)
-      og.addColorStop(0.65, `rgba(190, 52, 16, ${bloomInt * 0.18 * alpha})`)
+      const og = ctx.createRadialGradient(bx, by, 0, bx, by, maxR * 2.2)
+      og.addColorStop(0, `rgba(255, 204, 114, ${bloomInt * 0.78 * alpha})`)
+      og.addColorStop(0.28, `rgba(255, 118, 36, ${bloomInt * 0.52 * alpha})`)
+      og.addColorStop(0.65, `rgba(190, 52, 16, ${bloomInt * 0.2 * alpha})`)
       og.addColorStop(1, 'rgba(0,0,0,0)')
       ctx.fillStyle = og
       ctx.beginPath()
-      ctx.arc(bx, by, maxR * 2.1, 0, Math.PI * 2)
+      ctx.arc(bx, by, maxR * 2.2, 0, Math.PI * 2)
       ctx.fill()
 
       // Incandescent core flash
       if (flashInt > 0.01) {
-        const cg = ctx.createRadialGradient(bx, by - maxR * 0.12, 0, bx, by, maxR * 0.68)
-        cg.addColorStop(0, `rgba(255, 252, 232, ${flashInt * 0.96 * alpha})`)
-        cg.addColorStop(0.45, `rgba(255, 190, 88, ${flashInt * 0.62 * alpha})`)
+        const cg = ctx.createRadialGradient(bx, by - maxR * 0.14, 0, bx, by, maxR * 0.72)
+        cg.addColorStop(0, `rgba(255, 252, 232, ${flashInt * 0.98 * alpha})`)
+        cg.addColorStop(0.45, `rgba(255, 190, 88, ${flashInt * 0.66 * alpha})`)
         cg.addColorStop(1, 'rgba(255, 105, 24, 0)')
         ctx.fillStyle = cg
         ctx.beginPath()
-        ctx.arc(bx, by, maxR * 0.68, 0, Math.PI * 2)
+        ctx.arc(bx, by, maxR * 0.72, 0, Math.PI * 2)
         ctx.fill()
       }
     }
@@ -722,10 +762,10 @@ export function createMenuBackdrop(canvas) {
 
     const lampX = px(ZOMBIE_LAMP.x)
     const lampY = py(ZOMBIE_LAMP.y)
-    const sway = Math.sin(zSwinging) * rect.w * 0.014
+    const sway = Math.sin(zSwinging) * rect.w * 0.012
     const power = clamp(zPower, 0, 1.25)
 
-    // Dynamic failing-light darkness veil: when the bulb cuts out, the room falls to near-black!
+    // Dynamic failing-light darkness veil: when the bulb cuts out, the room falls to near-black
     const darkBase = clamp(0.95 - power * 0.86, 0.02, 0.945)
     const coneRadius = rect.w * (0.28 + power * 0.34)
     const darkGrad = ctx.createRadialGradient(
@@ -742,34 +782,36 @@ export function createMenuBackdrop(canvas) {
     ctx.fillStyle = darkGrad
     ctx.fillRect(0, 0, vw, vh)
 
-    // Swaying volumetric tungsten light cone + hot filament + wet-floor reflection
+    // Soft feathered volumetric haze beneath the hanging cage lamp (zero hard triangle edges!)
     ctx.save()
     ctx.globalCompositeOperation = 'screen'
 
     if (power > 0.09) {
-      // Soft downward volumetric beam
-      const beamTopW = rect.w * 0.026
-      const beamBotW = rect.w * 0.34
-      const beamY2 = py(0.94)
-      const cone = ctx.createLinearGradient(lampX, lampY, lampX + sway * 3.5, beamY2)
-      const beamA = clamp((power - 0.08) * 0.26, 0, 0.34) * alpha
-      cone.addColorStop(0, `rgba(255, 224, 152, ${beamA * 1.15})`)
-      cone.addColorStop(0.32, `rgba(226, 186, 118, ${beamA * 0.55})`)
-      cone.addColorStop(0.75, `rgba(175, 146, 98, ${beamA * 0.2})`)
-      cone.addColorStop(1, 'rgba(0,0,0,0)')
-      ctx.fillStyle = cone
-      ctx.beginPath()
-      ctx.moveTo(lampX - beamTopW, lampY)
-      ctx.lineTo(lampX + beamTopW, lampY)
-      ctx.lineTo(lampX + beamBotW + sway * 4, beamY2)
-      ctx.lineTo(lampX - beamBotW * 0.85 + sway * 4, beamY2)
-      ctx.closePath()
-      ctx.fill()
+      const beamA = clamp((power - 0.08) * 0.24, 0, 0.3) * alpha
+      const layers = [
+        { dy: 0.04, r: 0.11, s: 0.85, mult: 1.0 },
+        { dy: 0.16, r: 0.18, s: 1.5, mult: 0.58 },
+        { dy: 0.34, r: 0.26, s: 2.3, mult: 0.34 },
+        { dy: 0.54, r: 0.34, s: 3.1, mult: 0.18 },
+      ]
+      for (const l of layers) {
+        const cx = lampX + sway * l.s
+        const cy = lampY + rect.h * l.dy
+        const rad = rect.w * l.r
+        const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, rad)
+        g.addColorStop(0, `rgba(255, 218, 146, ${beamA * l.mult})`)
+        g.addColorStop(0.48, `rgba(222, 178, 108, ${beamA * l.mult * 0.42})`)
+        g.addColorStop(1, 'rgba(0,0,0,0)')
+        ctx.fillStyle = g
+        ctx.beginPath()
+        ctx.arc(cx, cy, rad, 0, Math.PI * 2)
+        ctx.fill()
+      }
 
       // Over-voltage harsh strobe glare on surge
       if (power > 0.92) {
-        const surgeA = (power - 0.92) * 1.1 * alpha
-        const sg = ctx.createRadialGradient(lampX, lampY, 0, lampX, lampY, rect.w * 0.46)
+        const surgeA = (power - 0.92) * 1.15 * alpha
+        const sg = ctx.createRadialGradient(lampX, lampY, 0, lampX, lampY, rect.w * 0.48)
         sg.addColorStop(0, `rgba(255, 248, 225, ${clamp(surgeA * 0.95, 0, 0.72)})`)
         sg.addColorStop(0.25, `rgba(255, 206, 126, ${clamp(surgeA * 0.45, 0, 0.36)})`)
         sg.addColorStop(1, 'rgba(0,0,0,0)')

@@ -1742,8 +1742,8 @@ function drawOverlay() {
   }
   const enemyY = pixel(boardView, { x: boardView.x, z: -field.front })[1] * mh
   const homeY = pixel(boardView, { x: boardView.x, z: field.front })[1] * mh
-  placedRects.push({ left: mw * 0.5 - 64, right: mw * 0.5 + 64, top: enemyY - 16, bottom: enemyY + 16 })
-  placedRects.push({ left: mw * 0.095 - 68, right: mw * 0.095 + 68, top: homeY - 14, bottom: homeY + 14 })
+  placedRects.push({ left: mw * 0.5 - 72, right: mw * 0.5 + 72, top: enemyY - 20, bottom: enemyY + 20 })
+  placedRects.push({ left: 0, right: Math.max(185, mw * 0.21), top: homeY - 24, bottom: homeY + 24 })
   const maxBottom = selectedSquad >= 0 ? mh - 118 : mh - 68
 
   const calloutNodes = []
@@ -1775,11 +1775,11 @@ function drawOverlay() {
     const subStr = '→ ' + item.desc.text
     const bw = clamp(Math.max(nameStr.length, subStr.length) * 6.4 + 44, 118, 186)
     const bh = 38
-    let cx = clamp(sx, bw * 0.5 + 8, mw - bw * 0.5 - 8)
+    let cx = clamp(sx, bw * 0.5 + 16, mw - bw * 0.5 - 16)
     let cy = clamp(sy - 40, bh + 62, maxBottom)
     let bestScore = Infinity
     for (const [ox, oy] of offsets) {
-      const tx = clamp(sx + ox, bw * 0.5 + 8, mw - bw * 0.5 - 8)
+      const tx = clamp(sx + ox, bw * 0.5 + 16, mw - bw * 0.5 - 16)
       const ty = clamp(sy + oy, bh + 62, maxBottom)
       const cand = rectOf(tx, ty, bw + 6, bh + 6)
       let area = 0
