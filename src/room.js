@@ -142,7 +142,7 @@ function lobby() {
   ask(
     [
       el('h2', t('The two of you')),
-      choice([t('Each on his own screen'), !one, () => ((one = 0), lobby())], [t('One screen for both'), !!one, () => ((one ||= 2), lobby())]),
+      choice([t('Each on your own screen'), !one, () => ((one = 0), lobby())], [t('One screen for both'), !!one, () => ((one ||= 2), lobby())]),
       ...(one
         ? [
             el('p', t('For a projector or a television. Which one is connected to it? The other one becomes a controller.'), 'soft'),

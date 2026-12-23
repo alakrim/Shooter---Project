@@ -1,7 +1,7 @@
 import { by, pad, plays } from './pad.js'
 import { icon } from './icons.js'
 import { el, settings } from './ui.js'
-import { t } from './words.js'
+import { later, t } from './words.js'
 
 // This device is only the controller: the picture is on the other one. Nobody
 // looks down at it, so everything is large, the stick begins wherever the left
@@ -16,8 +16,8 @@ const layout = {
   battle: { rt: 'bullet', lt: 'scope', b: 'duck', x: 'reload', y: 'swap', lb: 'smoke', rb: 'frag', up: 'whistle', start: 'pause' },
 }
 const names = {
-  menu: { up: 'Up', down: 'Down', left: 'Left', right: 'Right', a: 'Choose', b: 'Back' },
-  cellar: { rt: 'Fire', lt: 'Aim', a: 'Do it', x: 'Reload', y: 'Change weapon', lb: 'Use a dressing', rb: 'Lamp', start: 'Pause' },
+  menu: { up: later('Up'), down: later('Down'), left: later('Left'), right: later('Right'), a: later('Choose'), b: 'Back' },
+  cellar: { rt: 'Fire', lt: 'Aim', a: later('Do it'), x: 'Reload', y: 'Change weapon', lb: 'Use a dressing', rb: 'Lamp', start: 'Pause' },
   battle: { rt: 'Fire', lt: 'Aim', b: 'Crouch', x: 'Reload', y: 'Change soldier', lb: 'Throw smoke', rb: 'Throw a grenade', up: 'Blow the whistle', start: 'Pause' },
 }
 const arrows = { up: 0, right: 90, down: 180, left: 270 }
