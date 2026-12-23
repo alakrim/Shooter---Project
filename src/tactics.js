@@ -75,7 +75,7 @@ export function cleanDirective(d) {
   if (!d || typeof d !== 'object') return undefined
   const out = {}
   if (d.action && soldierActions.includes(d.action)) out.action = d.action
-  if (d.flag && ['A', 'B', 'C'].includes(d.flag)) out.flag = d.flag
+  if (d.flag && ['A', 'B', 'C', 'D'].includes(d.flag)) out.flag = d.flag
   if (Array.isArray(d.via) && d.via.length)
     out.via = d.via.slice(0, maxSoldierWaypoints).map((v) => clampMapPoint(v))
   if (d.target && Number.isFinite(d.target.x) && Number.isFinite(d.target.z))

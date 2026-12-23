@@ -1,7 +1,7 @@
 import { validWatch, watchAt, inArc, arcCos } from './watch.js'
 import { defaultRetreatPoint, cleanDirective } from './tactics.js'
 import { command, opening, shelter } from './command.js'
-import { brief, direct, scheme, whistle } from './staff.js'
+import { brief, crews, direct, reorder, scheme, whistle } from './staff.js'
 import { lanes, tangled } from './bases.js'
 import { strideLength } from './stride.js'
 import { height, random, terrainHit } from './ground.js'
@@ -128,6 +128,7 @@ function soldier(id, p, role, side, slot, rng, spec = {}) {
     locked: !!p.flag || !!p.via?.length,
     // The squad order he was given. The staff reads it before the whistle.
     plan: p,
+    placed: !!spec.hand,
     // What he is aware of: how sure he is that somebody is there, who, and
     // the last thing he heard. `loud` is how far his own boots carry.
     notice: 0,
@@ -286,13 +287,14 @@ function assemble(rng, units, strategy, counts, extra = {}) {
 // or campaign ref of the man in charge. Without one nobody is.
 export function create(orders = plan(), seed = Math.floor(Math.random() * 2 ** 32), size = 25, options = {}) {
   const mode = options.raid ? 'raid' : (options.mode ?? orders?.mode ?? 'front')
-  const s = raise(orders, seed, size, mode)
+  const s = raise(orders, seed, size, mode, options.odds ?? 1)
   s.zero = Math.round((options.zero ?? 0) * 30)
   for (const u of s.units) u.go = Math.max(0, u.go) + s.zero
   if (mode !== 'front') {
     s.raid = mode === 'raid'
-    s.limits.time = orders?.limits?.time ?? { bases: 360, raid: 300 }[mode] ?? 300
-    brief(s, mode, options.place ?? orders?.place)
+    s.limits.time = orders?.limits?.time ?? { bases: 360, raid: 300 }[mode] ?? 240
+    s.place = options.place ?? orders?.place
+    brief(s, mode, s.place)
   }
   if (options.commander !== undefined) {
     const ours = s.units.find((u) => !u.side && (u.ref ?? u.id) === options.commander) ?? s.units[0]
@@ -301,7 +303,7 @@ export function create(orders = plan(), seed = Math.floor(Math.random() * 2 ** 3
   }
   return s
 }
-function raise(orders, seed, size, mode) {
+function raise(orders, seed, size, mode, odds) {
   const rng = random(seed)
   if (orders && !Array.isArray(orders)) return muster(orders, rng, mode)
   if (!sizes.includes(size)) throw new RangeError('Use 5 to 50 troops in steps of five')
@@ -309,9 +311,10 @@ function raise(orders, seed, size, mode) {
   const strategy = mode === 'front' ? opening(rng) : scheme(rng, mode)
   const enemy = strategy.orders
   for (const [side, army] of [orders, enemy].entries()) {
+    const strength = side ? Math.max(1, Math.round((size / 5) * odds)) : size / 5
     army.forEach((p, r) => {
-      for (let i = 0; i < size / 5; i++) {
-        const slot = size === 25 ? i : [2, 1, 3, 0, 4][i % 5]
+      for (let i = 0; i < strength; i++) {
+        const slot = size === 25 ? i % 5 : [2, 1, 3, 0, 4][i % 5]
         const drawn = !side && p.slots?.[i]
         const spawn = i < 5 || drawn ? p : { ...p, z: p.z + (side ? -1 : 1) * 3.2 }
         const u = soldier(
@@ -321,20 +324,20 @@ function raise(orders, seed, size, mode) {
           side,
           slot,
           rng,
-          drawn ? { dx: drawn.dx, dz: drawn.dz, watch: drawn.watch, order: drawn.order } : {},
+          drawn ? { dx: drawn.dx, dz: drawn.dz, watch: drawn.watch, order: drawn.order, hand: drawn.hand } : {},
         )
         if (i >= 5 && !drawn && (u.tactic !== 'Hold' || p.via?.length)) {
           u.gz += (side ? -1 : 1) * 2.34
         }
         u.squad = r
         u.rank = i
-        u.squadSize = size / 5
+        u.squadSize = strength
         units.push(u)
       }
     })
   }
   resolveFollows(units, false)
-  return assemble(rng, units, strategy, [size, size])
+  return assemble(rng, units, strategy, [size, units.length - size])
 }
 
 // Resolve follow pointers into concrete unit IDs and break any accidental cycles.
@@ -376,7 +379,7 @@ export function levy(orders, { count = 25, tier = 3 } = {}) {
   const kit = enemyIssue[clamp(tier, 0, enemyIssue.length - 1)]
   for (let i = 0; i < count; i++) {
     const r = levyOrder[i % levyOrder.length]
-    squads[r].members.push({ role: r, weapon: weaponIndex(kit[r]) })
+    squads[squads.length < 5 ? i % squads.length : r].members.push({ role: r, weapon: weaponIndex(kit[r]) })
   }
   return squads.filter((q) => q.members.length)
 }
@@ -401,7 +404,7 @@ function muster(setup, rng, mode) {
   enlist(0, setup.blue)
   const blue = units.length
   const enemy = setup.enemy ?? {}
-  enlist(1, setup.red ?? levy(strategy.orders, enemy))
+  enlist(1, setup.red ?? levy(mode === 'front' ? strategy.orders : crews(strategy.orders, enemy.count ?? 25), enemy))
   resolveFollows(units, true)
   return assemble(rng, units, strategy, [blue, units.length - blue], {
     limits: { time: 180, score: 100, ...setup.limits },
@@ -482,6 +485,10 @@ function deliver(s) {
   for (const r of s.runners) {
     if (s.tick < r.at) continue
     r.done = true
+    if (s.teams) {
+      if (reorder(s, 0, r.squad, r.order)) s.events.push({ kind: 'orders', squad: r.squad })
+      continue
+    }
     const men = s.units.filter((u) => !u.side && u.hp && u.squad === r.squad)
     if (!men.length) continue
     const x = men.reduce((t, u) => t + u.x, 0) / men.length
@@ -563,6 +570,7 @@ function damage(s, u, hp, killer, strike) {
     dead: !u.hp,
     by: killer?.id,
   })
+  if (killer && killer.side !== u.side) startle(s, u, killer, !!strike.steel)
   if (!u.hp) {
     s.alive[u.side]--
     u.death = s.tick
@@ -570,6 +578,20 @@ function damage(s, u, hp, killer, strike) {
   } else if (killer && killer.side !== u.side) {
     remember(s, u.side, killer.x, killer.z, u)
     u.alertUntil = Math.max(u.alertUntil, s.tick + 300)
+  }
+}
+// A man goes down. Whoever stands near enough to see it does not wait for his
+// turn: he drops, and looks where it came from.
+function startle(s, u, killer, quiet) {
+  for (const t of s.units) {
+    if (!t.hp || t === u || t.side !== u.side || s.hands?.includes(t.id)) continue
+    const d = distance(t, u)
+    if (d > (quiet ? 6.5 : 17)) continue
+    const l = distance(t, killer),
+      fuzz = (((t.id * 7919 + s.tick * 31) % 1000) / 1000 - 0.5) * l * 0.2
+    t.heard = { x: killer.x + fuzz, z: killer.z - fuzz, tick: s.tick, shot: true }
+    t.alertUntil = Math.max(t.alertUntil, s.tick + 360)
+    if (t.target < 0) t.startled = s.tick + 90
   }
 }
 // A noise, and how far it carries. Ears are read in seek().
@@ -769,8 +791,10 @@ function shoot(s, u, yaw, slope, manual, loose = 0) {
   })
   if (struck) u.hits++
 }
+// `about` counts down while a guard has turned his back on his post, because
+// somebody is behind him.
 function onPost(u) {
-  return u.watch && distance(u, u.watch) < 0.55
+  return u.watch && !u.about && distance(u, u.watch) < 0.55
 }
 function watching(u, t) {
   return !onPost(u) || distance(u, t) < 4 || inArc(u.watch.yaw, t.x - u.x, t.z - u.z)
@@ -811,14 +835,16 @@ function seek(s, u) {
       const d = distance(n, u)
       if (d > n.reach || s.tick - n.tick > 9) continue
       // Gunfire anywhere on the ridge wakes everyone who can hear it.
-      if (n.reach > 30) u.alertUntil = Math.max(u.alertUntil, s.tick + 360)
-      else if (n.side !== u.side && !heard) heard = n
+      if (n.reach > 30) {
+        u.alertUntil = Math.max(u.alertUntil, s.tick + 360)
+        if (n.side !== u.side && d < 34) heard ??= { x: n.x, z: n.z, shot: true }
+      } else if (n.side !== u.side && !heard) heard = n
     }
   if (!chosen) {
     if (heard) {
       const d = distance(heard, u),
         fuzz = (((u.id * 7919 + s.tick * 31) % 1000) / 1000 - 0.5) * d * 0.3
-      u.heard = { x: heard.x + fuzz, z: heard.z - fuzz, tick: s.tick }
+      u.heard = { x: heard.x + fuzz, z: heard.z - fuzz, tick: s.tick, shot: !!heard.shot }
       if (calm) u.alertUntil = s.tick + 75
     }
     u.notice = Math.max(0, u.notice - 0.16)
@@ -828,7 +854,7 @@ function seek(s, u) {
   const limit = Math.min(w.range, recognition(u.role, s.tick, chosen)),
     far = near / limit
   let needs = 0.12 + 2.1 * far * far
-  needs *= chosen.recoil > 0.06 ? 0.2 : chosen.loud > 10 ? 0.6 : chosen.crouch ? (chosen.walking ? 1.35 : 1.9) : 1
+  needs *= chosen.recoil > 0.06 ? 0.2 : chosen.loud > 10 ? 0.6 : chosen.crouch ? (chosen.walking ? 1.35 : chosen.still > 12 ? 3.2 : 1.9) : 1
   needs *= calm ? 1.7 : 0.55
   if (u.heed !== chosen.id) {
     u.heed = chosen.id
@@ -842,7 +868,8 @@ function seek(s, u) {
   u.notice = 1
   u.target = chosen.id
   chosen.seen = s.tick
-  u.readyAt = s.tick + (u.still > 18 ? 5 : 13) + ((u.id * 7) % 7) + Math.round(near * 0.34) + (chosen.crouch ? 4 : 0)
+  // Nobody shoots well in the first second of a surprise.
+  u.readyAt = s.tick + (u.still > 18 ? 5 : 13) + ((u.id * 7) % 7) + Math.round(near * 0.34) + (chosen.crouch ? 4 : 0) + (calm ? 21 : 0)
   remember(s, u.side, chosen.x, chosen.z, u)
   return chosen
 }
@@ -1002,8 +1029,11 @@ function bot(s, u) {
   // Without a target of his own, a soldier still reacts to what the
   // squad has seen and to the direction of incoming fire.
   let threat = target || s.drill ? null : recall(s, u, w)
-  if (!threat && !target && !hush && u.heard && s.tick - u.heard.tick < 100) threat = u.heard
+  if (!target && !hush && u.heard && s.tick - u.heard.tick < 100 && (!threat || (u.heard.shot && distance(u.heard, u) < distance(threat, u)))) threat = u.heard
+  if (u.about) u.about--
+  if (threat && u.watch && s.teams && (threat !== u.heard || threat.shot) && distance(threat, u) < 27 && !inArc(u.watch.yaw, threat.x - u.x, threat.z - u.z)) u.about = 120
   if (threat && !watching(u, threat)) threat = null
+  const startled = s.tick < (u.startled ?? 0) && !hush
   if (target && u.load > 0 && w.reload === 'single' && u.ammo >= 2) u.load = 0
   let x = u.gx,
     z = u.gz
@@ -1174,15 +1204,18 @@ function bot(s, u) {
     }
   }
   const danger = target ?? threat
+  // A man told to hold a place holds it. One who happens to be standing about
+  // in the open does not.
+  const rooted = holding && (post || waiting || u.precise || u.customOrder || !(startled || u.about))
   if (
     !s.drill &&
     danger &&
-    !holding &&
+    !rooted &&
     !u.storm &&
     !hush &&
     (!staging || (s.teams && target)) &&
     !following &&
-    (u.load > 0 || u.suppression > 0.46 || u.hp < u.maxHp * 0.35 || (staging && s.tick - (u.dove ?? 0) > 240)) &&
+    (startled || u.load > 0 || u.suppression > 0.46 || u.hp < u.maxHp * 0.35 || (staging && s.tick - (u.dove ?? 0) > 240)) &&
     (s.tick + u.id) % 12 === 0 &&
     s.tick >= (u.coverUntil ?? 0)
   ) {
@@ -1190,7 +1223,7 @@ function bot(s, u) {
     u.coverUntil = s.tick + (staging ? 110 : 48)
     if (staging) u.dove = s.tick
   }
-  const diving = u.shelter && s.tick < u.coverUntil && !holding && !following && !u.storm && !flanking && !pinning
+  const diving = u.shelter && s.tick < u.coverUntil && !rooted && !following && !u.storm && !flanking && !pinning
   if (diving) {
     x = u.shelter.x
     z = u.shelter.z
@@ -1309,7 +1342,7 @@ function bot(s, u) {
     (!!lead && !target && lead.crouch && !u.storm) ||
     (!!u.preferLow && d < 0.9 && !dodging && u.action !== 'suppress') ||
     (!!target && !u.storm && (u.suppression > 0.54 || ((stop || holding) && u.cd > 0.4))) ||
-    (!target && (resting || (u.hp < u.maxHp * 0.35 && settled)))
+    (!target && (startled || (!!u.about && !u.walking) || resting || (u.hp < u.maxHp * 0.35 && settled)))
   if (post && !dodging) {
     // Up to look and to shoot, down to work the bolt.
     if (u.watch.parapet) u.crouch = !!brace || (target ? u.cd > 0.35 || u.suppression > 0.5 : (s.tick + u.id * 31) % 170 > (s.tick < u.alertUntil ? 104 : 132))
@@ -1565,8 +1598,16 @@ function grenades(s) {
       for (const u of s.units) {
         if (!u.hp || (u.side === owner.side && u !== owner)) continue
         const d = distance(g, u)
-        if (d > 6 || blastShielded(g, u, s.obstacles)) continue
-        u.suppression = 1
+        if (d > 9 || blastShielded(g, u, s.obstacles)) continue
+        // The blast costs everybody near it a second or more. That second is
+        // what the men at the door are waiting for.
+        if (!s.hands?.includes(u.id)) {
+          u.target = -1
+          u.notice = 0
+          u.cd = Math.max(u.cd, d < 6 ? 1.5 : 0.8)
+        }
+        u.suppression = Math.max(u.suppression, d < 6 ? 1 : 0.6)
+        if (d > 6) continue
         damage(s, u, (6 - d) * (u.crouch ? 18 : 27), u === owner ? undefined : owner, blastHit(g, u, d))
       }
       continue

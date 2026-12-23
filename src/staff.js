@@ -1,7 +1,7 @@
 // How a squad takes a post and how a garrison keeps one, for both sides, and
 // how the enemy commander decides between the two. battle.js moves the single
 // man; this file tells him where the squad is in its task.
-import { door, doors, garrisonPosts, homePost, outpost, outpostCount, raidPost, reach, way, wayCount } from './bases.js'
+import { door, doors, garrisonPosts, homePost, outpost, outpostCount, raidPost, reach, turned, way, wayCount } from './bases.js'
 import { clamp, cover, distance, move, objectives } from './navigation.js'
 
 // --- what there is to hold ---------------------------------------------------
@@ -110,7 +110,11 @@ export const schemes = [
 ]
 // The same for a side that only has a post to keep, and for one that only
 // has a post to take.
-const keepers = { name: 'Garrison', about: 'kept to their post', teams: [watch(1), patrol, guard, watch(0), reserve] }
+const keepers = [
+  { name: 'Garrison', about: 'kept to their post and sent a patrol along the wire', teams: [watch(1), patrol, guard, watch(0), reserve] },
+  { name: 'Close watch', about: 'kept everyone close to the flag', teams: [guard, patrol, guard, watch(0), reserve] },
+  { name: 'Forward pickets', about: 'put most of their men out in front', teams: [watch(1), watch(2), guard, watch(0), reserve] },
+]
 const waves = [
   { name: 'Wave after wave', about: 'came in waves', teams: [attack(0, 'steady'), attack(1, 'steady', 42), attack(0, 'steady', 6), attack(2, 'steady', 60), attack(2, 'fast', 84)] },
   { name: 'Quiet first', about: 'sent the raiders ahead in the dark', teams: [attack(2, 'steady', 38), attack(3, 'quiet'), attack(0, 'steady', 46), attack(1, 'steady', 40), attack(4, 'steady', 70)] },
@@ -119,7 +123,7 @@ const waves = [
 // Attackers form up behind their own lane, everybody else at his post.
 export function scheme(rng, mode) {
   const roll = rng()
-  const list = mode === 'hold' ? waves : mode === 'bases' ? schemes : [keepers]
+  const list = mode === 'hold' ? waves : mode === 'bases' ? schemes : keepers
   const index = Math.floor(roll * list.length)
   // Nobody lies beside the same lane two nights running.
   const beds = Array.from({ length: outpostCount }, (_, i) => ({ i, r: rng() })).sort((a, b) => a.r - b.r).map((v) => v.i)
@@ -130,6 +134,17 @@ export function scheme(rng, mode) {
     return { x: clamp(lane.x + (role - 2) * 1.5, -60, 60), z: -31 - (role % 2) * 3, flag: homePost.name, via: [], wait: task.late, task }
   })
   return { orders, index, reserve: -1, screen: false, relief: 0, scheme: list[index] }
+}
+// A handful of men is not cut into five. Fewer squads, the ones that matter
+// first: one to attack, one at the flag, then the rest of the plan.
+export function crews(orders, count) {
+  const k = clamp(Math.round(count / 4), Math.min(2, count), 5)
+  if (k === 5) return orders
+  const weight = ({ task }) => ({ attack: 2 + (task.late ?? 0) / 100, guard: 1.5, watch: 4, patrol: 3, feint: 5, reserve: 6 })[task.job]
+  const sorted = [...orders].sort((a, b) => weight(a) - weight(b))
+  const first = sorted.findIndex((o) => o.task.job === 'attack')
+  if (first > 0) sorted.unshift(...sorted.splice(first, 1))
+  return sorted.slice(0, k)
 }
 
 // --- before the whistle ------------------------------------------------------
@@ -200,15 +215,28 @@ function team(s, men) {
     })
   }
   else if (q.job === 'watch') {
-    const at = outpost(side, task.place)
+    const at = s.mode === 'take' ? picket(s.flags[0], task.place) : outpost(side, task.place)
     men.forEach((u, i) => station(s, u, at.x + (i - (men.length - 1) / 2) * 2.3, at.z))
   } else if (q.job === 'patrol') {
-    q.beat = [-1, 1].map((k) => ({ x: (side ? 9 : -9) + k * 27, z: side ? -33 : 33 }))
+    const f = s.flags[0]
+    q.beat = s.mode === 'take' ? [-1, 1].map((k) => ({ x: clamp(f.x + k * 17, -65, 65), z: f.z - 9 })) : [-1, 1].map((k) => ({ x: (side ? 9 : -9) + k * 27, z: side ? -33 : 33 }))
     if (s.rng() < 0.5) q.beat.reverse()
     q.phase = 'patrol'
     men.forEach((u, i) => station(s, u, q.beat[0].x + (i % 2) * 1.4, q.beat[0].z - (side ? 1 : -1) * i * 1.3))
   }
+  // The reserve does not sit on the flag. It lies in the second trench, a
+  // short run away, and comes when the bell rings.
+  else if (q.job === 'reserve') {
+    q.apart = true
+    const at = s.mode === 'take' ? { x: clamp(s.flags[0].x, -50, 50), z: s.flags[0].z - 25 } : turned(side, { x: s.rng() < 0.5 ? -20 : 4, z: 31.6 })
+    men.forEach((u, i) => station(s, u, at.x + (i - (men.length - 1) / 2) * 1.8, at.z - (i % 2) * (side ? 1 : -1)))
+  }
   return q
+}
+// Pickets lie a stone's throw out from the place they watch over.
+function picket(f, i) {
+  const a = [-0.6, 0.6, -1.35, 1.35, -2.1, 2.1][i % 6]
+  return { x: clamp(f.x + Math.sin(a) * 18, -66, 66), z: f.z + Math.cos(a) * 18 }
 }
 // Put a man somewhere before the battle and tell him to stay there.
 function station(s, u, x, z) {
@@ -293,15 +321,17 @@ function gather(d, i) {
 // Men who belong to a post and have not been placed by hand take the walls.
 export const within = (place, p) => distance(place, p) < (place.name === homePost.name || place.name === raidPost.name ? 15.5 : 11)
 function garrison(s, q, place, taken) {
-  if (q.job === 'watch' || q.job === 'patrol') return
+  if (q.job === 'watch' || q.job === 'patrol' || q.apart) return
   const men = alive(s, q).filter((u) => !u.customOrder && u.followId === undefined)
   for (const u of men) {
     if (u.watch) {
       const near = place.posts.find((p) => distance(p, u.watch) < 0.8)
-      if (near) taken.add(near.i)
+      if (!near) continue
+      taken.add(near.i)
+      u.watch = { ...u.watch, parapet: near.parapet, door: near.door }
     }
   }
-  const free = men.filter((u) => !u.watch && (q.job !== 'hold' || within(place, u)))
+  const free = men.filter((u) => !u.watch && !u.placed && (q.job !== 'hold' || within(place, u)))
   // A man with a machine gun or a scope wants a parapet and a view.
   free.sort((a, b) => Number(b.role === 2 || b.role === 3) - Number(a.role === 2 || a.role === 3))
   for (const u of free) {
@@ -566,12 +596,14 @@ const stages = {
     if (f.inside) {
       q.since = s.tick
       if ((s.tick / 15) % 6 < 1) counter(s, q, men, f)
+      clear(s, q, men, f)
       hunt(s, q, men, f)
       return
     }
     if (s.tick - q.since < 210) return
     // Quiet again. Back to where everyone stood.
     for (const u of men) {
+      u.holdUntil = undefined
       u.storm = false
       u.hunt = null
       u.face = undefined
@@ -662,6 +694,30 @@ function counter(s, q, men, f) {
     u.path = []
   })
 }
+// Nobody walks in on a man with a rifle one at a time. A grenade goes over
+// the wall first, and those outside wait at the door until there are two.
+function clear(s, q, men, f) {
+  const site = strongpoint(f.name, f.side)
+  const foes = s.units.filter((t) => t.hp && t.side !== q.side && distance(t, f) < f.reach + 1)
+  if (!foes.length) return
+  if (s.tick > (f.bombed ?? 0)) {
+    const arm = men.find((u) => u.frag && !u.throwAt && distance(u, f) > 7.5 && distance(u, f) < 19)
+    if (arm) {
+      f.bombed = s.tick + 130
+      // He knows where the pole is, not where the man beside it lies.
+      const t = foes[0]
+      arm.throwAt = { x: (f.x + t.x) / 2, z: (f.z + t.z) / 2, until: s.tick + 60 }
+    }
+  }
+  for (const u of men) {
+    if (!u.waypoints.length || !u.storm || within(site, u)) continue
+    const w = nearest(site, u)
+    if (distance(u, w.out) > 7) continue
+    const mates = men.filter((v) => distance(v, w.out) < 9).length
+    u.holdUntil ??= s.tick + 90
+    if (mates < 2 && s.tick < u.holdUntil) u.pin = s.tick + 16
+  }
+}
 // Two men in one ring cannot hide from each other for long.
 function hunt(s, q, men, f) {
   const foes = s.units.filter((t) => t.hp && t.side !== q.side && distance(t, f) < f.reach + 1.5)
@@ -682,30 +738,50 @@ function listen(s, q, men) {
   ear.probed = s.tick + 900
 }
 // With a player in front the squad has no plan of its own: it does what he
-// does. Only the last few metres are theirs.
+// does, two files behind him. Until he steps up to a way in. Then they go
+// past him, two at a time, the first ones with a grenade.
 function follow(s, q, men, lead) {
-  const f = flagFor(s, q.side)
-  const close = distance(lead, f) < f.reach + 1
-  q.phase = close ? 'take' : 'march'
-  const site = strongpoint(f.name, f.side)
-  q.door = nearest(site, lead)
-  men.forEach((u, i) => {
-    if (u.lead === undefined) return
+  const f = flagFor(s, q.side),
+    site = strongpoint(f.name, f.side)
+  const door = nearest(site, lead)
+  const near = distance(lead, f)
+  if (q.phase !== 'take' && q.phase !== 'storm') q.phase = 'march'
+  if (q.phase === 'march' && (near < f.reach + 1 || distance(lead, door.at) < 3.4)) {
+    q.door = door
+    enter(s, q, 'storm')
+    men.forEach((u, i) => {
+      if (distance(u, lead) > 24) return
+      const slot = site.inner[(i + 1) % site.inner.length]
+      u.storm = true
+      u.hush = false
+      u.tactic = 'Advance'
+      u.watch = null
+      u.waypoints = distance(u, f) < distance(door.in, f) + 1 ? [] : [{ ...door.in }]
+      u.gx = slot.x
+      u.gz = slot.z
+      u.path = []
+      if (i < 2) u.throwAt = { x: door.in.x + (f.x - door.in.x) * 0.45, z: door.in.z + (f.z - door.in.z) * 0.45, until: s.tick + 45 }
+    })
+  }
+  if (q.phase !== 'march') {
+    hunt(s, q, men, f)
+    // He has pulled back. So do they.
+    if (near < (within(site, lead) ? 99 : 22) || s.tick - q.since < 240) return
+    q.phase = 'march'
+    for (const u of men) u.hunt = null
+  }
+  q.door = door
+  for (const u of men) {
+    if (u.lead === undefined) continue
     u.waypoints = []
     u.tactic = 'Advance'
     u.watch = null
-    u.storm = close || lead.sprinting
-    u.hush = lead.crouch && !q.blown && !close
-    if (close) {
-      const slot = site.inner[(i + 1) % site.inner.length]
-      u.gx = slot.x
-      u.gz = slot.z
-    }
-  })
-  if (close) hunt(s, q, men, f)
-  if (!lead.crouch) return
+    u.storm = false
+    u.hurry = !!lead.sprinting
+    u.hush = lead.crouch && !q.blown
+  }
   // Lie low for a while and the other side loses you again.
-  if (q.blown && !men.some((u) => u.alertUntil > s.tick) && lead.suppression < 0.05 && !(lead.seen > s.tick - 300)) q.blown = false
+  if (lead.crouch && q.blown && !men.some((u) => u.alertUntil > s.tick) && lead.suppression < 0.05 && !(lead.seen > s.tick - 300)) q.blown = false
 }
 
 // --- the enemy commander -----------------------------------------------------
@@ -763,6 +839,55 @@ function staff(s, side) {
   cmd.idle = s.tick
 }
 const willing = (q) => ({ patrol: 5, broken: 4, watch: 3, reserve: 2, hold: 2, guard: 1 })[q.phase === 'broken' ? 'broken' : q.job] ?? 0
+
+// New orders by runner in the middle of it. The squad drops what it was
+// doing. An arrow into the ring of their flag is an attack like any other.
+export function reorder(s, side, k, order) {
+  const q = s.teams.find((t) => t.side === side && t.k === k)
+  const men = q ? alive(s, q).filter((u) => !s.hands?.includes(u.id)) : []
+  if (!men.length) return false
+  for (const u of men) {
+    u.watch = u.home = u.probe = u.hunt = u.task = u.throwAt = u.nest = u.shelter = u.detour = u.rest = null
+    u.precise = u.customOrder = u.placed = u.storm = u.stroll = u.hush = u.hurry = false
+    u.action = u.followId = u.face = u.preferLow = undefined
+    u.pin = u.pullback = 0
+    u.go = s.tick
+    u.path = []
+  }
+  Object.assign(q, { task: null, how: order.how ?? q.how, blown: false, signal: false, start: men.length, fight: null, beat: null, detours: 0, plan: order })
+  const goal = flagFor(s, side),
+    ours = flagAt(s, side)
+  if (goal && order.flag === goal.name) {
+    q.job = 'attack'
+    route(s, q, men, order)
+    return true
+  }
+  q.job = 'hold'
+  q.phase = 'hold'
+  const via = order.via ?? [],
+    end = via.at(-1)
+  const place = end && ours && strongpoint(ours.name, side)
+  men.forEach((u, i) => {
+    const at = end ? { x: end.x + (i - (men.length - 1) / 2) * 1.9, z: end.z + (i % 2) * 1.2 } : { x: u.x, z: u.z }
+    move(at, 0, 0, s.obstacles)
+    u.gx = at.x
+    u.gz = at.z
+    u.tactic = 'Hold'
+    u.locked = true
+    u.waypoints = via.slice(0, -1).map((p) => ({ x: p.x + ((i % 3) - 1) * 0.7, z: p.z }))
+  })
+  if (place && within(place, end)) {
+    const taken = new Set(s.units.filter((u) => u.hp && u.side === side && u.watch).flatMap((u) => place.posts.filter((p) => distance(p, u.watch) < 0.8).map((p) => p.i)))
+    for (const u of men) {
+      const open = place.posts.filter((p) => !taken.has(p.i))
+      if (!open.length) break
+      const post = open.reduce((a, b) => (distance(a, u) + a.i * 0.4 < distance(b, u) + b.i * 0.4 ? a : b))
+      taken.add(post.i)
+      man(s, u, post, false)
+    }
+  }
+  return true
+}
 
 // The whistle. Everybody who was told to wait for it goes, and everybody on
 // the other side within earshot knows that something is coming.

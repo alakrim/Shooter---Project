@@ -4,7 +4,7 @@
 //   an arrow anywhere else is "go there and hold",
 //   no arrow is "stay where you are".
 import { clamp, distance, field, homePost, move, objectives, raidPost, route } from './navigation.js'
-import { garrisonPosts, postOf } from './bases.js'
+import { strongpoint } from './staff.js'
 
 const round = (v) => Math.round(v * 100) / 100
 const reach = 8.5
@@ -14,6 +14,15 @@ export const waits = [0, 20, 40, -1]
 // field: their flag. One place to take: that place. Otherwise the ridge.
 export const goals = (mode, place) =>
   mode === 'hold' ? [] : mode === 'take' ? objectives.filter((o) => o.name === place) : mode === 'bases' || mode === 'raid' ? [raidPost] : objectives
+// The flags that matter in a battle, ours first.
+export function flagsOf(mode, place) {
+  const site = objectives.find((o) => o.name === place)
+  if (mode === 'bases') return [homePost, raidPost]
+  if (mode === 'raid') return [raidPost]
+  if (mode === 'take') return [{ ...site, side: 1 }]
+  if (mode === 'hold') return [site ? { ...site, side: 0 } : homePost]
+  return objectives
+}
 export const inRing = (p, targets = objectives) => targets.find((o) => distance(o, p) < reach)
 export const keep = (p) => ({ x: round(clamp(p.x, -field.deployX, field.deployX)), z: round(clamp(p.z, -field.rear, field.rear)) })
 function clear(p) {
@@ -71,7 +80,7 @@ export function manArrow(to, bend = null, targets = objectives) {
 
 // Plain words for the same thing.
 const places = [
-  { name: 'our post', near: (p) => atPost(p) },
+  { name: 'our flag', near: (p) => atPost(p) },
   { name: 'our second line', near: (p) => p.z > 27 },
   { name: 'our front trench', near: (p) => p.z > 15 },
   { name: 'no man’s land', near: (p) => p.z > -15 },
@@ -79,8 +88,8 @@ const places = [
   { name: 'their second line', near: () => true },
 ]
 export const placeOf = (p) => places.find((v) => v.near(p)).name
-export function sentence(arrow) {
-  if (!arrow) return 'Holding where they stand'
+export function sentence(arrow, from = null, place = null) {
+  if (!arrow) return from && atPost(from, place) ? 'Guarding the flag, one man to each door and the rest on the wall' : 'Holding where they stand'
   if (arrow.flag === raidPost.name) return 'Going for their flag'
   if (arrow.flag) return 'Taking the ' + objectives.find((o) => o.name === arrow.flag).site
   return 'Moving up to hold ' + placeOf(arrow.to)
@@ -94,20 +103,29 @@ export const drills = {
   File: (i, n) => [(i % 2) * 1.5 - 0.75, middle(i, n) * 1.35],
   Pairs: (i, n) => [middle(Math.floor(i / 2), Math.ceil(n / 2)) * 4.4 + (i % 2) * 1.4, (i % 2) * 0.9],
 }
-// Keep a man on our side of the wire and out of the masonry.
-export function stand(order, dx, dz) {
-  const zone = (p) => {
-    p.x = clamp(p.x, -field.deployX, field.deployX)
-    p.z = clamp(p.z, field.front, field.rear)
+// Keep a man on our side of the wire and out of the masonry. A place we are
+// told to hold further forward is ours to stand in too.
+export function zone(p, place = null) {
+  const site = place && objectives.find((o) => o.name === place)
+  if (site && p.z < field.front && p.z > site.z - 22) {
+    const d = Math.max(0.1, distance(p, site)),
+      k = Math.min(1, 14 / d)
+    p.x = site.x + (p.x - site.x) * k
+    p.z = site.z + (p.z - site.z) * k
     return p
   }
-  const p = zone({ x: order.x + dx, z: order.z + dz })
+  p.x = clamp(p.x, -field.deployX, field.deployX)
+  p.z = clamp(p.z, field.front, field.rear)
+  return p
+}
+export function stand(order, dx, dz, place = null) {
+  const p = zone({ x: order.x + dx, z: order.z + dz }, place)
   move(p, 0, 0)
-  zone(p)
+  zone(p, place)
   return { dx: round(p.x - order.x), dz: round(p.z - order.z) }
 }
-export function muster(order, count, name = 'Line') {
-  return Array.from({ length: count }, (_, i) => stand(order, ...drills[name](i, count)))
+export function muster(order, count, name = 'Line', place = null) {
+  return Array.from({ length: count }, (_, i) => stand(order, ...drills[name](i, count), place))
 }
 
 // The skirmish plan you find on the table: three squads go for a flag each,
@@ -129,11 +147,14 @@ export function openingPlan(perSide = 25) {
     squad(49, 38, 'Line', { x: 48, z: -7 }),
   ]
 }
-// Inside our own walls men do not stand in a line. They take the parapet and
-// the doors, best places first, and what is left over stands at the flag.
-export const atPost = (p) => Math.abs(p.x - homePost.x) < 13.5 && Math.abs(p.z - homePost.z - 0.4) < 10
-export function garrison(order, count, taken = new Set()) {
-  const posts = garrisonPosts(0)
+// Around a flag of ours men do not stand in a line. They take the parapet and
+// the doors, best places first, and what is left over stands at the pole.
+export function atPost(p, place = null) {
+  const site = place && objectives.find((o) => o.name === place)
+  return site ? distance(p, site) < 9 : Math.abs(p.x - homePost.x) < 13.5 && Math.abs(p.z - homePost.z - 0.4) < 10
+}
+function garrison(order, count, taken, place) {
+  const { posts } = strongpoint(place ?? homePost.name, 0)
   return Array.from({ length: count }, () => {
     const open = posts.filter((p) => !taken.has(p.i))
     if (!open.length) return null
@@ -142,27 +163,33 @@ export function garrison(order, count, taken = new Set()) {
     return { dx: round(p.x - order.x), dz: round(p.z - order.z), watch: { x: round(p.x), z: round(p.z), yaw: round(p.yaw), low: false } }
   })
 }
-// Every squad that keeps the post, told where to stand. Called when a plan
-// is made and whenever a squad moves in or out.
-export function settle(orders) {
+// Every squad that keeps the flag, told where to stand. Called when a plan is
+// made and whenever a squad moves in or out. A man put somewhere by hand, or
+// with orders of his own, stays where he is.
+export function settle(orders, place = null) {
   const taken = new Set()
   for (const order of orders) {
     const slots = order.slots ?? []
-    const home = order.tactic === 'Hold' && !order.via?.length && atPost(order)
-    const auto = slots.map((v) => v.auto || (!v.watch && !v.order))
-    if (!home) {
-      if (slots.some((v) => v.auto)) muster(order, slots.length).forEach((v, i) => auto[i] && (delete slots[i].watch, delete slots[i].auto, Object.assign(slots[i], v)))
+    const free = slots.map((v) => !v.hand && !v.order && (v.auto || !v.watch))
+    if (order.tactic !== 'Hold' || order.via?.length || !atPost(order, place)) {
+      if (slots.some((v) => v.auto))
+        muster(order, slots.length, 'Line', place).forEach((v, i) => {
+          if (!free[i]) return
+          delete slots[i].watch
+          delete slots[i].auto
+          Object.assign(slots[i], v)
+        })
       continue
     }
-    const posts = garrison(order, slots.length, taken)
+    const site = place ? objectives.find((o) => o.name === place) : homePost
+    const posts = garrison(order, free.filter(Boolean).length, taken, place)
     slots.forEach((slot, i) => {
-      if (!auto[i]) return
-      if (posts[i]) Object.assign(slot, posts[i], { auto: true })
-      else {
-        delete slot.watch
-        delete slot.auto
-        Object.assign(slot, stand(order, homePost.x - order.x + (i % 4) * 1.5 - 2, homePost.z - order.z + 1.6 + Math.floor(i / 4) * 1.5))
-      }
+      if (!free[i]) return
+      const post = posts.shift()
+      if (post) return Object.assign(slot, post, { auto: true })
+      delete slot.watch
+      delete slot.auto
+      Object.assign(slot, stand(order, site.x - order.x + (i % 4) * 1.5 - 2, site.z - order.z + 1.6 + Math.floor(i / 4) * 1.5, place))
     })
   }
   return orders
@@ -199,6 +226,17 @@ export function raidPlan(perSide = 25) {
   put(4, 42, 33, 'File', raidPost, { x: 44, z: -40 }, { how: 'quiet' })
   return orders
 }
+// Everything they have is coming for our flag, and nobody goes for theirs.
+export function holdPlan(perSide = 25) {
+  const n = perSide / 5
+  const squad = (x, z, drill, to) => {
+    const order = setArrow({ x, z }, to, null, [])
+    order.slots = muster(order, n, drill)
+    return order
+  }
+  return settle([squad(20, 30, 'Pairs', { x: 23, z: 19.4 }), squad(-33, 36, 'Line', null), squad(-11.5, 41, 'Line', null), squad(1, 30, 'Pairs', { x: 3, z: 18.6 }), squad(-8, 50, 'Line', null)])
+}
+export const planFor = { bases: basePlan, raid: raidPlan, hold: holdPlan }
 // Change the strength of a plan without disturbing the men already placed.
 export function resize(orders, perSide) {
   const n = perSide / 5
@@ -219,6 +257,17 @@ const arms = [
   ['marksman', 'marksmen'],
   ['man in reserve', 'men in reserve'],
 ]
+// Where on the other side of the wire, the way a man with field glasses would
+// put it.
+function whereabouts(p) {
+  const flag = distance(p, raidPost)
+  const side = p.x < -20 ? 'on the left' : p.x > 20 ? 'on the right' : 'in the middle'
+  if (flag < 14) return 'at their flag'
+  if (p.z < -27) return 'behind their lines, ' + side
+  if (p.z < -15) return 'in their front trench, ' + side
+  const site = objectives.reduce((a, b) => (distance(a, p) < distance(b, p) ? a : b))
+  return 'near the ' + site.site.toLowerCase()
+}
 const words = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten']
 export function observed(s, seed, all = false) {
   const squads = []
@@ -229,7 +278,6 @@ export function observed(s, seed, all = false) {
   return (all ? order : order.slice(0, Math.min(2, Math.max(1, known.length - 1)))).map(({ men }) => {
     const x = men.reduce((t, u) => t + u.x, 0) / men.length,
       z = men.reduce((t, u) => t + u.z, 0) / men.length
-    const site = objectives.reduce((a, b) => (Math.abs(a.x - x) < Math.abs(b.x - x) ? a : b))
-    return { men, x, z, text: (words[men.length] ?? men.length) + ' ' + arms[men[0].role][men.length === 1 ? 0 : 1] + ' behind the ' + site.site }
+    return { men, x, z, text: (words[men.length] ?? men.length) + ' ' + arms[men[0].role][men.length === 1 ? 0 : 1] + ' ' + whereabouts({ x, z }) }
   })
 }
