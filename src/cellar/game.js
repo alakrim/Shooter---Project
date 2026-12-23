@@ -78,7 +78,7 @@ export async function cellar({ leave, map = 'mill' }) {
     page.replaceChildren(
       el('h1', t(here.name)),
       ...here.about.map((v) => el('p', t(v))),
-      el('p', own.round ? (own.out ? t('Best so far: you came back up. Round {n}, {k} put down.', { n: own.round, k: own.killed }) : t('Best so far: round {n}, {k} put down.', { n: own.round, k: own.killed })) : t('Better with headphones.'), 'soft'),
+      el('p', own.round ? (own.out ? t('Best so far: you came back up. Round {round}, {killed} put down.', own) : t('Best so far: round {round}, {killed} put down.', own)) : t('Better with headphones.'), 'soft'),
       load,
       row,
     )
@@ -440,8 +440,8 @@ export async function cellar({ leave, map = 'mill' }) {
           el('h1', t(how === 'dead' ? 'You stay down there' : how === 'done' ? 'It is quiet now' : 'You came back up')),
           mark,
           el('p', t(how === 'dead' ? (by[s.by] ?? 'The dark got you.') : how === 'done' ? 'The machine is off and the lift goes up. Nobody comes after you.' : 'The gate shuts below you. The note goes on.')),
-          el('p', [t('Round {n}, {k} put down.', { n: s.round, k: s.killed }), s.shots && t('{n}% of your shots hit.', { n: Math.round((s.hits / s.shots) * 100) }), t('You earned {n} francs. The wall kept {m} of them.', { n: s.p.earned, m: s.p.paid })].filter(Boolean).join(' ')),
-          el('p', better && s.round > 0 ? t('Further than ever before.') : now.round ? t('Best so far: round {n}, {k} put down.', { n: now.round, k: now.killed }) : '', 'soft'),
+          el('p', [t('Round {round}, {killed} put down.', s), s.shots && t('{n}% of your shots hit.', { n: Math.round((s.hits / s.shots) * 100) }), t('You earned {n} francs. The wall kept {m} of them.', { n: s.p.earned, m: s.p.paid })].filter(Boolean).join(' ')),
+          el('p', better && s.round > 0 ? t('Further than ever before.') : now.round ? t('Best so far: round {round}, {killed} put down.', now) : '', 'soft'),
           (() => {
             const row = el('div', '', 'row')
             row.append(button(t('Go down again'), begin, { kind: 'primary' }), button(t('Leave'), home, { kind: 'plain' }))

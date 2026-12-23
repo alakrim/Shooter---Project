@@ -8,9 +8,9 @@ import { codex } from '../src/lore.js'
 import { es } from '../src/words/es.js'
 import { pt } from '../src/words/pt.js'
 import { notes } from '../src/cellar/notes.js'
-import { arms } from '../src/cellar/arms.js'
+import { arms, called } from '../src/cellar/arms.js'
 import { bottles } from '../src/cellar/trade.js'
-import { mill } from '../src/cellar/maps/mill.js'
+import * as plan from '../src/cellar/plan.js'
 import { maps } from '../src/cellar/kept.js'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -38,11 +38,18 @@ export function keys() {
   for (const e of codex) for (const k of [e.title, ...e.text]) add(k, 'papers')
   // Under the mill.
   for (const k of notes) add(k, 'cellar notes')
-  for (const a of Object.values(arms)) add(a.name, 'cellar arms')
+  for (const [id, a] of Object.entries(arms)) (add(a.name, 'cellar arms'), add(called(id), 'cellar arms'))
   for (const b of Object.values(bottles)) (add(b.name, 'cellar bottles'), add(b.does, 'cellar bottles'))
-  for (const r of mill.rooms) (add(r.name, 'cellar rooms'), add(r.at, 'cellar rooms'))
+  for (const id of plan.names) {
+    plan.use(id)
+    for (const r of plan.rooms) add(r.at, id)
+  }
+  plan.use(plan.names[0])
   for (const m of maps) add(m.name, 'cellar maps')
-  for (const m of read('src/cellar/trade.js').matchAll(/\b(?:say|line): '((?:\\.|[^'\\\n])*)'/g)) add(plain(m[1]), 'cellar jobs')
+  // The rest of it is spread over what the rules offer and what the page says:
+  // every string there that begins like a sentence is one.
+  for (const f of ['game', 'hud', 'sim', 'trade', ...plan.names.map((id) => 'maps/' + id)])
+    for (const m of read('src/cellar/' + f + '.js').replace(/\bname: '[^']*'/g, '').matchAll(/'((?:\\.|[^'\\\n])*)'/g)) if (/^[A-Z{][^<>]*[a-z]/.test(m[1])) add(plain(m[1]), 'cellar ' + f)
   return out
 }
 

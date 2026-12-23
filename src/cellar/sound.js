@@ -1,7 +1,8 @@
 import { audio } from '../sound.js'
 import { ahead, cellOf, limit, roomAt, sees } from './ground.js'
 import { arms } from './arms.js'
-import { cage, engine, machine, ways } from './plan.js'
+import { cage, engine, machine, phones, ways } from './plan.js'
+import { guns } from './sky.js'
 import { distance } from './sim.js'
 
 // What you hear down there. The bank is made by scripts/cellar/sounds.py; the
@@ -83,7 +84,7 @@ const treads = {
 
 export function createSound() {
   let ctx = null,
-    master, end_, outside, inside, ears, hall, dry, ring, breath, note, live = false, s = null
+    master, end_, outside, inside, ears, hall, room_, dry, ring, breath, note, live = false, s = null
   const voices = new Set(),
     loops = {},
     last = {},
@@ -131,7 +132,7 @@ export function createSound() {
     inside.connect(master)
     hall = ctx.createConvolver()
     hall.buffer = cellarRoom(ctx)
-    const back = ctx.createGain()
+    const back = (room_ = ctx.createGain())
     back.gain.value = 0.42
     hall.connect(back).connect(ears)
     dry = ctx.createGain()
@@ -265,18 +266,23 @@ export function createSound() {
   function happen(e) {
     switch (e.kind) {
       case 'step': {
-        const wet = roomAt(e.x, e.z)?.id === 'wash'
+        const wet = ['wash', 'drain'].includes(roomAt(e.x, e.z)?.skin)
         play('step', { own: true, gain: e.loud ? 2.1 : 1.15, rate: e.loud ? 1.06 : 0.94, wet: 0.35, vary: 0.14 })
         if (wet) play('wet', { own: true, gain: e.loud ? 0.7 : 0.42, wet: 0.3 })
         break
       }
       case 'shot': {
-        const big = { trenchgun: 0.55, berthier: 0.5, chauchat: 0.3, lewis: 0.17, mp18: 0.1, revolver: 0.26 }[e.gun]
+        const big = { trenchgun: 0.55, berthier: 0.5, chauchat: 0.3, lewis: 0.17, mp18: 0.1, revolver: 0.26, mauser: 0.2, horn: 0.7 }[e.gun] ?? 0
+        shots = clock
+        if (e.gun === 'flame') {
+          if (clock - lit_ > 0.4) play('light', { own: true, vital: true, wet: 0.8 })
+          lit_ = clock
+          break
+        }
         play(e.gun, { own: true, vital: true, gain: 1, wet: 1.15, vary: 0.05 })
         deafen(big)
         if (e.gun === 'trenchgun') play('pump', { own: true, delay: 0.24, wet: 0.25 })
         if (e.gun === 'berthier') play('bolt', { own: true, delay: 0.34, wet: 0.25 })
-        shots = clock
         break
       }
       case 'spark':
@@ -286,8 +292,11 @@ export function createSound() {
         play('click', { own: true })
         break
       case 'load': {
-        const long = arms[e.gun].reload
-        if (e.gun === 'revolver') {
+        const long = arms[e.gun].reload * (s.p.tonics.steady ? 0.62 : 1)
+        if (e.gun === 'horn') {
+          play('open', { own: true, delay: 0.2 * long, rate: 0.8, wet: 0.2 })
+          play('ratchet', { own: true, delay: 0.6 * long, wet: 0.3 })
+        } else if (e.gun === 'revolver') {
           play('open', { own: true, delay: 0.2, wet: 0.2 })
           play('rounds', { own: true, delay: 0.42 * long, wet: 0.2, gain: 0.8 })
         } else if (!arms[e.gun].shells) {
@@ -297,7 +306,7 @@ export function createSound() {
         break
       }
       case 'loaded':
-        play(arms[e.gun].shells ? 'shell' : e.gun === 'berthier' ? 'bolt' : 'close', { own: true, wet: 0.2 })
+        play(arms[e.gun].shells ? 'shell' : ['berthier', 'mauser'].includes(e.gun) ? 'bolt' : 'close', { own: true, wet: 0.2 })
         break
       case 'swap':
       case 'take':
@@ -326,16 +335,86 @@ export function createSound() {
         if (e.what === 'nail') for (const t of [0.05, 0.36, 0.66]) play('nail', { own: true, delay: t, wet: 0.8 })
         if (e.what === 'start') play('breaker', { own: true, wet: 0.7, delay: 0.2 })
         if (e.what === 'stop') play('pry', { own: true, wet: 0.8, rate: 0.8 })
+        if (['pay', 'gun', 'rounds', 'ring'].includes(e.what)) play('click', { own: true, gain: 0.5, rate: 0.8 })
+        if (e.what === 'tune') play('file', { own: true, wet: 0.5, vital: true })
+        if (e.what === 'answer') play('open', { own: true, gain: 0.7, wet: 0.2 })
+        if (e.what === 'file') play('search', { own: true, wet: 0.35 })
         if (e.what === 'leave') play('gate', { at: spot(cage), wet: 0.8 })
         break
       case 'nail':
         play('nail', { own: true, wet: 0.8, rate: 0.85 })
         break
       case 'loot':
-        play({ fuse: 'take', rounds: 'rounds', dressing: 'dress', cell: 'open', note: 'paper', rat: 'rat', nothing: 'shell' }[e.item], { own: true, wet: 0.3, gain: e.item === 'rat' ? 2.6 : 0.9 })
+        play({ fuse: 'take', rounds: 'rounds', dressing: 'dress', cell: 'open', note: 'paper', coins: 'rounds', rat: 'rat', nothing: 'shell' }[e.item], { own: true, wet: 0.3, gain: e.item === 'rat' ? 2.6 : 0.9 })
+        break
+      // --- money
+      case 'pay':
+        if (e.why === 'job' || e.why === 'back' || e.why === 'round') play('paid', { own: true, wet: 0.35, vital: true })
+        else if (clock - paid > 0.05) {
+          paid = clock
+          play('tick', { own: true, wet: 0.1, gain: e.amount > 40 ? 1.5 : 0.8 })
+        }
+        break
+      case 'spend':
+        play('coins', { at: spot(e, -0.2), wet: 1.1, vital: true })
+        break
+      case 'filled':
+        play('rounds', { own: true, wet: 0.2 })
+        play('close', { own: true, wet: 0.2, delay: 0.35 })
+        break
+      case 'drink':
+        play('drink', { own: true, wet: 0.15, vital: true })
+        break
+      case 'again':
+        play('beat', { own: true, gain: 1.6, vital: true })
+        play('breath', { own: true, gain: 2, rate: 1.5, delay: 0.15 })
+        deafen(0.8)
+        break
+      case 'tune':
+        play('bench', { at: spot(e, -0.5), wet: 0.6, gain: 1.3, vital: true })
+        break
+      case 'file':
+        play('paper', { own: true, wet: 0.3 })
+        break
+      case 'drop':
+        if (e.how === 'falls') play('take', { at: spot(e, -1.4), gain: 1.2, wet: 0.6 })
+        else play({ cartridges: 'rounds', pay: 'paid', brandy: 'drink', kit: 'dress' }[e.what], { own: true, wet: 0.3, vital: true })
+        break
+      case 'hatch': {
+        const at = spot(e, -0.2)
+        if (e.how === 'rings') {
+          play('counter', { at, wet: 0.7, vital: true })
+          play('rope', { at, wet: 0.7, delay: 0.25, vital: true, vary: 0 })
+        }
+        if (e.how === 'opens') {
+          play('shutter', { at, wet: 0.6, take: 1, vital: true })
+          play('counter', { at, gain: 0.7, rate: 1.12, wet: 0.7, delay: 0.1 })
+          if (e.item === 'rope') play('snap', { at, wet: 1, delay: 0.5, vital: true })
+        }
+        if (e.how === 'shuts') play('shutter', { at, wet: 0.7, take: 0 })
+        if (e.how === 'hand') {
+          play('seen', { gain: 1.1, wet: 0.6, vital: true, vary: 0.04 })
+          play('growl', { at, gain: 1.6, rate: 0.7, head: true, vital: true })
+        }
+        if (e.how === 'moves') play('counter', { at, wet: 1.3, gain: 2, delay: 1.6, vital: true })
+        break
+      }
+      case 'phone': {
+        const at = spot(e)
+        if (e.how === 'rings') sing = 0
+        if (e.how === 'stops') play('counter', { at, gain: 0.4, rate: 1.3 })
+        if (e.how === 'answer') play('line', { own: true, wet: 0.05, vital: true, vary: 0.03 })
+        if (e.how === 'nobody') play('nobody', { own: true, wet: 0.05, vital: true, vary: 0.03 })
+        break
+      }
+      case 'job':
+        if (e.how === 'step') play('tick', { own: true, gain: 1.6, rate: 0.7 })
+        if (e.how === 'lost') play('click', { own: true, gain: 1.4, rate: 0.7 })
+        if (e.how === 'turned') play('breath', { own: true, gain: 1.6, rate: 1.3 })
         break
       case 'door': {
         const at = spot(e)
+        if (e.how === 'paid') play(heavy(e.id) ? 'iron' : 'door', { at, wet: 0.9, gain: 1.2, delay: 0.35, vital: true })
         if (e.how === 'open') play(heavy(e.id) ? 'iron' : 'door', { at, wet: 0.7 })
         if (e.how === 'creep') play('door', { at, wet: 0.7, gain: 0.7, rate: 0.72, head: true })
         if (e.how === 'shut') play(heavy(e.id) ? 'iron' : 'shut', { at, wet: 0.8 })
@@ -488,6 +567,14 @@ export function createSound() {
         break
       case 'flesh': {
         const at = { x: e.px ?? e.x, y: (e.y ?? 1.2) - 1.6, z: e.pz ?? e.z }
+        // What burns is heard in one piece, not drop by drop.
+        if (e.how === 'burn') {
+          if (clock - (last.struck_ ?? 0) > 0.8 && alive(e.id)?.hp > 0) {
+            last.struck_ = clock
+            play('struck', { at, gain: 1.1, rate: 1.1, wet: 0.6, head: true, mouth: true })
+          }
+          break
+        }
         if (e.plate) play('pipe', { at, gain: 1, rate: 2.3, wet: 0.5 })
         else play('flesh', { at, gain: 1.1, wet: 0.35 })
         if (e.who === 'matron') play('breath', { at, gain: 1.6, rate: 1.6, wet: 0.6 })
@@ -526,7 +613,12 @@ export function createSound() {
         break
     }
   }
-  let spark = 0
+  let spark = 0,
+    paid = -9,
+    lit_ = -9,
+    sing = 0,
+    salvo = -1,
+    big = 0
   function hush(id, t) {
     const m = mouths.get(id)
     if (m) m.next = max(m.next, clock + t)
@@ -604,11 +696,12 @@ export function createSound() {
   function house(dt) {
     const p = s.p,
       a = random() * 2 * PI,
-      room = roomAt(p.x, p.z)?.id
+      room = roomAt(p.x, p.z),
+      damp = ['wash', 'drain'].includes(room?.skin)
     const about = (r, y = 0.8) => ({ x: p.x + sin(a) * r, y, z: p.z - cos(a) * r })
     if (clock > drip) {
-      play('drip', { at: about(between(2, 8), -1.4), gain: room === 'wash' ? 1.3 : 0.8, wet: 1.3 })
-      drip = clock + (room === 'wash' ? between(0.5, 2.4) : between(2.5, 11))
+      play('drip', { at: about(between(2, 8), -1.4), gain: damp ? 1.3 : 0.8, wet: 1.3 })
+      drip = clock + (damp ? between(0.5, 2.4) : between(2.5, 11))
     }
     if (clock > pipe) {
       play('pipe', { at: about(between(5, 12), 1.2), gain: 0.55, rate: between(0.7, 1.05), wet: 1.4 })
@@ -638,6 +731,27 @@ export function createSound() {
     want('engine', s.power && clock > engineAt, () => play('running', { at: spot(engine), loop: true, gain: 0.75, wet: 0.9, vital: true, vary: 0, fade: 0.8 }))
     if (!s.power) engineAt = clock + 3.7
     want('hoist', s.lift === 'coming', () => play('hoist', { at: spot(cage, 1.5), loop: true, gain: 0.3, wet: 0.9, vital: true, vary: 0, fade: 0.8 }))
+    // What you hold sings while it burns, and what you burnt goes on burning.
+    want('flame', clock - lit_ < 0.16 && !s.over, () => play('flame', { own: true, loop: true, gain: 1, wet: 0.9, vital: true, vary: 0, fade: 0.05 }))
+    const torch = s.dead.filter((u) => u.fire > s.time).sort((a, b) => distance(a, p) - distance(b, p))[0]
+    want('burn', torch, () => play('burn', { at: { x: torch.x, y: -0.4, z: torch.z }, loop: true, gain: 1.4, wet: 0.4, vary: 0, fade: 0.1 }))
+    if (torch && loops.burn) loops.burn.at = { x: torch.x, y: -0.4, z: torch.z }
+    const bell = phones[s.shop.phone.at]
+    if (bell && !s.over && clock > sing) {
+      play('ring', { at: spot(bell), gain: 1.5, wet: 1, vital: true, vary: 0.004, head: true })
+      sing = clock + 4
+    }
+    // The guns behind the horizon. The flash comes first, if you can see it.
+    const g = guns(s.time)
+    if (g.n >= 0 && g.n !== salvo) {
+      salvo = g.n
+      const open_ = room?.sky || room?.windows
+      play('front', { gain: open_ ? 1.5 : 0.35, wet: open_ ? 0.6 : 1, delay: 2.6, rate: between(0.85, 1.05), vital: true })
+    }
+    // A hall answers longer than a passage.
+    const size = room ? (room.x1 - room.x0) * (room.z1 - room.z0) * room.h : 90
+    big += (clamp(0.3 + Math.sqrt(size) * 0.0135, 0.34, 0.78) - big) * (1 - exp(-dt * 2))
+    room_.gain.setTargetAtTime(big, ctx.currentTime, 0.2)
     if (loops.hoist) loops.hoist.gain = 0.3 + 1.1 * clamp(1 - (s.liftAt - s.time) / 60, 0, 1)
     const t = ctx.currentTime
     // Dread, as loud as they are near.
@@ -714,7 +828,9 @@ export function createSound() {
       mouths.clear()
       clock = threat = dull = deaf = spoke = 0
       heart = 0
-      sting = grunt = -99
+      sting = grunt = paid = lit_ = -99
+      sing = 0
+      salvo = -1
       last.struck_ = -9
       drip = 1.5
       pipe = 9
