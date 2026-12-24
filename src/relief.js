@@ -17,6 +17,8 @@ const halfX = 72,
 const land = (x, z) => height(Math.max(-halfX, Math.min(halfX, x)), Math.max(-halfZ, Math.min(halfZ, z))) * rise
 const trench = (x) => 19 + Math.sin(x * 0.5)
 const ink = { blue: '#1c4f9c', red: '#b5281c' }
+const o = new T.Object3D(),
+  tint = new T.Color()
 
 // Everything a cartographer would print on the plaster.
 function print(sites = objectives) {
@@ -458,8 +460,6 @@ export class Relief {
     this.frameCamera()
     for (const c of this.castings.values()) c.mesh.count = c.rim.count = 0
     this.bases.count = this.rings.count = 0
-    const o = (this.dummy ??= new T.Object3D()),
-      tint = (this.tint ??= new T.Color())
     for (const s of this.figures.values()) {
       if (s.size < 0.02) continue
       const g = s.goal

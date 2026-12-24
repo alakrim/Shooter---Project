@@ -12,10 +12,9 @@ import { createHands } from './hands.js'
 import { createFx } from './fx.js'
 import { createShafts } from './shafts.js'
 import { createSky, guns } from './sky.js'
+import { clamp, wrap } from '../sums.js'
 
 // What you see down there. The rules live in sim.js; this only looks at them.
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
-const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
 
 const finish = {
   uniforms: { tMap: { value: null }, uTime: { value: 0 }, uHurt: { value: 0 }, uDark: { value: 0 }, uSize: { value: new T.Vector2(1, 1) }, uGrain: { value: 0.055 } },

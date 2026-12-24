@@ -42,8 +42,9 @@ export const roles = duties.map((duty, i) => {
     spread: w.spread,
   }
 })
-import { clamp, distance, cover, wall, move, approach, field, post, pathTo, shelter, walkable } from './navigation.js'
-export { clamp, distance, objectives, cover, wall, move } from './navigation.js'
+import { distance, cover, wall, move, approach, field, post, pathTo, shelter, walkable } from './navigation.js'
+import { clamp } from './sums.js'
+export { distance, objectives, cover, wall, move } from './navigation.js'
 
 // A drawn formation keeps its exact shape on a hold. On the move it is
 // compressed so the whole squad still fits inside a capture ring.

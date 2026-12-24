@@ -1,11 +1,12 @@
 import { fires } from './fires.js'
-import { clamp, cover, distance, fuze, sight, wall } from './battle.js'
+import { cover, distance, fuze, sight, wall } from './battle.js'
 import { height } from './ground.js'
 import { foley } from './foley.js'
 import { reloadPhase, weapons } from './arsenal.js'
 import { flareAge, flareX, rainfall } from './conditions.js'
 import cues from './sounds.json' with { type: 'json' }
 import whispers from './whispers.json' with { type: 'json' }
+import { clamp } from './sums.js'
 
 // Keep the near microphone for the listener's own weapon. Walls and distance
 // roll off high frequencies, while smoke only affects sight.

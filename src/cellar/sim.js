@@ -2,10 +2,11 @@ import { cage, call, engine, gaps, holes, machine, map, props, rooms, spots, sta
 import { ahead, body, cellOf, cols, doorOf, flow, limit, move, open, ray, roomAt, rows, sees, shut, walkable } from './ground.js'
 import { club, stats } from './arms.js'
 import { notes as papers } from './notes.js'
-import { anyone, as, clamp, distance, eye, inside, lampAt, lit, seen, step, tell, upright, wrap } from './senses.js'
+import { anyone, as, distance, eye, inside, lampAt, lit, seen, step, tell, upright } from './senses.js'
 import { calm, haunt, sitting, victim } from './dread.js'
 import { deal, earn, fresh, pay, purse, trade, wares } from './trade.js'
 import { standing, wheels } from './wheels.js'
+import { clamp, wrap } from '../sums.js'
 
 // Everything that happens in the cellar, sixty times a second and without a
 // screen. The view reads this state; it never changes it. One man goes down,

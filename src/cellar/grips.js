@@ -1,16 +1,10 @@
 import * as T from 'three'
 import { shared, treat } from './look.js'
+import { clamp } from '../sums.js'
 
 // Arms that can hold many things, and the things themselves. Every grip is the
 // same skin somewhere else; on the way from one to the next the card mixes two.
-const { max, min } = Math
-export const clamp = (v, a, b) => max(a, min(b, v))
-export const smooth = (a, b, v) => {
-  const t = clamp((v - a) / (b - a), 0, 1)
-  return t * t * (3 - 2 * t)
-}
-// Up and down again within a stretch of something.
-export const bump = (a, b, c, d, v) => smooth(a, b, v) * (1 - smooth(c, d, v))
+const { min } = Math
 
 // The way of a thing through time: rows of [when, …numbers]. It never swings
 // past a row, and it rests where two rows are the same.

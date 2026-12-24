@@ -1,4 +1,4 @@
-import { clamp } from './navigation.js'
+import { clamp } from './sums.js'
 
 // Footfalls use the distance integrated by the simulation. Stagger the pairs
 // without storing extra animation state in network packets.

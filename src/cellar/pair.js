@@ -1,5 +1,5 @@
 import { advance, create, player, step } from './sim.js'
-import { clamp, wrap } from './senses.js'
+import { clamp, wrap } from '../sums.js'
 
 // Two devices, one night. The host runs the rules for both. The guest has the
 // same state in front of him: what the host says has changed is written into

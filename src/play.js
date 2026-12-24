@@ -12,34 +12,13 @@ import { show, stageRenderer } from './stage.js'
 import { button, dialog, el, settings, sure } from './ui.js'
 import { receive } from './protocol.js'
 import { World } from './world.js'
-import {
-  advance,
-  blastShielded,
-  assign,
-  clamp,
-  create,
-  distance,
-  fuze,
-  step,
-  visible,
-  identified,
-  sight,
-  trace,
-  smokeRadius,
-  weapons,
-  lead,
-  leaderless,
-  lowering,
-  heir,
-  mateWait,
-  inReach,
-  dispatch,
-} from './battle.js'
+import { advance, blastShielded, assign, create, distance, fuze, step, visible, identified, sight, trace, smokeRadius, weapons, lead, leaderless, lowering, heir, mateWait, inReach, dispatch } from './battle.js'
 import { footfall } from './stride.js'
 import { height } from './ground.js'
 import { audio } from './sound.js'
 import { by, pad, plays } from './pad.js'
 import { Mud } from './mud.js'
+import { clamp } from './sums.js'
 
 const $ = (q) => document.querySelector(q),
   overlay = $('#overlay'),

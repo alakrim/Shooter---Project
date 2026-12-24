@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { each, map, rooms, thick, ways } from './plan.js'
 import { shared, treat } from './look.js'
+import { wrap } from '../sums.js'
 
 // The building as it is drawn: loading it, and knowing which rooms can be
 // seen from where you stand.
@@ -150,7 +151,6 @@ export async function loadHouse(progress = () => {}) {
 }
 
 // --- which rooms can be seen ---------------------------------------------------
-const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
 // `out.from` and `out.to`: between which angles each of them is seen.
 const out = Object.assign(new Set(), { from: {}, to: {} })
 let through

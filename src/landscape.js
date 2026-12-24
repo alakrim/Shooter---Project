@@ -1,12 +1,13 @@
 import { landmark, telegraph, positionKit } from './landmarks.js'
 import { fires } from './fires.js'
 import * as T from 'three'
-import { random, cover, objectives, clamp } from './battle.js'
+import { random, cover, objectives } from './battle.js'
 import { height, craters, gridZ, reserveLine, linkX, links } from './ground.js'
 import { field, homePost, raidPost } from './navigation.js'
 import { wire } from './bases.js'
 import { Model, rounded, shard } from './models.js'
 import { aftermath, patchWall } from './aftermath.js'
+import { clamp } from './sums.js'
 
 const iron = 0x332e2b
 const wood = [0x564537, 0x806950, 0x5d4938, 0x72604c, 0x897055]

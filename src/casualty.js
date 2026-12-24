@@ -1,7 +1,7 @@
 import * as T from 'three'
-import { clamp } from './navigation.js'
 import { height, random } from './ground.js'
 import { limbs, solveLeg, stepPose, strideLength } from './stride.js'
+import { clamp } from './sums.js'
 
 const up = new T.Vector3(0, 1, 0),
   down = new T.Vector3(0, -1, 0)

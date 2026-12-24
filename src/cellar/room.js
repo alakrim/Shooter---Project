@@ -4,10 +4,11 @@ import { hatches, holes, lamps, lockers, map, props, roomAt, roomOf, shaft, stan
 import { chairs } from './wheels.js'
 import { loadThings } from './things.js'
 import { shared, treat } from './look.js'
+import { clamp } from '../sums.js'
 
 // Puts the furniture in the rooms and moves what the rules move: doors,
 // boards, the lift, the hatch, and what somebody left on the floor.
-const { PI, abs, asin, atan2, cos, floor, hypot, max, min, sin } = Math
+const { PI, abs, asin, atan2, cos, floor, hypot, max, sin } = Math
 const m4 = new T.Matrix4(),
   hang = new T.Matrix4(),
   q = new T.Quaternion(),
@@ -20,7 +21,6 @@ const rad = (a) => (a * PI) / 180
 // A place on a thing that stands somewhere: sideways, up, in front of it.
 const on = (v, x, y, z) => [v.x + x * cos(rad(v.turn)) + z * sin(rad(v.turn)), y, v.z - x * sin(rad(v.turn)) + z * cos(rad(v.turn))]
 const eased = (t) => t * t * (3 - 2 * t)
-const clamp = (v, a, b) => max(a, min(b, v))
 
 // Leaves of a door: kind, hinge as a share of the width, side it swings to.
 const leaves = { door: [['door', 0, 1]], double: [['swing', 0, 1], ['swing', 1, -1]], gate: [['gateL', 0, 1], ['gateR', 1, -1]] }

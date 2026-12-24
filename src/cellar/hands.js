@@ -1,9 +1,10 @@
 import * as T from 'three'
 import { arms, club, stats } from './arms.js'
-import { bump, clamp, createArm, createBrass, createThings, smooth } from './grips.js'
+import { createArm, createBrass, createThings } from './grips.js'
 import { fetched, parse, picture } from './house.js'
 import { shared } from './look.js'
 import { createWorks, loads, throws } from './works.js'
+import { bump, clamp, smooth } from '../sums.js'
 
 // Your own two hands and what is in them. They hang on the camera at a third
 // of their size, so they never reach into a wall.

@@ -1,5 +1,6 @@
 import * as T from 'three'
-import { bump, smooth, track } from './grips.js'
+import { track } from './grips.js'
+import { bump, smooth } from '../sums.js'
 
 // The guns but the revolver: what moves on them, and how two hands load them. Metres
 // in the frame of the gun: muzzle to -z, the middle of the grip at the origin.

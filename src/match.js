@@ -1,6 +1,7 @@
-import { create, assign, advance, clamp, heir, lead, mateWait } from './battle.js'
+import { create, assign, advance, heir, lead, mateWait } from './battle.js'
 import { field, raidPost } from './navigation.js'
 import { snapshot } from './protocol.js'
+import { clamp } from './sums.js'
 
 // A plan that came over the line, looked over before anyone acts on it.
 const spot = (v, x, z) => Number.isFinite(v?.x) && Number.isFinite(v.z) && Math.abs(v.x) <= x && Math.abs(v.z) <= z

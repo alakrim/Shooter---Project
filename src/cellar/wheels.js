@@ -1,6 +1,7 @@
 import { move } from './ground.js'
 import { each, props } from './plan.js'
-import { distance, step, tell, upright, wrap } from './senses.js'
+import { distance, step, tell, upright } from './senses.js'
+import { wrap } from '../sums.js'
 
 // The wheelchairs are the only furniture that moves. Whoever walks into one
 // pushes it: you, one of them, or somebody you do not see.

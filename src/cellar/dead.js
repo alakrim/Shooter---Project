@@ -4,16 +4,12 @@ import { fetched, parse, picture } from './house.js'
 import { shared, treat } from './look.js'
 import { kinds, lying, part, rising } from './sim.js'
 import { holes, props, roomAt, ways } from './plan.js'
-import { bearing, distance, nineOf, wrap } from './senses.js'
+import { bearing, distance, nineOf } from './senses.js'
+import { clamp, smooth, wrap } from '../sums.js'
 
 // The dead as you see them. The rules say where somebody is and what they are
 // about; everything they do with their arms, their neck and their mouth is here.
 const { PI, abs, cos, exp, floor, hypot, max, min, sin } = Math
-const clamp = (v, a, b) => max(a, min(b, v))
-const smooth = (a, b, v) => {
-  const t = clamp((v - a) / (b - a), 0, 1)
-  return t * t * (3 - 2 * t)
-}
 const up = V(0, 1, 0)
 const a3 = V(), b3 = V(), c3 = V(), d3 = V(), e3 = V(), f3 = V(), g3 = V(), qa = new T.Quaternion(), qb = new T.Quaternion(), eu = new T.Euler(), m4 = new T.Matrix4()
 // Something between -1 and 1 that wanders.

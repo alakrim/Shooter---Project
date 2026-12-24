@@ -1,6 +1,7 @@
 import * as T from 'three'
-import { clamp, cover, wall } from './navigation.js'
+import { cover, wall } from './navigation.js'
 import { height, random } from './ground.js'
+import { clamp } from './sums.js'
 
 // Four masks share a texture and one depth-tested batch. The edges carry
 // individual drops, so very little translucent geometry is needed in flight.

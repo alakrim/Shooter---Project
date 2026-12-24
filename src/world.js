@@ -10,7 +10,8 @@ import { Army, kit, loadArmy, outfit } from './army.js'
 import { drive, lie, newMotion, stand } from './skeleton.js'
 import { weapons } from './arsenal.js'
 import { flareAge, flareX, flareLight } from './conditions.js'
-import { clamp, distance, wall, sight, smokeRadius, cover, dustRadius, lowering } from './battle.js'
+import { distance, wall, sight, smokeRadius, cover, dustRadius, lowering } from './battle.js'
+import { clamp } from './sums.js'
 
 const rnd = Math.random,
   vec = new T.Vector3(),

@@ -1,7 +1,8 @@
 import { arms, stats } from './arms.js'
 import { fail } from './dread.js'
 import { hatches, holes, lockers, map, phones, roomAt, roomOf, spots, tonics, tuner, ways } from './plan.js'
-import { as, clamp, distance, inside, step, tell, upright, wrap } from './senses.js'
+import { as, distance, inside, step, tell, upright } from './senses.js'
+import { clamp, wrap } from '../sums.js'
 
 // Money. The Bureau pays for every tag that is hung on something that has
 // stopped moving, and takes it back at once: whatever is worth having down

@@ -1,9 +1,9 @@
 import { by, pad, plays } from '../pad.js'
 import { settings } from '../ui.js'
+import { clamp } from '../sums.js'
 
 // Thumbs, a mouse and keys, or a controller. `read()` gives the rules one step
 // of input; a tap counts once however long the frame was.
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
 
 export function createControls(root, { pause }) {
   const q = (name) => root.querySelector('.' + name)

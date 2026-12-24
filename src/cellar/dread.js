@@ -1,6 +1,7 @@
 import { cage, call, each, engine, holes, machine, map, spots, ways } from './plan.js'
 import { ahead, cell, cellOf, cols, doorOf, flow, limit, ray, reached, roomAt, rows, sees, shut, walkable } from './ground.js'
-import { bearing, clamp, distance, lampAt, lit, seen, step, tell, upright, wrap } from './senses.js'
+import { bearing, distance, lampAt, lit, seen, step, tell, upright } from './senses.js'
+import { clamp, wrap } from '../sums.js'
 
 // What the house does to you while nobody is trying to kill you. Small sounds
 // all the time; now and then something that can be seen. None of it hurts.

@@ -5,8 +5,8 @@
 //   - zombie:    dark underground mill cellar with a failing overhead tungsten fixture,
 //                erratic blackouts, swaying dust cone, wet-floor reflections and socket sparks.
 
-const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v)
-const lerp = (a, b, t) => a + (b - a) * t
+import { clamp, mix } from './sums.js'
+
 const rand = (lo, hi) => lo + Math.random() * (hi - lo)
 
 // Normalized image-space coordinates matched to classical-front.webp (1344x756)
@@ -436,7 +436,7 @@ export function createMenuBackdrop(canvas) {
     if (zState === 'dim') {
       const buzz = Math.sin(clock * 43) * 0.025 + Math.sin(clock * 11.7) * 0.045
       const target = clamp(0.66 + buzz, 0.48, 0.78)
-      zPower = lerp(zPower, target, Math.min(1, dt * 12))
+      zPower = mix(zPower, target, Math.min(1, dt * 12))
     } else if (zState === 'sputter') {
       if (zSubFlicker <= 0) {
         zPower = reducedMotion ? rand(0.22, 0.76) : Math.random() < 0.52 ? rand(0.04, 0.19) : rand(0.62, 1.05)
@@ -444,13 +444,13 @@ export function createMenuBackdrop(canvas) {
         if (zPower > 0.9 && Math.random() < 0.38 && !reducedMotion) spawnZombieSparks(5)
       }
     } else if (zState === 'blackout') {
-      zPower = lerp(zPower, 0.03, Math.min(1, dt * 16))
+      zPower = mix(zPower, 0.03, Math.min(1, dt * 16))
     } else if (zState === 'surge') {
-      zPower = lerp(zPower, 1.14, Math.min(1, dt * 18))
+      zPower = mix(zPower, 1.14, Math.min(1, dt * 18))
     }
 
     // Filament cools slower than electrical arc drops — authentic tungsten glow!
-    zFilament = lerp(zFilament, zPower, Math.min(1, dt * (zPower > zFilament ? 24 : 4.2)))
+    zFilament = mix(zFilament, zPower, Math.min(1, dt * (zPower > zFilament ? 24 : 4.2)))
 
     for (const d of zDust) {
       d.x += (d.vx + Math.sin(clock * 0.6 + d.phase) * 0.0025) * dt
@@ -655,10 +655,10 @@ export function createMenuBackdrop(canvas) {
       const t = tr.age / tr.life
       const head = Math.min(1, t * 1.15)
       const tail = Math.max(0, head - 0.24)
-      const hx = px(lerp(tr.x0, tr.x1, head))
-      const hy = py(lerp(tr.y0, tr.y1, head)) - Math.sin(head * Math.PI) * rect.h * 0.015
-      const tx2 = px(lerp(tr.x0, tr.x1, tail))
-      const ty2 = py(lerp(tr.y0, tr.y1, tail)) - Math.sin(tail * Math.PI) * rect.h * 0.015
+      const hx = px(mix(tr.x0, tr.x1, head))
+      const hy = py(mix(tr.y0, tr.y1, head)) - Math.sin(head * Math.PI) * rect.h * 0.015
+      const tx2 = px(mix(tr.x0, tr.x1, tail))
+      const ty2 = py(mix(tr.y0, tr.y1, tail)) - Math.sin(tail * Math.PI) * rect.h * 0.015
 
       const grad = ctx.createLinearGradient(tx2, ty2, hx, hy)
       if (tr.warm) {
@@ -910,9 +910,9 @@ export function createMenuBackdrop(canvas) {
     clock += dt
 
     const targetBlend = targetMode === 'zombie' ? 1 : 0
-    blend = lerp(blend, targetBlend, Math.min(1, dt * 6.5))
+    blend = mix(blend, targetBlend, Math.min(1, dt * 6.5))
     if (Math.abs(blend - targetBlend) < 0.002) blend = targetBlend
-    lobbyZoom = lerp(lobbyZoom, targetZoom, Math.min(1, dt * 4.5))
+    lobbyZoom = mix(lobbyZoom, targetZoom, Math.min(1, dt * 4.5))
 
     if (blend < 0.995) updateClassical(dt)
     if (blend > 0.005) updateZombie(dt)

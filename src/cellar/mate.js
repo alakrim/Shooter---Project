@@ -6,19 +6,13 @@ import { shared } from './look.js'
 import { club, stats } from './arms.js'
 import { loads } from './works.js'
 import { as, lampAt } from './sim.js'
-import { wrap } from './senses.js'
+import { bump, clamp, smooth, wrap } from '../sums.js'
 
 // The one who came along. The rules know where he stands, where he looks and
 // what is in his hands; how he carries it, how he kneels beside you and how he
 // lies there is here. You have a body as well: nobody sees it, but it is in
 // the way of his lamp.
 const { PI, abs, atan2, cos, exp, floor, hypot, max, min, sin } = Math
-const clamp = (v, a, b) => max(a, min(b, v))
-const smooth = (a, b, v) => {
-  const t = clamp((v - a) / (b - a), 0, 1)
-  return t * t * (3 - 2 * t)
-}
-const bump = (a, b, c, d, v) => smooth(a, b, v) * (1 - smooth(c, d, v))
 const up = V(0, 1, 0),
   a3 = V(), b3 = V(), c3 = V(), d3 = V(), e3 = V(), f3 = V(), qa = new T.Quaternion(), qb = new T.Quaternion(), G = new T.Quaternion(), eu = new T.Euler(0, 0, 0, 'YXZ')
 const pistols = ['revolver', 'mauser']

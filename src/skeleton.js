@@ -1,7 +1,7 @@
 import * as T from 'three'
 import gaits from './gaits.json' with { type: 'json' }
-import { clamp } from './navigation.js'
 import { reloadPhase } from './arsenal.js'
+import { clamp, mix, wrap } from './sums.js'
 
 // One infantryman's skeleton. Captured human gaits drive the body, feet are
 // planted in world space, and both hands reach for the weapon they carry.
@@ -23,8 +23,6 @@ const X = new T.Vector3(1, 0, 0),
   Y = new T.Vector3(0, 1, 0),
   Z = new T.Vector3(0, 0, 1)
 const ease = (t) => t * t * (3 - 2 * t)
-const mix = (a, b, t) => a + (b - a) * t
-const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
 
 // Fourier series over the gait phase, four harmonics.
 function series(c, phase) {

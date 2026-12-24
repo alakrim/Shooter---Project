@@ -13,11 +13,10 @@ import { createHud, phrase, tally } from './hud.js'
 import { createSound } from './sound.js'
 import { audio } from '../sound.js'
 import { keep, kept } from './kept.js'
+import { clamp, wrap } from '../sums.js'
 
 // The cellar from the title screen to the last lamp cell: loads it, runs the
 // rules sixty times a second and hands what happened to everybody who shows it.
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
-const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
 
 // The whole building as it is drawn, for as long as somebody is down there.
 let view = null,

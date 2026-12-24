@@ -1,7 +1,7 @@
 import { height } from './ground.js'
 import { homePost, raidPost, works } from './bases.js'
+import { clamp } from './sums.js'
 export { homePost, raidPost } from './bases.js'
-export const clamp = (n, a, b) => Math.max(a, Math.min(n, b))
 export const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
 // The planning canvas includes an unplayable margin for labels and controls.
 export const field = { width: 168, depth: 154, x: 72, z: 66, deployX: 67, front: 27, rear: 52, last: 54 }

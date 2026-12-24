@@ -1,10 +1,9 @@
 import { reached, sees } from './ground.js'
+import { wrap } from '../sums.js'
 
 // What the rules ask all the time: how far, which way, who sees whom.
 export const step = 1 / 60
-const { abs, atan2, cos, hypot, max, min, sin } = Math
-export const wrap = (a) => atan2(sin(a), cos(a))
-export const clamp = (v, a, b) => max(a, min(b, v))
+const { abs, atan2, hypot } = Math
 export const distance = (a, b) => hypot(a.x - b.x, a.z - b.z)
 export const eye = 1.62
 // `man` is who it happened to, or who did it.

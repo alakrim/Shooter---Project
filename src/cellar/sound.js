@@ -4,11 +4,11 @@ import { arms } from './arms.js'
 import { cage, engine, machine, map, phones, ways } from './plan.js'
 import { guns } from './sky.js'
 import { distance } from './sim.js'
+import { clamp } from '../sums.js'
 
 // What you hear down there. The bank is made by scripts/cellar/sounds.py; the
 // room it sounds in, and the note from the chapel, are made here.
 const { PI, abs, atan2, cos, exp, floor, hypot, max, min, random, sin } = Math
-const clamp = (v, a, b) => max(a, min(b, v))
 const base = import.meta.env.BASE_URL + 'cellar/'
 const between = (a, b) => a + random() * (b - a)
 const one = (...a) => a[floor(random() * a.length)]

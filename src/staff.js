@@ -2,7 +2,8 @@
 // how the enemy commander decides between the two. battle.js moves the single
 // man; this file tells him where the squad is in its task.
 import { door, doors, garrisonPosts, homePost, outpost, outpostCount, raidPost, reach, turned, way, wayCount } from './bases.js'
-import { clamp, cover, distance, move, objectives } from './navigation.js'
+import { cover, distance, move, objectives } from './navigation.js'
+import { clamp } from './sums.js'
 
 // --- what there is to hold ---------------------------------------------------
 // Every place that can be fought over has four ways in, places to stand and a
@@ -332,11 +333,15 @@ function garrison(s, q, place, taken) {
       station(s, u, at.x, at.z)
       continue
     }
-    const post = (u.role === 2 || u.role === 3) && open.find((p) => p.parapet) ? open.find((p) => p.parapet) : q.job === 'hold' ? open.reduce((a, b) => (distance(a, u) + a.i * 0.4 < distance(b, u) + b.i * 0.4 ? a : b)) : open[0]
+    const post = (u.role === 2 || u.role === 3) && open.find((p) => p.parapet) ? open.find((p) => p.parapet) : q.job === 'hold' ? handy(open, u) : open[0]
     taken.add(post.i)
     man(s, u, post, q.job !== 'hold')
   }
 }
+// The places somebody is standing at already.
+const manned = (s, side, place) => new Set(s.units.filter((u) => u.hp && u.side === side && u.watch).flatMap((u) => place.posts.filter((p) => distance(p, u.watch) < 0.8).map((p) => p.i)))
+// The best places come first in the list, but nobody walks round the post for one.
+const handy = (open, u) => open.reduce((a, b) => (distance(a, u) + a.i * 0.4 < distance(b, u) + b.i * 0.4 ? a : b))
 export function man(s, u, post, instantly) {
   if (instantly) station(s, u, post.x, post.z)
   u.gx = post.x
@@ -540,7 +545,7 @@ const stages = {
     if (q.job === 'watch' && all.length <= q.start / 2 && q.start > 1) {
       q.job = 'guard'
       const place = strongpoint(f.name, f.side),
-        taken = new Set(s.units.filter((u) => u.hp && u.side === q.side && u.watch).flatMap((u) => place.posts.filter((p) => distance(p, u.watch) < 0.8).map((p) => p.i)))
+        taken = manned(s, q.side, place)
       for (const u of men) {
         const post = place.posts.find((p) => !taken.has(p.i))
         if (!post) break
@@ -650,19 +655,19 @@ function storm(s, q, men) {
   enter(s, q, 'storm')
   const f = flagFor(s, q.side),
     site = strongpoint(f.name, f.side)
-  men.forEach((u, i) => {
-    const d = u.second ? q.other : q.door
-    u.storm = true
-    u.hush = false
-    u.tactic = 'Advance'
-    u.waypoints = distance(u, f) < distance(d.in, f) + 1 ? [] : [{ ...d.in }]
-    const slot = site.inner[(i + q.k * 3) % site.inner.length]
-    u.gx = slot.x
-    u.gz = slot.z
-    u.path = []
-    // The first man at each door sends something in ahead of him.
-    if (i < 2) u.throwAt = { x: d.in.x + (f.x - d.in.x) * 0.45, z: d.in.z + (f.z - d.in.z) * 0.45, until: s.tick + 45 }
-  })
+  men.forEach((u, i) => rush(s, u, i, f, u.second ? q.other : q.door, site.inner[(i + q.k * 3) % site.inner.length]))
+}
+// In by this door, to that place near the pole.
+function rush(s, u, i, f, door, slot) {
+  u.storm = true
+  u.hush = false
+  u.tactic = 'Advance'
+  u.waypoints = distance(u, f) < distance(door.in, f) + 1 ? [] : [{ ...door.in }]
+  u.gx = slot.x
+  u.gz = slot.z
+  u.path = []
+  // The first man at each door sends something in ahead of him.
+  if (i < 2) u.throwAt = { x: door.in.x + (f.x - door.in.x) * 0.45, z: door.in.z + (f.z - door.in.z) * 0.45, until: s.tick + 45 }
 }
 function counter(q, men, f) {
   const site = strongpoint(f.name, f.side)
@@ -739,16 +744,8 @@ function follow(s, q, men, lead) {
     enter(s, q, 'storm')
     men.forEach((u, i) => {
       if (distance(u, lead) > 24) return
-      const slot = site.inner[(i + 1) % site.inner.length]
-      u.storm = true
-      u.hush = false
-      u.tactic = 'Advance'
       u.watch = null
-      u.waypoints = distance(u, f) < distance(door.in, f) + 1 ? [] : [{ ...door.in }]
-      u.gx = slot.x
-      u.gz = slot.z
-      u.path = []
-      if (i < 2) u.throwAt = { x: door.in.x + (f.x - door.in.x) * 0.45, z: door.in.z + (f.z - door.in.z) * 0.45, until: s.tick + 45 }
+      rush(s, u, i, f, door, site.inner[(i + 1) % site.inner.length])
     })
   }
   if (q.phase !== 'march') {
@@ -781,7 +778,7 @@ function staff(s, side) {
   if (!goal) return
   const cmd = (s.staffs ??= [{}, {}])[side]
   const teams = s.teams.filter((q) => q.side === side && alive(s, q).length)
-  const busy = teams.filter((q) => q.job === 'attack' && !['broken'].includes(q.phase))
+  const busy = teams.filter((q) => q.job === 'attack' && q.phase !== 'broken')
   if (busy.length) {
     cmd.idle = s.tick
     return
@@ -864,11 +861,11 @@ export function reorder(s, side, k, order) {
     u.waypoints = via.slice(0, -1).map((p) => ({ x: p.x + ((i % 3) - 1) * 0.7, z: p.z }))
   })
   if (place && within(place, end)) {
-    const taken = new Set(s.units.filter((u) => u.hp && u.side === side && u.watch).flatMap((u) => place.posts.filter((p) => distance(p, u.watch) < 0.8).map((p) => p.i)))
+    const taken = manned(s, side, place)
     for (const u of men) {
       const open = place.posts.filter((p) => !taken.has(p.i))
       if (!open.length) break
-      const post = open.reduce((a, b) => (distance(a, u) + a.i * 0.4 < distance(b, u) + b.i * 0.4 ? a : b))
+      const post = handy(open, u)
       taken.add(post.i)
       man(s, u, post, false)
     }

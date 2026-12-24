@@ -3,9 +3,10 @@
 //   an arrow into a ring is an attack on that flag,
 //   an arrow anywhere else is "go there and hold",
 //   no arrow is "stay where you are".
-import { clamp, distance, field, homePost, move, objectives, raidPost, route } from './navigation.js'
+import { distance, field, homePost, move, objectives, raidPost, route } from './navigation.js'
 import { strongpoint } from './staff.js'
 import { later, t } from './words.js'
+import { clamp } from './sums.js'
 
 const round = (v) => Math.round(v * 100) / 100
 const reach = 8.5
