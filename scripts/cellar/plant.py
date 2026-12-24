@@ -6,7 +6,7 @@ import hashlib, math
 import bpy
 import numpy as np
 from mathutils import Vector, noise
-from shape import Model, rot, turn
+from shape import Model, turn
 
 R = lambda *a: np.random.default_rng(int(hashlib.md5(repr(a).encode()).hexdigest()[:8], 16))
 BRASS = (1.9, 1.45, 0.72)

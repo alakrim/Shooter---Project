@@ -279,7 +279,6 @@ def scrawl(text, high, tool, seed, colour=TAR, wide=None, gap=0.24, slope=0.0, l
 # --- signs cut from tin -------------------------------------------------------------
 def stencil(text, high, seed, colour=INK, weight=800, arrow=0, worn=0.5):
     f = ImageFont.truetype(SERIF % weight, int(high * 1.42))
-    spaced = ' '.join(text) if len(text) > 1 else text
     x, wide = 0, []
     for c in text:
         wide.append((c, x))
@@ -368,7 +367,6 @@ def foot(size, seed, left=False, thirsty=0.3):
 def dragged(mask, length, seed, keep=0.988, sideways=0.0):
     """Pull a wet print down the wall."""
     h, w = mask.shape
-    q = np.random.default_rng(seed)
     lane = noise(1, w, (1, 2.2), seed)[0]
     k = keep - 0.05 * lane**2
     a = np.zeros((h + length, w))
@@ -449,7 +447,6 @@ def cracks(w, h, seed, n=2, start=None):
 
 def rust(w, h, seed):
     y, x = np.mgrid[0:h, 0:w]
-    q = np.random.default_rng(seed)
     lane = noise(h, w, (h * 0.7, w * 0.05), seed) * 0.7 + noise(h, w, (h * 1.4, w * 0.13), seed + 1) * 0.45
     reach = 0.35 + 0.65 * noise(1, w, (1, w * 0.09), seed + 2)
     v = y / h
@@ -480,7 +477,7 @@ def spatter(w, h, seed, origin=(0.1, 0.9), n=260, colour=BLOOD):
     return t
 
 
-def pool(w, h, seed, colour=BLOOD, smear=0):
+def pool(w, h, seed, colour=BLOOD):
     y, x = np.mgrid[0:h, 0:w]
     g = 0.62 - np.hypot((x / w - 0.5) * 2, (y / h - 0.5) * 2) + (fbm(h, w, min(w, h) * 0.34, 4, seed) - 0.5) * 0.95
     a = step(-0.02, 0.05, g)

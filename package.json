@@ -9,7 +9,7 @@
     "test": "node --test",
     "android": "npm run build && bash android/build.sh",
     "host": "node server.js",
-    "benchmark": "node scripts/benchmark.js"
+    "battles": "node scripts/battles.js"
   },
   "dependencies": {
     "@fontsource/besley": "5.3.1",

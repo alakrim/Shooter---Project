@@ -138,7 +138,7 @@ def fall(seed='fall', open_=False):
 
 def charges():
     """Three boxes of it, in the gaps between the stones, wired up."""
-    m, r = Model(), R('charges')
+    m = Model()
     ends = []
     for x, y, z, a, t in ((-0.75, 0.42, 1.02, 12, 6), (0.1, 0.62, 0.98, -8, -4), (0.85, 0.36, 1.0, 20, 3)):
         w = turn(('z', t), ('y', a))
@@ -214,7 +214,7 @@ def wire():
 
 def bunk():
     """Two men high. Deal, wire netting, straw."""
-    m, r = Model(), R('bunk')
+    m = Model()
     w, l, h = 0.84, 1.96, 1.72
     for x in (-w / 2, w / 2):
         for z in (-l / 2, l / 2):
@@ -340,7 +340,7 @@ def plunger_handle():
 
 def rope():
     """It came down after you."""
-    m, r = Model(), R('rope')
+    m = Model()
     t = np.linspace(0, 1, 150)
     a = t * 9.3 * 2 * math.pi
     rad = 0.2 + 0.16 * np.array([noise.noise(Vector((q * 7, 1, 1))) for q in t]) + 0.1 * t
@@ -487,7 +487,7 @@ def truck():
 
 def runs(m, r, P):
     """Cables along the German side, roots where the roof is thin."""
-    rid, h, x0, x1, z0, z1 = r['id'], r['h'], r['x0'], r['x1'], r['z0'], r['z1']
+    rid, h, z0, z1 = r['id'], r['h'], r['z0'], r['z1']
     for l in P['lamps']:
         if l['room'] != rid:
             continue

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Ashline pictures</title>
+  <link rel="icon" href="/insignia.svg" />
+  <style>
+    body {
+      background: #10171d;
+      color: #f0ede7;
+      font: 14px/1.5 monospace;
+      margin: 1.5em;
+    }
+    a {
+      color: #ffcb86;
+      margin-right: 1em;
+    }
+    main {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
+      gap: 1.2em;
+    }
+    img {
+      width: 100%;
+      display: block;
+    }
+    figure {
+      margin: 0;
+    }
+  </style>
+  <nav></nav>
+  <main></main>
+  <p id="status">Drawing…</p>
+  <script type="module" src="./pictures.js"></script>
+</html>

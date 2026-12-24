@@ -5,7 +5,7 @@ wrist and the forend of the trench gun and carry their load where the drum of
 the machine pistol is, so the hands that exist already hold them.
 """
 from forge import *
-from longarms import TAU, ball, guard, holes, notch, piece, pin, trigger
+from longarms import TAU, guard, holes, notch, piece, pin, trigger
 
 BRASS = 0x8a6a30
 

@@ -17,14 +17,10 @@ from PIL import Image, ImageFilter
 work, motion, out = sys.argv[1:4]
 NAME = sys.argv[4] if len(sys.argv) > 4 else 'dead'
 KINDS = ['patient', 'volunteer', 'orderly', 'runner', 'dodger', 'crawler', 'stoker', 'matron'] if NAME == 'dead' else sys.argv[5:]
-BONES = ['pelvis', 'spine', 'chest', 'neck', 'head', 'jaw'] + [n + s for s in 'LR' for n in ('clavicle', 'arm', 'fore', 'hand', 'grip', 'thigh', 'calf', 'foot', 'toe')]
-from importlib.util import spec_from_file_location, module_from_spec
 # The order the builder used.
-order = None
 for line in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'flesh.py')):
     if line.startswith('BONES ='):
-        order = eval(line.split('=', 1)[1])
-BONES = order
+        BONES = eval(line.split('=', 1)[1])
 PIECE = {'head': ['head', 'jaw'], 'armL': ['foreL', 'handL', 'gripL'], 'armR': ['foreR', 'handR', 'gripR'], 'legL': ['calfL', 'footL', 'toeL'], 'legR': ['calfR', 'footR', 'toeR']}
 SPAN = 2.4 / 16384
 game = lambda v: np.stack([-v[..., 0], v[..., 2], v[..., 1]], -1)
@@ -127,7 +123,7 @@ for kind in KINDS:
     kinds[kind] = dict(first=nf, count=3 * len(f), low=[nf + 3 * len(f), 3 * len(lf)], pieces={q: span(k + 1) for k, q in enumerate(PIECE)}, rest=[r(J[b]) for b in BONES], ends={k: r(q) for k, q in E.items()}, back=back, eyes={k: r(game(np.asarray(q))) for k, q in D['eyes'].items()}, mouth=r(game(np.asarray(D['mouth']))))
     nf += 3 * (len(f) + len(lf))
     nv += m
-    print(kind, len(v), 'vertices', len(f), 'triangles', len(lv), len(lf), 'shadow', {q: k['pieces'] if 0 else kinds[kind]['pieces'][q][1] // 3 for q in PIECE for k in [kinds[kind]]}, 'back', back)
+    print(kind, len(v), 'vertices', len(f), 'triangles', len(lv), len(lf), 'shadow', {q: kinds[kind]['pieces'][q][1] // 3 for q in PIECE}, 'back', back)
     # Pictures. Hairline gaps between patches are not holes in the cloth.
     c = Image.open(f'{work}/{kind}-colour.png')
     alpha = c.split()[3].filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.MinFilter(3))

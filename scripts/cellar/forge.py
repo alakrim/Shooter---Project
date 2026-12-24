@@ -298,13 +298,6 @@ def wood(m, seed, tone=0x3d2617, worn=0.5, rough=0.46, wide=16, up=None):
     return paint
 
 
-def rods(p, axis, r, z0, z1):
-    """Angle from the top and distance from the skin of a tube along the gun."""
-    a = np.arctan2(p[:, 0], p[:, 1] - axis)
-    d = np.hypot(p[:, 0], p[:, 1] - axis)
-    return a, np.abs(d - r) * 1000 + 1e3 * np.maximum(0, np.maximum(z0 - p[:, 2], p[:, 2] - z1))
-
-
 def screws(p, at, face):
     """How deep the slots and rims of screw heads on the sides are: (z, y, radius, angle)."""
     cut = np.zeros(len(p))

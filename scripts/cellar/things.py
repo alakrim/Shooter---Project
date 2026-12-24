@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy
 import numpy as np
 from mathutils import Vector, noise
-from shape import Model, cloth_over, ground, merged, rot, solid_cloth, turn
+from shape import Model, cloth_over, ground, merged, solid_cloth, turn
 import dugout
 import plant
 
@@ -333,7 +333,6 @@ def tub():
         q = (np.abs(c) ** k + np.abs(s) ** k) ** (-1 / k)
         return np.stack([c * q * a, np.full(22, y), s * q * b], 1)
 
-    e = (1.75, 1.75, 1.65)
     m.loft('plain', [ring(0.3, 0.62, 0.14), ring(0.34, 0.72, 0.22), ring(0.38, 0.81, 0.4), ring(0.4, 0.85, 0.58), ring(0.42, 0.88, 0.61), ring(0.415, 0.875, 0.635), ring(0.385, 0.845, 0.635)], tint=(0.55, 0.54, 0.48))
     m.loft('plain', [ring(0.385, 0.845, 0.635), ring(0.36, 0.81, 0.58), ring(0.33, 0.75, 0.36), ring(0.24, 0.6, 0.21), ring(0.02, 0.05, 0.2)], tint=(0.68, 0.66, 0.56), flip=True)
     m.loft('glass', [ring(0.35, 0.79, 0.47), ring(0.001, 0.001, 0.47)], tint=(0.05, 0.022, 0.015))
@@ -407,7 +406,6 @@ def drawers():
     m = Model()
     t = (1.5, 1.5, 1.45)
     m.box('steel', (5.0, 2.5, 0.5), (0, 1.25, -0.1), bevel=0.01, tint=(0.8, 0.8, 0.8))
-    r = R('drawers')
     k = 0
     opened = {(4, 0): 1.15, (1, 1): 0.0}
     for i in range(7):
@@ -1042,7 +1040,6 @@ def runs(r):
         m.tube('plain', [at(s, h - 0.02 - (0.12 if any(abs(s - g) < 0.9 for g in gaps) else 0), mid + 0.02 * math.sin(s * 3)) for s in np.linspace(lo + 0.05, hi - 0.05, int((hi - lo) / 0.8))], 0.008, 4, (0.07, 0.06, 0.05))
     if rid in ('wash', 'boiler', 'stores', 'morgue'):
         y = h - 0.42
-        r0 = R('runs', rid)
         for k in range(2 if rid != 'boiler' else 3):
             z = z0 + (z1 - z0) * (0.12 + 0.76 * k / (1 if rid != 'boiler' else 2)) if rid != 'stores' else z0 + 0.3 + 0.2 * k
             m.tube('iron', [(x0, y - 0.1 * k, z), (x1, y - 0.1 * k, z)], 0.05 + 0.02 * (k == 1), 9, (1, 0.95, 0.9))

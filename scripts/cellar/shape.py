@@ -233,7 +233,7 @@ class Model:
         v, nn = r.reshape(-1, 3), nn.reshape(-1, 3)
         self.add(surf, v, nn, uv, self._wind(v, nn, f), tint, at, m)
 
-    def mesh(self, surf, v, f, uvk=1.0, tint=(1, 1, 1), at=(0, 0, 0), m=None, thin=False, uv=None, project='box'):
+    def mesh(self, surf, v, f, uvk=1.0, tint=(1, 1, 1), at=(0, 0, 0), m=None, thin=False, uv=None):
         """Any triangles or quads, smooth, mapped from the side they face."""
         v = np.asarray(v, float)
         t = [x for q in f for x in ((q[0], q[1], q[2]),) + (((q[0], q[2], q[3]),) if len(q) == 4 else ())]
@@ -314,7 +314,7 @@ def merged(m):
 
 
 # --- cloth ---------------------------------------------------------------------
-def cloth_over(collider, size, start, grid=(30, 40), frames=55, thick=0.012, bend=0.6, seed=0, centre=(0, 0), pins=None, floor=0.0, quality=5, sink=None):
+def cloth_over(collider, size, start, grid=(30, 40), frames=55, thick=0.012, bend=0.6, seed=0, centre=(0, 0), pins=None, floor=0.0, quality=5):
     """Let a sheet fall over things. Returns v, quads, uv in metres (y up)."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     sc = bpy.context.scene
@@ -329,7 +329,6 @@ def cloth_over(collider, size, start, grid=(30, 40), frames=55, thick=0.012, ben
         o.collision.thickness_outer = 0.008
         o.collision.cloth_friction = 12
     nx, nz = grid
-    rng = np.random.default_rng(seed)
     pts, uv = [], []
     for j in range(nz + 1):
         for i in range(nx + 1):

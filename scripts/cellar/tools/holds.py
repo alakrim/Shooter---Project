@@ -1,5 +1,5 @@
 """python holds.py <arm.npz> <out.jpg> pose,pose: a row of four sides for every grip, with what it holds."""
-import os, sys, time
+import os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 from grips import *
 from PIL import Image, ImageDraw

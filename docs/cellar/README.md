@@ -65,7 +65,7 @@ With `npm run dev` running and Playwright at hand:
 
 - `node scripts/cellar/tools/play.cjs <out> scripts/cellar/tools/<what>.cjs` takes pictures in the running game. `weapons`, `revolver` (its reload), `reload` (the long guns), `shot` (after a shot), `blow`, `dead`, `wounds`, `scares`. `kit.cjs` has the helpers to put anyone anywhere. Time stands still between pictures.
 - `node scripts/cellar/tools/sweep.mjs walker,crawler 60` looks for places where the dead get stuck, `players.mjs 0 3` (both take `MAP=quarry`) lets scripted men play whole nights and prints how far they came. They know the house and never miss much. `CLUMSY=1` gives you one who does not know it, walks into things and shoots badly.
-- `ASHLINE_WORK=<work> python scripts/cellar/tools/gunview.py <out.jpg> lewis` shows one gun, `poses.py <out.jpg> mp18 right.mp18,left.mp18` the hands on it.
+- `ASHLINE_WORK=<work> python scripts/cellar/tools/gunview.py <out.jpg> lewis` shows one gun, `poses.py <out.jpg> mp18 right.mp18,left.mp18` the hands on it, `holds.py` a row of grips from four sides. `fit.py` looks for a grip by itself and `stuff.cjs` shows furniture under a plain light.
 
 ## State on 23 December
 

@@ -4,7 +4,7 @@ A part is a dict: name, m (Mesh), p (Paint), tris, density, keep (vertex weight
 that slows the thinning down), group (what throws shade on it), by (other groups
 that do), ao (how far shade reaches). `finish` fills in v, f, uv, n, eye.
 """
-import pickle, time
+import time
 from flesh import *
 
 T0 = time.time()

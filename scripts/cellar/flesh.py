@@ -202,7 +202,6 @@ class Body:
         w[:, I['jaw']] = w[:, I['head']] * jaw
         w[:, I['head']] *= 1 - jaw
         self.V, self.F, self.G, self.W, self.full = V, F, G, w / np.maximum(w.sum(1, keepdims=True), 1e-9), full
-        side = lambda b: b[:-1] + '_' + b[-1].lower()
         name = dict(pelvis='pelvis', spine='spine_01', chest='spine_03', neck='neck_01', head='head', clavicle='clavicle', arm='upperarm', fore='lowerarm', hand='hand', thigh='thigh', calf='calf', foot='foot', toe='ball')
         self.J = {}
         for b in BONES:

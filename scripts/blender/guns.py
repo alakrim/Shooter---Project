@@ -102,7 +102,7 @@ class Gun:
         self.add(v, f, colour, kind, 30)
 
     # ---- shared furniture --------------------------------------------------
-    def stock(self, nose, wood=WALNUT, bore=0.052, belly=0.0, deep=-0.026, butt=0.36, straight=False, guard=None, grip=False):
+    def stock(self, nose, wood=WALNUT, bore=0.052, belly=0.0, deep=-0.026, butt=0.36, guard=None, grip=False):
         """Shoulder stock, wrist, magazine well and fore-end in one length of wood."""
         wrist = [(0.09, 0.018, -0.046, 0.0195), (0.045, 0.013, -0.036, 0.0185), (0.0, 0.016, -0.031, 0.0185), (-0.045, 0.032, -0.029, 0.021)]
         if grip:
@@ -194,8 +194,7 @@ class Gun:
 
     # ---- output --------------------------------------------------------------
     def finish(self):
-        V, F, C, N = [], [], [], []
-        base = 0
+        V, C, N = [], [], []
         for v, f, c, kind, hard in self.parts:
             tri = [(q[0], q[i], q[i + 1]) for q in f for i in range(1, len(q) - 1)]
             tri = np.array(tri)

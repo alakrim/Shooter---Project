@@ -236,8 +236,7 @@ def lamp():
     folder = os.environ['ASHLINE_HAVEN'] + '/signal_flashlight/'
     before = set(bpy.data.objects)
     bpy.ops.import_scene.gltf(filepath=folder + 'signal_flashlight.gltf')
-    tex = {}
-    ms, paints = [], []
+    ms = []
     for o in [q for q in bpy.data.objects if q not in before and q.type == 'MESH']:
         me = o.data
         v = np.array([(o.matrix_world @ q.co)[:] for q in me.vertices])

@@ -7,7 +7,6 @@ With `look`, only renders the sculpt.
 import os, pickle, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from flesh import *
-from mathutils.bvhtree import BVHTree
 
 kind, work = sys.argv[1], sys.argv[2]
 size = int(sys.argv[3]) if len(sys.argv) > 3 else 1024
@@ -36,7 +35,7 @@ def snap(m, at):
     return m.v[np.argmin(np.linalg.norm(m.v - np.asarray(at), axis=1))]
 
 
-def flesh(b, tris, wounds=(), hide=None, ribs_=0.003, spine=0.007, cord=0.0022, sunk=1.0, blood=0.7, stitch=None, tattoo=None, keep_=None, extra=None, eyes=True, bite=1.4, **skin):
+def flesh(b, tris, wounds=(), hide=None, ribs_=0.003, spine=0.007, cord=0.0022, sunk=1.0, blood=0.7, stitch=None, tattoo=None, extra=None, eyes=True, bite=1.4, **skin):
     """The body itself, with everything that was done to it."""
     m = b.skin(2)
     m.push(ribs(b, m, ribs_) + backbone(b, m, spine) + cords(b, m, cord) + skull(b, m, sunk))
@@ -370,7 +369,6 @@ def patient():
 
 def volunteer():
     b = Body(LEAN + HOLLOW + SNARL + SLIT + [('head', 'head-rectangular', 0.4)], claw=0.85, gape=0.12)
-    n, c = b.J['neck'], b.J['chest']
     low = b.J['pelvis'][2]
     s = b.J['armL'] - [0.055, 0.03, 0.0]
     y = [[s * [1, 1, 1], [0.075, -0.15, 1.33], [0, -0.17, 1.24], [0, -0.17, low + 0.1]], [s * [-1, 1, 1], [-0.075, -0.15, 1.33], [0, -0.17, 1.24]]]
@@ -481,7 +479,6 @@ def dodger():
     low = b.J['pelvis'][2]
     t = trousers(b, 0.09, low + 0.1, seed=12)
     tp = linen(t, 0x45443c, 51, 0.1, 1.0, hem=0.1, seat=True)
-    solid = lambda q: (q.v, [tuple(x) if x[2] != x[3] else tuple(x[:3]) for x in q.f])
     g, away = coat(b, 1.04, 0.44, 0.93, loose=0.03, flare=0.42, pleats=0.05, seed=9, frames=30, bend=0.45, belt=0.014)
     paint = linen(g, 0x5b5f55, 61, 0.2, 0.95, hem=0.44)
     # Buttoned once. The skirts have gone to ribbons.
@@ -656,7 +653,6 @@ def matron():
     tatter(a, ap, a.v[:, 2] - a.v[:, 2].min(), 22, 0.02, 0.07)
     add('apron', a, ap, 700, 0.85, cloth=True, skirt=(low + 0.12, 0.5))
     # The veil hangs over the face as well.
-    top = b.ends['head'][2] + 0.02
     h = b.J['head']
     head = b.skin(1)
     sel = head.keep(np.nonzero((head.a['w'][:, [I['head'], I['jaw'], I['neck'], I['chest'], I['clavicleL'], I['clavicleR'], I['armL'], I['armR']]].sum(1) > 0.4)[head.f].mean(1) > 0.5)[0])

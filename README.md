@@ -176,16 +176,18 @@ The build produces `out/Ashline-debug.apk` and verifies it with apksigner. The l
 
 **The simulation** in `src/battle.js` is separate from the drawing, runs at a fixed 30 Hz and is deterministic for a seed. The same code runs both sides and both players' devices.
 
-Run `node scripts/infantry.js` to regenerate the two shipped soldier meshes from the original uniform shapes and `scripts/infantry-rig.json`. The joint positions come from the 0.10 rig. The archived Blender soldier exporter uses a different vertex format. The weapon meshes can still be rebuilt with `python scripts/blender/guns.py src/assets`.
+Run `node scripts/infantry.js` to regenerate the two shipped soldier meshes from the original uniform shapes and `scripts/infantry-rig.json`. The joint positions come from the 0.10 rig. The weapon meshes can still be rebuilt with `python scripts/blender/guns.py src/assets`.
 
 ## Tests and measurements
 
 - `npm test` covers orders and arrows, the whistle, runners and officers, cover and sight lines, weapons, campaign, planted feet, mesh files, sound cues, zombies for two over a bad line, and the same questions to both servers, the one in the app (needs Java) and `server.js`.
-- `node scripts/scale.js` times the simulation at every size. `node scripts/contact.js` and `node scripts/check-sight.js` check first contact and that bots only shoot at what they can see.
-- With `npm run dev` running, `scripts/render-check.html`, `arms-check.html`, `field-check.html`, `effects-check.html` and `casualty-check.html` draw fixed scenes for comparing changes.
+- `npm run battles` plays whole battles of every kind without a player and prints who won, when they first met and who was left. It also checks that nobody shoots at a man he cannot see. `npm run battles 20 10` plays 20 of each kind with ten a side.
+- `node scripts/scale.js` times the simulation at every size.
+- `node scripts/words.mjs` lists sentences that miss a translation and translations nobody uses.
+- With `npm run dev` running, `/scripts/pictures.html` draws fixed scenes for comparing changes: the men, the weapons, the field, shells and falls.
 - **Settings → Speed test** measures frame rate on a phone at 5 to 50 a side and copies the result as CSV. Paste it into [the offline viewer](docs/benchmark.html) to compare phones.
 
-**Rendering workload** of version 0.10.2 across the six views in `scripts/render-check.html` at 1280 × 720, with the same units, seed and tick counts in Chromium with SwiftShader. Each revision uses its own shoulder camera.
+**Rendering workload** of version 0.10.2 across the six views of the men in `scripts/pictures.html` at 1280 × 720, with the same units, seed and tick counts in Chromium with SwiftShader. Each revision uses its own shoulder camera.
 
 | Version | Mean triangles | Mean draw calls | Rain lines |
 | --- | ---: | ---: | ---: |

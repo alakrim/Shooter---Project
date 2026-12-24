@@ -37,13 +37,6 @@ def data(ob):
     return v.reshape(-1, 3), f
 
 
-def select(verts, faces, keep):
-    """Sub-mesh of the given faces. Returns verts, faces, original indices."""
-    used = np.unique([i for f in keep for i in faces[f]])
-    back = {int(o): n for n, o in enumerate(used)}
-    return verts[used].copy(), [tuple(back[i] for i in faces[f]) for f in keep], used
-
-
 def normals(verts, faces):
     n = np.zeros_like(verts)
     for f in faces:
@@ -65,7 +58,7 @@ def boundary(faces):
     nxt = {e[0][0]: e[0][1] for e in count.values() if len(e) == 1}
     loops = []
     while nxt:
-        start = cur = next(iter(nxt))
+        cur = next(iter(nxt))
         loop = []
         while cur in nxt:
             loop.append(cur)
@@ -166,7 +159,7 @@ def curve(points, step=0.01):
     return np.array(out)
 
 
-def strap(points, width, thick, surface=None, lift=0.004, centre=None, step=0.012, closed=False, slack=0.0):
+def strap(points, width, thick, surface=None, lift=0.004, centre=None, step=0.012, closed=False):
     """A flat leather band following a path, laid on a surface if given."""
     path = curve(list(points) + ([points[0]] if closed else []), step)
     if closed:
@@ -238,7 +231,6 @@ def tube(points, radius, n=10, step=0.02, closed=False):
         a = np.cross(t, up)
         a /= np.linalg.norm(a)
         b = np.cross(t, a)
-        up = -np.cross(t, a) if False else up
         for i in range(n):
             g = 2 * np.pi * i / n
             v.append(p + (a * np.cos(g) + b * np.sin(g)) * q)
@@ -252,36 +244,11 @@ def tube(points, radius, n=10, step=0.02, closed=False):
     return np.array(v), f
 
 
-def fix(part):
-    """Consistent outward normals."""
-    v, f = part
-    ob = make('fix', v, f)
-    bm = bmesh.new()
-    bm.from_mesh(ob.data)
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
-    bm.verts.ensure_lookup_table()
-    out = np.array([p.co[:] for p in bm.verts]), [tuple(q.index for q in p.verts) for p in bm.faces]
-    bm.free()
-    bpy.data.objects.remove(ob)
-    return out
-
-
-def subdivide(part, levels=1, simple=False):
-    ob = make('sub', *part)
-    m = ob.modifiers.new('s', 'SUBSURF')
-    m.levels = m.render_levels = levels
-    if simple:
-        m.subdivision_type = 'SIMPLE'
-    out = data(ob)
-    bpy.data.objects.remove(ob)
-    return out
-
-
 def drape(part, body, pins, frames=40, bend=0.5, tension=25, shrink=0.0, gravity=1.0, thickness=0.006, quality=6):
     """Let a garment settle on the body. pins: vertex weights 0..1."""
     scene = bpy.context.scene
     b = make('collider', *body)
-    c = b.modifiers.new('c', 'COLLISION')
+    b.modifiers.new('c', 'COLLISION')
     b.collision.thickness_outer = thickness
     b.collision.cloth_friction = 12
     ob = make('garment', *part)
@@ -312,20 +279,6 @@ def drape(part, body, pins, frames=40, bend=0.5, tension=25, shrink=0.0, gravity
     bpy.data.objects.remove(b)
     scene.frame_set(1)
     return out
-
-
-def light_rig():
-    w = bpy.data.worlds.new('w')
-    bpy.context.scene.world = w
-    w.use_nodes = True
-    w.node_tree.nodes['Background'].inputs[0].default_value = (0.62, 0.7, 0.8, 1)
-    w.node_tree.nodes['Background'].inputs[1].default_value = 0.55
-    s = bpy.data.lights.new('sun', 'SUN')
-    s.energy = 3.2
-    s.angle = 0.1
-    o = bpy.data.objects.new('sun', s)
-    o.rotation_euler = (0.85, 0.2, 0.9)
-    bpy.context.scene.collection.objects.link(o)
 
 
 def shot(path, eye, look, lens=60, size=(500, 700), samples=12):

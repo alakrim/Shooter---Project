@@ -527,7 +527,6 @@ def chauchat(out):
         inner = np.where(round_ > 0, 0.0048 - 0.0040 * round_ * (0.55 + 0.45 * neck), 0.0070)
         m.push(-inner * open_)
         paint = steel(m, 0x1c1f22, 133, worn=0.95, rust=0.5, rough=0.36)
-        brass = Paint(len(p), 0x8f6b30, 0.34)
         paint.lay(open_, 0x8f6b30, 0.34).lay(0.6 * open_ * step(-0.1, 0.5, fbm(p, 90, 4, seed=135)), 0x4c3414, 0.5)
         paint.lay(open_ * step(0.0690, 0.0670, r), 0x8a4f35, 0.36)
         return paint.lay(0.9 * open_ * step(0.72, 0.35, round_), 0x080604, 0.85)
@@ -537,7 +536,6 @@ def chauchat(out):
 
 # --- Lewis, .303, Mark I -----------------------------------------------------------------------
 def lewis(out):
-    B, G = 0.1000, 0.0620
     dark = 0x1f2326
     pins = [(0.0480, 0.0800, 0.0040, 0.4), (-0.0850, 0.0650, 0.0034, 1.0), (-0.1900, 0.0700, 0.0040, 0.2), (0.0050, 0.0650, 0.0034, 1.3)]
 
@@ -665,7 +663,7 @@ def rough(name):
 
 
 if __name__ == '__main__':
-    import atlas, os, pickle, sys
+    import atlas, pickle, sys
     work, size = sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else 1024
     kit.clear()
     parts = guns()

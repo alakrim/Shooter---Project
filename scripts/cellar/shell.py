@@ -387,7 +387,6 @@ def build(r):
                 if not any(a - 0.3 < s < b + 0.3 for (a, b), (kind, _, _) in zip(spans, c)):
                     bar(rid, 'brick', wall, s - 0.24, s + 0.24, 0, top - 0.55, 0.13, res=0.6)
                     bar(rid, 'stone', wall, s - 0.29, s + 0.29, top - 0.55, top - 0.4, 0.2, res=0.5)
-        low = [(a, b) if kind != 'hole' else (a - 9, a - 9) for (a, b), (kind, _, _) in zip(spans, c)]
         framed = [(a - 0.11, b + 0.11) for (a, b), (kind, d, _) in zip(spans, c) if kind == 'way' and d['kind'] in ('door', 'double', 'iron')] + [(a, b) for (a, b), (kind, d, _) in zip(spans, c) if kind == 'shaft' or (kind == 'way' and d['kind'] not in ('door', 'double', 'iron'))]
         broken = framed + [(a, b) for (a, b), (kind, _, _) in zip(spans, c) if kind == 'hole']
         if k['skirt']:
