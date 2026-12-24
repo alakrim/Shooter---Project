@@ -86,7 +86,7 @@ function open() {
 }
 // From the app: there is no address bar, so it is asked for here.
 function join() {
-  const at = Object.assign(el('input'), { id: 'code', inputMode: 'decimal', placeholder: '192.168.1.23:8080', maxLength: 21, autocomplete: 'off' })
+  const at = Object.assign(el('input'), { inputMode: 'decimal', placeholder: '192.168.1.23:8080', maxLength: 21, autocomplete: 'off' })
   at.setAttribute('aria-label', t('Address'))
   ask([el('h2', t('Join somebody')), el('p', t('The other one opens the door and reads out the address.')), at, button(t('Knock'), () => at.value.trim() && knock(at.value.trim().replace(/,/g, '.').replace(/^http:\/\//, '')), { kind: 'primary' }), back('Back', friend)], friend)
 }

@@ -109,7 +109,7 @@ export function benchmark(done = () => {}) {
     size.setAttribute('aria-label', t('Soldiers per side'))
     for (const n of [0, ...sizes]) size.append(Object.assign(el('option', n ? t('{n} against {m}', { n, m: n }) : t('Every size, 75 s')), { value: n }))
     const go = el('div', '', 'pick')
-    go.append(size, Object.assign(button(t('Start'), () => run(Number(size.value))), { id: 'run' }))
+    go.append(size, button(t('Start'), () => run(Number(size.value))))
     const nodes = [
       el('h2', t('Speed test')),
       Object.assign(
@@ -251,12 +251,11 @@ export function benchmark(done = () => {}) {
     }
     stage(0)
   }
-  modal.classList.add('bench')
   modal.addEventListener(
     'close',
     () => {
       restore()
-      modal.classList.remove('bench', 'running')
+      modal.classList.remove('running')
       done()
     },
     { once: true },
