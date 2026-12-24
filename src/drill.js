@@ -1,11 +1,12 @@
 import { create, move } from './battle.js'
+import { basePlan } from './orders.js'
 
 export { sizes } from './battle.js'
 
 // Stress the same firefight at every size. The camera soldier stays back,
 // and both lines keep fighting at full strength for the whole sample.
 export function drill(size) {
-  const s = create(undefined, 0x7f43a821, size)
+  const s = create(basePlan(size), 0x7f43a821, size)
   s.drill = true
   s.tick = 780
   for (const u of s.units) {
@@ -17,8 +18,9 @@ export function drill(size) {
     u.z = sign * (5.6 + row * 1.55)
     move(u, 0, 0)
     u.waypoints = []
+    u.watch = null
+    u.precise = u.hush = false
     u.tactic = 'Advance'
-    u.order = 'B'
     u.gx = u.x * 0.74
     u.gz = sign * (0.9 + 0.74 * row)
   }

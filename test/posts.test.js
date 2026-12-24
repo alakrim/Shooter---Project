@@ -187,3 +187,14 @@ test('a mate from the same squad goes on at once, another squad has to be found'
   for (const u of s.units) if (!u.side) u.hp = 0
   assert.equal(heir(s, 3), null)
 })
+
+test('the squad that is to make a noise in the middle lies in the middle, not at home', () => {
+  let s
+  for (let seed = 1; !s?.teams.some((q) => q.job === 'feint'); seed++) s = battle(seed)
+  const q = s.teams.find((q) => q.job === 'feint')
+  for (const u of s.units) if (!u.side) Object.assign(u, { go: 1e9, x: u.x, z: 50, gx: u.x, gz: 50, watch: null, waypoints: [], tactic: 'Hold' })
+  for (let i = 0; i < 1200; i++) advance(s)
+  assert.equal(q.phase, 'feint')
+  const men = q.men.map((id) => s.units[id]).filter((u) => u.hp)
+  assert.ok(men.length && men.every((u) => Math.abs(u.z) < 9))
+})

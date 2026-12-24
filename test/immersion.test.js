@@ -1,26 +1,17 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {
-  advance,
-  blastShielded,
-  cover,
-  create,
-  firstShell,
-  shellTick,
-  fuze,
-  plan,
-  sight,
-} from '../src/battle.js'
+import { advance, blastShielded, cover, create, firstShell, shellTick, fuze, sight } from '../src/battle.js'
 import { height } from '../src/ground.js'
 import { flyby } from '../src/sound.js'
 import { foley } from '../src/foley.js'
 import { footfall, limbs, solveLeg, stepPose } from '../src/stride.js'
 import { rainfall } from '../src/weather.js'
+import { basePlan } from '../src/orders.js'
 
 const still = { x: 0, z: 0, yaw: 0, pitch: 0, crouch: false }
 test('a standing soldier behind stone takes less blast damage, a breached wall no longer protects', () => {
   const shot = (z, crouch = false) => {
-    const s = create(plan(), 17)
+    const s = create(basePlan(), 17)
     const p = s.units[0]
     Object.assign(p, { x: 12, z: -5.95 })
     s.tick = firstShell - 1
@@ -40,8 +31,9 @@ test('a standing soldier behind stone takes less blast damage, a breached wall n
   assert.ok(blocked.suppression < exposed.suppression)
 })
 test('warnings repeat on the shared match clock and nearby bots brace', () => {
-  const s = create(plan(), 17)
+  const s = create(basePlan(), 17)
   s.tick = firstShell - 51
+  s.broke = 1
   advance(s)
   assert.ok(s.impact)
   assert.equal(fuze(s.tick), 50 / 30)
@@ -59,8 +51,9 @@ test('warnings repeat on the shared match clock and nearby bots brace', () => {
 test('artillery runs 15% faster after the quiet opening and every impact has one warning', () => {
   assert.equal(firstShell, 705)
   assert.equal(shellTick(23), firstShell + 20 * 233)
-  const s = create(plan(), 24, 5)
+  const s = create(basePlan(), 24, 5)
   s.drill = true
+  s.broke = 1
   let count = 0
   for (let tick = firstShell - 51; tick <= 180 * 30; tick++) {
     const left = shellTick(count) - tick
@@ -78,7 +71,7 @@ test('artillery runs 15% faster after the quiet opening and every impact has one
   assert.equal(count, 24)
 })
 test('locked movement cannot march in place, planted foot offsets cancel motion', () => {
-  const s = create(plan(), 7)
+  const s = create(basePlan(), 7)
   const p = s.units[0]
   Object.assign(p, { x: 45, z: 14.82 })
   for (let i = 0; i < 20; i++) advance(s, { 0: { ...still, z: 1 } })

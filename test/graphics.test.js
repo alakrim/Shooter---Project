@@ -9,8 +9,9 @@ import { casting } from '../src/figures.js'
 import { weapons, issue } from '../src/arsenal.js'
 import { landscape } from '../src/landscape.js'
 import { World } from '../src/world.js'
-import { advance, create, plan, roles, sight, visible } from '../src/battle.js'
+import { advance, create, roles, sight, visible } from '../src/battle.js'
 import { height } from '../src/ground.js'
+import { basePlan } from '../src/orders.js'
 
 async function binary(name) {
   const b = await readFile(new URL('../src/assets/' + name, import.meta.url))
@@ -222,7 +223,7 @@ test('camera culling preserves breaches and a full shadow refresh restores offsc
 test('shots track a target centered in the shoulder camera while standing, crouched or zoomed', () => {
   for (const crouch of [false, true])
     for (const zoom of [false, true]) {
-      const s = create(plan(), 17)
+      const s = create(basePlan(), 17)
       const shooter = s.units[0],
         victim = s.units[25]
       Object.assign(shooter, { x: 0, z: 5, cd: 0 })

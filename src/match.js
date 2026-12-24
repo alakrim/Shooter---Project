@@ -1,48 +1,36 @@
-import { validWatch } from './watch.js'
-import { validDirective } from './tactics.js'
 import { create, assign, advance, clamp, heir, lead, mateWait } from './battle.js'
-import { tactics, field } from './navigation.js'
+import { field, raidPost } from './navigation.js'
 import { snapshot } from './protocol.js'
 
+// A plan that came over the line, looked over before anyone acts on it.
+const spot = (v, x, z) => Number.isFinite(v?.x) && Number.isFinite(v.z) && Math.abs(v.x) <= x && Math.abs(v.z) <= z
+const onField = (v) => spot(v, field.deployX, field.rear)
+const maybe = (v, check) => v === undefined || check(v)
+const list = (v, most, check) => Array.isArray(v) && v.length <= most && v.every(check)
+const via = (v) => list(v, 2, onField)
+const theirs = (name) => name === raidPost.name
+const place = (p) => (v) =>
+  Number.isFinite(v?.dx) &&
+  Number.isFinite(v.dz) &&
+  Math.abs(p.x + v.dx) <= field.deployX + 0.0051 &&
+  p.z + v.dz >= field.front - 0.0051 &&
+  // The last posts round our flag lie a little behind the line.
+  p.z + v.dz <= field.last &&
+  maybe(v.watch, (w) => spot(w, field.deployX, field.last) && Math.abs(w.yaw) <= Math.PI) &&
+  maybe(v.order, (o) => maybe(o?.via, via) && (o?.flag === undefined ? onField(o?.target) : theirs(o.flag)))
 export const valid = (orders) =>
-  Array.isArray(orders) &&
-  orders.length === 5 &&
-  orders.every(
+  list(
+    orders,
+    5,
     (p) =>
-      Number.isFinite(p?.x) &&
-      Math.abs(p.x) <= field.deployX &&
-      Number.isFinite(p.z) &&
+      onField(p) &&
       p.z >= field.front &&
-      p.z <= field.rear &&
-      (p.via === undefined ||
-        (Array.isArray(p.via) &&
-          p.via.length <= 2 &&
-          p.via.every(
-            (v) =>
-              Number.isFinite(v?.x) &&
-              Number.isFinite(v.z) &&
-              Math.abs(v.x) <= field.deployX &&
-              Math.abs(v.z) <= field.rear,
-          ))) &&
-      (p.slots === undefined ||
-        (Array.isArray(p.slots) &&
-          p.slots.length <= 10 &&
-          p.slots.every(
-            (v) =>
-              Number.isFinite(v?.dx) &&
-              Number.isFinite(v.dz) &&
-              Math.abs(p.x + v.dx) <= field.deployX + 0.0051 &&
-              p.z + v.dz >= field.front - 0.0051 &&
-              // The last posts round our flag lie a little behind the line.
-              p.z + v.dz <= field.last &&
-              (v.watch === undefined || validWatch(v.watch)) &&
-              (v.order === undefined || validDirective(v.order, false)),
-          ))) &&
-      (p.wait === undefined || [0, 20, 40, -1].includes(p.wait)) &&
-      (p.how === undefined || ['quiet', 'steady', 'fast'].includes(p.how)) &&
-      (p.flag === undefined || ['A', 'B', 'C', 'D'].includes(p.flag)) &&
-      (p.tactic === undefined || tactics.includes(p.tactic)),
-  )
+      (p.tactic === 'Hold' ? p.flag === undefined : p.tactic === 'Advance' && theirs(p.flag)) &&
+      maybe(p.via, via) &&
+      list(p.slots, 10, place(p)) &&
+      maybe(p.wait, (v) => [0, 20, -1].includes(v)) &&
+      maybe(p.how, (v) => ['quiet', 'steady', 'fast'].includes(v)),
+  ) && orders.length === 5
 const num = (x) => (Number.isFinite(x) ? x : 0)
 function controls(msg) {
   return {
@@ -64,7 +52,7 @@ function controls(msg) {
 // One authority for both the Node host and the Android room leader.
 export function match(orders, size = 25) {
   const peers = [{}, {}]
-  const s = create(orders, undefined, size, { mode: 'bases' })
+  const s = create(orders, undefined, size)
   // Until `until` a player only rides along with this man, see heir().
   function hand(peer, id, until = 0) {
     if (!until) lead(s, id)
@@ -127,7 +115,6 @@ export function match(orders, size = 25) {
     for (const peer of peers) peer.input.reload = peer.input.smoke = peer.input.frag = peer.input.whistle = false
     if (s.tick % 2 === 0 || s.winner !== -1) {
       const state = snapshot(s)
-
       const messages = peers.map((peer, i) => ({
         state,
         id: peer.id,

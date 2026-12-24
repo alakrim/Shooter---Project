@@ -510,7 +510,6 @@ export function settle(c, s) {
   return report
 }
 
-export const objectiveNames = objectives.map((o) => o.name + ' ' + o.site)
 export function valid(c) {
   return (
     c &&

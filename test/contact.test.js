@@ -1,20 +1,22 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { advance, create, firstShell, identified, plan, sight, visible, wall } from '../src/battle.js'
-import { height, terrainHit } from '../src/ground.js'
+import { advance, create, identified, sight, visible, wall } from '../src/battle.js'
+import { height, linkX, terrainHit } from '../src/ground.js'
 import { flareLight, fogDensity, recognition } from '../src/conditions.js'
 import { receive, snapshot } from '../src/protocol.js'
 import { audio } from '../src/sound.js'
+import { basePlan } from '../src/orders.js'
 
 const still = { x: 0, z: 0, yaw: 0, pitch: 0 }
 const barrier = { x: 0, z: 0, w: 4, d: 2, top: 2.8, kind: 'stone' }
 function lane() {
-  const s = create(plan(), 1167)
+  const s = create(basePlan(), 1167)
   const guard = s.units[25],
     player = s.units[0]
   for (const u of s.units) if (u !== guard && u !== player) u.hp = 0
   s.obstacles = []
-  Object.assign(guard, { x: 0, z: -4, gx: 0, gz: -4, tactic: 'Hold', cd: 0, waypoints: [] })
+  s.teams = []
+  Object.assign(guard, { x: 0, z: -4, gx: 0, gz: -4, tactic: 'Hold', cd: 0, watch: null, waypoints: [] })
   Object.assign(player, { x: 0, z: 4 })
   return { s, guard, player }
 }
@@ -102,7 +104,7 @@ test('quiet flanks stay unseen behind a guard, muzzle flash draws attention but 
 
 test('shell dust blocks both views, moves downwind and clears on the same tick on a guest', () => {
   const { s, guard, player } = lane()
-  const guest = create(plan(), 17)
+  const guest = create(basePlan(), 17)
   s.dust = { x: 0, z: 0, birth: 0 }
   for (const tick of [0, 20, 60, 108]) {
     s.tick = tick
@@ -123,10 +125,10 @@ test('fog, movement, stance and illumination influence identification without ch
   assert.ok(recognition(0, 366, t) > recognition(0, 366, { ...t, x: 48 }))
 })
 
-test('the default approach has a quiet interval, and forward deployments make earlier contact', () => {
+test('the night stays quiet until somebody meets somebody, and forward deployments make earlier contact', () => {
   function firstShot(orders) {
-    const s = create(orders, 17)
-    while (s.tick < firstShell) {
+    const s = create(orders, 700001331)
+    while (s.tick < 90 * 30) {
       advance(s)
       if (s.events.some((e) => e.kind === 'shot')) return s.tick / 30
       assert.equal(
@@ -134,11 +136,18 @@ test('the default approach has a quiet interval, and forward deployments make ea
         false,
       )
     }
-    assert.fail('No contact before the first shell')
+    assert.fail('Nobody met anybody')
   }
-  const start = firstShot(plan())
-  assert.ok(start > 9 && start < 18)
-  assert.ok(firstShot(plan().map((p) => ({ ...p, z: 27 }))) < start)
+  const start = firstShot(basePlan())
+  assert.ok(start > 15 && start < 75)
+  assert.ok(firstShot(basePlan().map((p) => ({ ...p, z: 27 }))) < start)
+})
+
+test('both reserve trenches and their connections provide real elevation cover', () => {
+  for (const sign of [-1, 1]) {
+    assert.ok(height(0, 32 * sign) < height(0, 28 * sign) - 1)
+    assert.ok(height(sign * linkX(-30, 25), 25 * sign) < height(-25 * sign, 25 * sign) - 1)
+  }
 })
 
 test('a fresh encounter triggers a single pulse and injury takes priority', () => {

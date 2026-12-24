@@ -101,24 +101,24 @@ const guard = { job: 'guard' },
   patrol = { job: 'patrol' }
 // In order: rifles, raiders, guns, marksmen, reserve.
 export const schemes = [
-  { name: 'Pincers', about: 'came down two saps at once', teams: [attack(2, 'steady', 14), attack(1, 'quiet'), guard, watch(0), reserve] },
-  { name: 'A noise in the middle', about: 'made a noise in the middle and sent the raiders round the west', teams: [feint(6), attack(3, 'quiet'), watch(0), guard, reserve] },
-  { name: 'One hard blow', about: 'put three squads down the western sap', teams: [attack(1, 'steady', 16), attack(1, 'fast', 24), guard, watch(1), attack(1, 'steady', 26)] },
-  { name: 'Let them come', about: 'waited behind the wire for us to come', counter: 120, teams: [watch(0), patrol, guard, watch(1), reserve] },
-  { name: 'The long way round', about: 'sent the raiders the long way round the east', teams: [watch(1), attack(4, 'quiet'), guard, watch(0), attack(2, 'steady', 40)] },
-  { name: 'Both flanks', about: 'came round both flanks', teams: [attack(4, 'steady'), attack(3, 'quiet'), guard, reserve, watch(1)] },
+  { name: 'Pincers', teams: [attack(2, 'steady', 14), attack(1, 'quiet'), guard, watch(0), reserve] },
+  { name: 'A noise in the middle', teams: [feint(6), attack(3, 'quiet'), watch(0), guard, reserve] },
+  { name: 'One hard blow', teams: [attack(1, 'steady', 16), attack(1, 'fast', 24), guard, watch(1), attack(1, 'steady', 26)] },
+  { name: 'Let them come', counter: 120, teams: [watch(0), patrol, guard, watch(1), reserve] },
+  { name: 'The long way round', teams: [watch(1), attack(4, 'quiet'), guard, watch(0), attack(2, 'steady', 40)] },
+  { name: 'Both flanks', teams: [attack(4, 'steady'), attack(3, 'quiet'), guard, reserve, watch(1)] },
 ]
 // The same for a side that only has a post to keep, and for one that only
 // has a post to take.
 const keepers = [
-  { name: 'Garrison', about: 'kept to their post and sent a patrol along the wire', teams: [watch(1), patrol, guard, watch(0), reserve] },
-  { name: 'Close watch', about: 'kept everyone close to the flag', teams: [guard, patrol, guard, watch(0), reserve] },
-  { name: 'Forward pickets', about: 'put most of their men out in front', teams: [watch(1), watch(2), guard, watch(0), reserve] },
+  { name: 'Garrison', teams: [watch(1), patrol, guard, watch(0), reserve] },
+  { name: 'Close watch', teams: [guard, patrol, guard, watch(0), reserve] },
+  { name: 'Forward pickets', teams: [watch(1), watch(2), guard, watch(0), reserve] },
 ]
 const waves = [
-  { name: 'Wave after wave', about: 'came in waves', teams: [attack(0, 'steady'), attack(1, 'steady', 42), attack(0, 'steady', 6), attack(2, 'steady', 60), attack(2, 'fast', 84)] },
-  { name: 'Quiet first', about: 'sent the raiders ahead in the dark', teams: [attack(2, 'steady', 38), attack(3, 'quiet'), attack(0, 'steady', 46), attack(1, 'steady', 40), attack(4, 'steady', 70)] },
-  { name: 'All round', about: 'came from every side', teams: [attack(1, 'steady', 10), attack(4, 'quiet'), attack(0, 'steady', 34), attack(2, 'steady', 22), attack(3, 'steady', 16)] },
+  { name: 'Wave after wave', teams: [attack(0, 'steady'), attack(1, 'steady', 42), attack(0, 'steady', 6), attack(2, 'steady', 60), attack(2, 'fast', 84)] },
+  { name: 'Quiet first', teams: [attack(2, 'steady', 38), attack(3, 'quiet'), attack(0, 'steady', 46), attack(1, 'steady', 40), attack(4, 'steady', 70)] },
+  { name: 'All round', teams: [attack(1, 'steady', 10), attack(4, 'quiet'), attack(0, 'steady', 34), attack(2, 'steady', 22), attack(3, 'steady', 16)] },
 ]
 // Attackers form up behind their own lane, everybody else at his post.
 export function scheme(rng, mode) {
@@ -133,7 +133,7 @@ export function scheme(rng, mode) {
     const lane = way(1, task.way).points[0]
     return { x: clamp(lane.x + (role - 2) * 1.5, -60, 60), z: -31 - (role % 2) * 3, flag: homePost.name, via: [], wait: task.late, task }
   })
-  return { orders, index, reserve: -1, screen: false, relief: 0, scheme: list[index] }
+  return { orders, scheme: list[index], screen: false }
 }
 // A handful of men is not cut into five. Fewer squads, the ones that matter
 // first: one at the flag, one to attack, then the rest of the plan.
@@ -149,7 +149,6 @@ export function crews(orders, count) {
 const flagOf = (site, owner) => ({ name: site.name, site: site.site, x: site.x, z: site.z, reach: site.reach, side: owner, owner, meter: owner ? -1 : 1, held: [0, 0], alarm: 0, contested: false, inside: 0 })
 export function brief(s, mode, place) {
   s.mode = mode
-  s.quiet = true
   s.signal = [0, 0]
   s.fallen = [[], []]
   const theirs = strongpoint(place ?? raidPost.name, 1),
@@ -163,15 +162,14 @@ export function brief(s, mode, place) {
     squads.get(key).push(u)
   }
   for (const men of squads.values()) s.teams.push(team(s, men))
-  // Places in a post are handed out one squad after the other: the guns
-  // first, whoever is told to wait at the flag last.
+  // Places in a post are handed out one squad after the other. Pickets, the
+  // patrol, the reserve and whoever makes a noise in the middle have theirs.
   for (const f of s.flags) {
     const taken = new Set()
     const place = strongpoint(f.name, f.side)
-    for (const q of s.teams.filter((q) => q.side === f.side && q.job !== 'attack').sort((a, b) => rankOf(a) - rankOf(b))) garrison(s, q, place, taken)
+    for (const q of s.teams.filter((q) => q.side === f.side && ['guard', 'hold'].includes(q.job))) garrison(s, q, place, taken)
   }
 }
-const rankOf = (q) => ({ guard: 0, hold: 1, reserve: 2 })[q.job] ?? 3
 const alive = (s, q) => q.men.map((id) => s.units[id]).filter((u) => u.hp > 0)
 const flagFor = (s, side) => s.flags.find((f) => f.side !== side)
 const flagAt = (s, side) => s.flags.find((f) => f.side === side)
@@ -209,7 +207,6 @@ function team(s, men) {
       u.waypoints = [{ x: lane.x + ((i % 3) - 1) * 0.7, z: lane.z }]
       u.tactic = 'Advance'
       u.precise = false
-      u.locked = true
     })
   }
   else if (q.job === 'watch') {
@@ -244,7 +241,6 @@ function station(s, u, x, z) {
   u.gx = u.x
   u.gz = u.z
   u.tactic = 'Hold'
-  u.locked = true
   u.waypoints = []
 }
 // A route is a list of places everyone passes, ending where they gather.
@@ -269,7 +265,7 @@ function route(s, q, men, plan) {
     q.phase = 'await'
     const wait = points[0]
     men.forEach((u, i) => {
-      if (u.customOrder || u.followId !== undefined) return
+      if (u.customOrder) return
       const at = wait ? { x: wait.x + ((i % 3) - 1) * 1.7, z: wait.z + Math.floor(i / 3) * (q.side ? -1.5 : 1.5) } : { x: u.x, z: u.z }
       move(at, 0, 0, s.obstacles)
       u.waypoints = []
@@ -277,7 +273,6 @@ function route(s, q, men, plan) {
       u.gz = at.z
       u.tactic = 'Hold'
       u.precise = false
-      u.locked = true
       u.hush = true
       u.go = s.zero ?? 0
     })
@@ -289,7 +284,7 @@ const nearest = (site, from) => site.ways.reduce((a, b) => (distance(b.out, from
 function march(s, q, men, points) {
   const all = [...points, q.door.out]
   men.forEach((u, i) => {
-    if (u.customOrder || u.followId !== undefined) return
+    if (u.customOrder) return
     // One behind the other through a sap, a little apart in the open.
     const off = ((i % 3) - 1) * 0.62
     u.waypoints = all.slice(0, -1).map((p) => {
@@ -303,7 +298,6 @@ function march(s, q, men, points) {
     u.gz = spot.z
     u.watch = null
     u.precise = false
-    u.locked = true
     u.tactic = 'Advance'
     u.hush = q.how === 'quiet' && !q.blown
     u.hurry = q.how === 'fast'
@@ -319,8 +313,7 @@ function gather(d, i) {
 // Men who belong to a post and have not been placed by hand take the walls.
 export const within = (place, p) => distance(place, p) < (place.name === homePost.name || place.name === raidPost.name ? 15.5 : 11)
 function garrison(s, q, place, taken) {
-  if (q.job === 'watch' || q.job === 'patrol' || q.apart) return
-  const men = alive(s, q).filter((u) => !u.customOrder && u.followId === undefined)
+  const men = alive(s, q).filter((u) => !u.customOrder)
   for (const u of men) {
     if (u.watch) {
       const near = place.posts.find((p) => distance(p, u.watch) < 0.8)
@@ -349,15 +342,14 @@ export function man(s, u, post, instantly) {
   u.gx = post.x
   u.gz = post.z
   u.tactic = 'Hold'
-  u.locked = true
   u.precise = false
   u.waypoints = []
-  u.watch = { x: post.x, z: post.z, yaw: post.yaw, low: false, parapet: post.parapet, door: post.door }
+  u.watch = { x: post.x, z: post.z, yaw: post.yaw, parapet: post.parapet, door: post.door }
   if (instantly) u.yaw = post.yaw
 }
 
 // --- during the fight --------------------------------------------------------
-// Called twice a second. `hands` are the men a player holds.
+// Called twice a second.
 export function direct(s) {
   for (const q of s.teams) {
     const men = alive(s, q)
@@ -368,8 +360,8 @@ export function direct(s) {
       }
       continue
     }
-    const lead = men.find((u) => s.hands?.includes(u.id))
-    const free = men.filter((u) => u !== lead && !u.customOrder && u.followId === undefined)
+    const lead = men.find((u) => s.hands.includes(u.id))
+    const free = men.filter((u) => u !== lead && !u.customOrder)
     // A squad that is told to attack goes with the player who leads it.
     const led = lead && q.job === 'attack' && !['await', 'broken'].includes(q.phase)
     free.forEach((u, i) => {
@@ -384,7 +376,6 @@ export function direct(s) {
     }
   }
   if (s.tick % 45 === 0) staff(s, 1)
-  if (s.auto && s.tick % 45 === 15) staff(s, 0)
 }
 // Meeting the enemy on the way: half the squad goes to ground and keeps
 // their heads down, the other half works round to one side. A squad that is
@@ -801,7 +792,7 @@ function staff(s, side) {
   }
   const time = s.tick - (s.zero ?? 0),
     late = time > s.limits.time * 30 * 0.6
-  const patience = (s.command.scheme?.counter ?? 34) * 30
+  const patience = (s.command.scheme.counter ?? 34) * 30
   cmd.idle ??= 0
   if (s.tick - cmd.idle < (late ? 600 : patience)) return
   if (home?.inside) return
@@ -845,12 +836,12 @@ const willing = (q) => ({ patrol: 5, broken: 4, watch: 3, reserve: 2, hold: 2, g
 // doing. An arrow into the ring of their flag is an attack like any other.
 export function reorder(s, side, k, order) {
   const q = s.teams.find((t) => t.side === side && t.k === k)
-  const men = q ? alive(s, q).filter((u) => !s.hands?.includes(u.id)) : []
+  const men = q ? alive(s, q).filter((u) => !s.hands.includes(u.id)) : []
   if (!men.length) return false
   for (const u of men) {
     u.watch = u.home = u.probe = u.hunt = u.task = u.throwAt = u.nest = u.shelter = u.detour = u.rest = null
     u.precise = u.customOrder = u.placed = u.storm = u.stroll = u.hush = u.hurry = false
-    u.action = u.followId = u.face = u.preferLow = undefined
+    u.face = undefined
     u.pin = u.pullback = 0
     u.go = s.tick
     u.path = []
@@ -874,7 +865,6 @@ export function reorder(s, side, k, order) {
     u.gx = at.x
     u.gz = at.z
     u.tactic = 'Hold'
-    u.locked = true
     u.waypoints = via.slice(0, -1).map((p) => ({ x: p.x + ((i % 3) - 1) * 0.7, z: p.z }))
   })
   if (place && within(place, end)) {
@@ -893,9 +883,9 @@ export function reorder(s, side, k, order) {
 // The whistle. Everybody who was told to wait for it goes, and everybody on
 // the other side within earshot knows that something is coming.
 export function whistle(s, side, u) {
-  if (!s.teams || s.signal[side] || !s.teams.some((q) => q.side === side && q.phase === 'await')) return false
+  if (s.signal[side] || !s.teams.some((q) => q.side === side && q.phase === 'await')) return false
   s.signal[side] = s.tick
   s.events.push({ kind: 'whistle', side, id: u?.id ?? 0, x: u?.x ?? 0, z: u?.z ?? 0 })
   return true
 }
-export const waiting = (s, side) => s.teams?.filter((q) => q.side === side && q.phase === 'await' && alive(s, q).length).length ?? 0
+export const waiting = (s, side) => s.teams.filter((q) => q.side === side && q.phase === 'await' && alive(s, q).length).length

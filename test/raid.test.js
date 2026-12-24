@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { advance, create, distance, lowering, sizes } from '../src/battle.js'
 import { objectives, raidPost } from '../src/navigation.js'
-import { goals, manArrow, openingPlan, raidPlan, setArrow } from '../src/orders.js'
+import { goals, manArrow, raidPlan, setArrow } from '../src/orders.js'
 
 const quiet = { x: 0, z: 0, yaw: 0, pitch: 0 }
 const everyone = (s) => Object.fromEntries(s.units.map((u) => [u.id, { ...quiet }]))
@@ -23,15 +23,14 @@ test('a raid has one flag, a garrison round it and a way in from both sides at e
   }
 })
 
-test('old flag locations are ordinary ground in a raid, and still active in a single battle', () => {
+test('the quarry, the relay and the mill are ordinary ground unless the battle is about them', () => {
   for (const o of objectives) {
     assert.equal(setArrow({}, o, null, goals('raid')).tactic, 'Hold')
-    assert.equal(manArrow(o, null, goals('raid')).action, 'defend')
-    assert.equal(setArrow({}, o).flag, o.name)
-    assert.equal(manArrow(o).flag, o.name)
+    assert.equal(manArrow(o, null, goals('raid')).flag, undefined)
+    assert.equal(setArrow({}, o, null, goals('take', o.name)).flag, o.name)
+    assert.equal(manArrow(o, null, goals('take', o.name)).flag, o.name)
   }
   assert.equal(setArrow({}, raidPost, null, goals('raid')).flag, raidPost.name)
-  assert.equal(create(openingPlan(), 5).flags.length, 3)
 })
 
 test('the patrol walks its beat, and the bell brings the reserve to the flag', () => {

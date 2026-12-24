@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { advance, sight, create, plan, wall, cover, firstShell } from '../src/battle.js'
+import { advance, sight, create, wall, cover, firstShell } from '../src/battle.js'
 import { collapse, groundAt } from '../src/casualty.js'
 import { Marks, strikeFace } from '../src/impacts.js'
 import { height } from '../src/ground.js'
@@ -10,7 +10,7 @@ import { basePlan } from '../src/orders.js'
 import { validPacket } from '../src/lan.js'
 
 test('the bullet, the wound and the LAN event agree on the point of impact', () => {
-  const s = create(plan(), 71),
+  const s = create(basePlan(), 71),
     p = s.units[0],
     victim = s.units[25]
   Object.assign(p, { x: 0, z: 5, cd: 0 })
@@ -34,7 +34,7 @@ test('the bullet, the wound and the LAN event agree on the point of impact', () 
 })
 
 test('shell impulse points away from the burst and does not need a shooter', () => {
-  const s = create(plan(), 11)
+  const s = create(basePlan(), 11)
   s.tick = firstShell - 1
   s.impact = { x: 0, z: 3 }
   Object.assign(s.units[0], { x: 2, z: 3 })
@@ -48,7 +48,7 @@ test('shell impulse points away from the burst and does not need a shooter', () 
 
 const field = { surface: () => 0 }
 test('falls preserve the authoritative unit and settle identically across render rates', () => {
-  const s = create(plan(), 71)
+  const s = create(basePlan(), 71)
   for (const [i, u] of s.units.entries()) {
     Object.assign(u, {
       x: (i % 10) - 5,
@@ -79,7 +79,7 @@ test('falls preserve the authoritative unit and settle identically across render
 })
 
 test('a dislodged helmet travels independently and comes to rest above the surface', () => {
-  const { units } = create(plan(), 12)
+  const { units } = create(basePlan(), 12)
   const u = { ...units[0], death: 901, hp: 0, x: 0, z: 12, yaw: 0 }
   const hit = { dx: 1, dz: 0, power: 1 }
   assert.equal(collapse(u, hit, field, [])(1).helmet, undefined)

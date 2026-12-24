@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { create, advance, plan, sizes, roles, distance } from '../src/battle.js'
+import { create, advance, sizes, roles, distance } from '../src/battle.js'
 import { match } from '../src/match.js'
 import { basePlan } from '../src/orders.js'
 import { validPacket } from '../src/lan.js'
@@ -37,7 +37,7 @@ test('all ten match sizes can host, join, swap and report the correct squad tota
   }
 })
 test('grenade fuse, blast cover and inventory are authoritative', () => {
-  const s = create(plan(), 17)
+  const s = create(basePlan(), 17)
   const u = s.units[0],
     victim = s.units[25],
     hidden = s.units[26]
@@ -58,7 +58,7 @@ test('grenade fuse, blast cover and inventory are authoritative', () => {
   assert.ok(s.events.some((e) => e.kind === 'shell' && e.frag))
 })
 test('a close wall stops a thrown grenade', () => {
-  const s = create(plan(), 17)
+  const s = create(basePlan(), 17)
   Object.assign(s.units[0], { x: 0, z: 32 })
   s.obstacles = [{ x: 0, z: 30, w: 4, d: 1, top: 5 }]
   for (let i = 0; i < 40; i++) advance(s, { 0: { x: 0, z: 0, yaw: 0, pitch: 0, frag: true } })

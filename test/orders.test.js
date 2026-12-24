@@ -1,13 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { create, lead, plan, advance, weapons, distance } from '../src/battle.js'
-import { valid } from '../src/match.js'
+import { create, lead, advance, weapons, distance, identified } from '../src/battle.js'
 import { sprintFactor } from '../src/arsenal.js'
-import { watchAt } from '../src/watch.js'
+import { inArc } from '../src/watch.js'
 import { newCampaign, currentPlan, setup } from '../src/campaign.js'
+import { basePlan, setArrow, stand } from '../src/orders.js'
 
 function runCourse() {
-  const s = create(plan(), 17, 5),
+  const s = create(basePlan(), 17, 5),
     p = s.units[0]
   Object.assign(p, { x: 66, z: 54 })
   s.obstacles = []
@@ -43,55 +43,46 @@ test('heavy guns, a solid wall, ADS, lateral steps and crouching prevent sprint'
     drive(1, action)
     assert.ok(!p.sprinting)
   }
-  const s = create(plan(), 17),
+  const s = create(basePlan(), 17),
     p = s.units[0]
   Object.assign(p, { x: 45, z: 14.82 })
   for (let i = 0; i < 30; i++) advance(s, { 0: { x: 0, z: 1, yaw: 0, pitch: 0, sprint: true } })
   assert.equal(p.stamina, 1)
 })
-test('individual orders override a squad route and hold the specified stance and bearing', () => {
-  const orders = plan()
-  const watch = watchAt({ x: -48, z: 35 }, 1.04, true)
-  orders[0].via = [{ x: -18, z: 8 }]
-  orders[0].slots = [{ dx: 1, dz: 0, watch }]
-  assert.ok(valid(orders))
+test('a man at a loophole stays there, looking out, when his squad moves up', () => {
+  const orders = basePlan(10)
+  const watch = { x: -48, z: 35, yaw: 1.04 }
+  setArrow(orders[4], { x: -20, z: 18 }, null, [])
+  Object.assign(orders[4], { x: -44, z: 38 })
+  orders[4].slots = [{ ...stand(orders[4], -4, -3), watch, hand: true }, { dx: 2, dz: 0, hand: true }]
   const s = create(orders, 17, 10),
-    [a, b] = s.units
+    [a, b] = s.units.filter((u) => !u.side && u.squad === 4)
   assert.equal(a.waypoints.length, 0)
-  assert.ok(b.waypoints.length > 0)
   for (let i = 0; i < 205; i++) advance(s)
   assert.ok(distance(a, watch) < 0.2)
-  assert.ok(a.crouch)
-  assert.ok(Math.abs(a.yaw - watch.yaw) < 0.05)
-  assert.ok(distance(b, watch) > 5)
-  for (const invalid of [{ x: 99 }, { z: 88 }, { yaw: Infinity }, { low: 'yes' }]) {
-    orders[0].slots[0].watch = { ...watch, ...invalid }
-    assert.ok(!valid(orders))
-  }
-  orders[0].slots = [{ dx: 0, dz: -30 }]
-  assert.ok(!valid(orders))
+  assert.ok(Math.abs(a.yaw - watch.yaw) < 0.6)
+  assert.ok(distance(b, watch) > 9)
 })
 
 test('a guard sees over a parapet standing, not kneeling, and never behind his back', () => {
-  const watch = { x: 22, z: -14.12, yaw: 0, low: false }
-  for (const [yaw, low, seen] of [
+  const point = { x: 22, z: -14.12 }
+  for (const [yaw, crouch, seen] of [
     [0, false, true],
     [0, true, false],
     [Math.PI, false, false],
   ]) {
-    const point = { ...watch, yaw, low }
-    const orders = plan()
-    orders[0].slots = [{ dx: 0, dz: 0, watch: point }]
-    const s = create(orders, 91, 5)
+    const s = create(basePlan(5), 91, 5)
     const [guard] = s.units,
       enemy = s.units[5]
-    Object.assign(guard, { ...point, crouch: low })
+    s.teams = []
+    for (const u of s.units) if (u !== guard && u !== enemy) u.hp = 0
+    Object.assign(guard, { ...point, gx: point.x, gz: point.z, watch: { ...point, yaw }, yaw, crouch, tactic: 'Hold', waypoints: [] })
     Object.assign(enemy, { x: 22, z: -19 })
+    assert.equal(identified(guard, enemy, s) && inArc(yaw, 0, -4.88), seen)
     s.tick = 7
-    for (let i = 0; i < 40 && guard.target === -1; i++) advance(s, { 5: { x: 0, z: 0, pitch: 0, yaw: Math.PI } })
+    for (let i = 0; i < 40 && guard.target === -1 && !crouch; i++) advance(s, { 5: { x: 0, z: 0, pitch: 0, yaw: Math.PI } })
     assert.equal(guard.target, seen ? 5 : -1)
     lead(s, 0)
-    assert.equal(guard.crouch, low)
     assert.equal(guard.yaw, yaw)
   }
 })
@@ -99,7 +90,7 @@ test('campaign muster keeps a named soldier’s post even when the squad has a d
   const c = newCampaign(441)
   const plan = currentPlan(c)
   const [id, post] = Object.entries(plan.posts)[0]
-  post.watch = watchAt({ x: -36, z: 22 }, -0.45, true)
+  post.watch = { x: -36, z: 22, yaw: -0.45 }
   const copy = JSON.parse(JSON.stringify(c))
   const s = create(setup(copy), 34)
   const guard = s.units.find((u) => u.ref === Number(id))

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { drill, sizes, frameStats } from '../src/drill.js'
-import { advance, create } from '../src/battle.js'
+import { advance } from '../src/battle.js'
 
 test('benchmark reports elapsed FPS and nearest-rank p95 with stutters included', () => {
   const samples = [...Array(18).fill(10), 40, 80]
@@ -25,6 +25,5 @@ test('every benchmark size sustains a firefight with all five roles and no casua
       for (let r = 0; r < 5; r++)
         assert.equal(s.units.filter((u) => u.side === side && u.role === r).length, size / 5)
   }
-  assert.equal(create().drill, undefined)
   for (const n of [0, 1, 6, 55]) assert.throws(() => drill(n))
 })

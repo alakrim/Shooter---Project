@@ -10,7 +10,6 @@ const sites = {
   C: [later('We kept the mill'), later('We lost the mill'), later('They kept the mill'), later('The mill is ours')],
 }
 export function heading(s) {
-  if (!s.teams) return [t('The ridge is ours'), t('We lost the ridge'), t('Nobody holds the ridge')][s.winner]
   if (s.winner === 2) return t('Both flags still fly')
   const site = objectives.find((o) => o.name === s.place)?.name
   if (site && s.mode === 'hold') return t(sites[site][s.winner ? 1 : 0])
@@ -30,18 +29,9 @@ function ends(s) {
 // was holding the gun.
 export function report(s, frags) {
   const seconds = Math.floor(s.tick * step)
-  const score = s.score.map((v) => Math.min(100, Math.floor(v)))
-  const how = !s.alive[0]
-    ? t('Nobody came back.')
-    : !s.alive[1]
-      ? t('There is no one left over there.')
-      : s.teams
-        ? ends(s)
-        : Math.max(...score) >= 100
-          ? t('The flags decided it, {a} to {b}.', { a: score[0], b: score[1] })
-          : t('Time ran out at {a} to {b}.', { a: score[0], b: score[1] })
+  const how = !s.alive[0] ? t('Nobody came back.') : !s.alive[1] ? t('There is no one left over there.') : ends(s)
   // Squads can be any size, so group the platoon by squad, not by slice.
-  const platoon = s.units.slice(0, s.counts?.[0] ?? s.size)
+  const platoon = s.units.slice(0, s.counts[0])
   const squads = []
   for (const u of platoon) (squads[u.squad ?? 0] ??= []).push(u)
   const rows = squads

@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { create } from './battle.js'
 import { height } from './ground.js'
+import { basePlan } from './orders.js'
 
 // One gun on its own, turning slowly in front of the wire.
 const place = { x: -38, z: 39.5 }
@@ -8,7 +9,7 @@ export class Bench {
   constructor(world) {
     this.world = world
     this.time = 0
-    this.scene = create(undefined, 3, 5)
+    this.scene = create(basePlan(5), 3, 5)
     this.scene.units = []
     this.scene.tick = 820
     this.p = new T.Vector3()

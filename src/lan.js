@@ -1,7 +1,7 @@
 import { sizes } from './battle.js'
 import { cover } from './navigation.js'
 import { match, valid } from './match.js'
-import { fields, flagNames } from './protocol.js'
+import { fields } from './protocol.js'
 
 const number = Number.isFinite
 const position = (v) => number(v?.x) && number(v.z)
@@ -60,11 +60,6 @@ export function validPacket(packet, first, expectedSize) {
   )
     return false
   return (
-    (s.operation === undefined ||
-      (Array.isArray(s.operation) &&
-        s.operation.length === 2 &&
-        Number.isInteger(s.operation[0]) &&
-        [-1, 0, 1, 2].includes(s.operation[1]))) &&
     Number.isInteger(s.tick) &&
     s.tick >= 0 &&
     s.tick <= last &&
@@ -85,12 +80,8 @@ export function validPacket(packet, first, expectedSize) {
     ) &&
     s.flags.length === 2 &&
     list(s.teams, 5, (q) => list(q, 2, word) && q.length === 2) &&
-    list(
-      s.routes,
-      size,
-      (r) => Array.isArray(r) && r.length === 2 && r.every(Number.isInteger) && r[0] >= -1 && r[0] < flagNames.length && r[1] >= 0 && r[1] <= 12,
-    ) &&
-    s.routes.length === size &&
+    list(s.turns, size, (n) => Number.isInteger(n) && n >= 0 && n <= 12) &&
+    s.turns.length === size &&
     list(s.destroyed, cover.length, coverId) &&
     list(
       s.grenades,

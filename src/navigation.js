@@ -10,26 +10,9 @@ export const objectives = [
   { name: 'B', site: 'Relay', x: 0, z: 0 },
   { name: 'C', site: 'Mill', x: 48, z: -7 },
 ]
-export const plan = () =>
-  [
-    [-49, 41],
-    [-11, 39],
-    [6, 48],
-    [52, 44],
-    [36, 37],
-  ].map(([x, z]) => ({ x, z }))
-export const opposing = () => [
-  { x: 53, z: -35 },
-  { x: 1, z: -39 },
-  { x: 40, z: -41 },
-  { x: -58, z: -36 },
-  { x: -42, z: -44 },
-]
 // Every place an order can name: the three sites and the two command posts.
 export const sites = [...objectives, homePost, raidPost]
-export const route = (p) =>
-  sites.find((f) => f.name === p.flag) ??
-  objectives.reduce((a, b) => (distance(a, p) <= distance(b, p) ? a : b))
+export const route = (p) => sites.find((f) => f.name === p.flag)
 export const cover = []
 for (const side of [-1, 1]) {
   for (const x of [-47, -35, -22, -9, 5, 18, 31, 45]) {
@@ -134,28 +117,15 @@ export function move(p, dx, dz, obstacles = cover) {
   }
 }
 
-// Route the squad center and individual soldiers through the same approach.
-// An order can pin a flag independently of the deployment point.
-export const tactics = ['Advance', 'Flank', 'Hold']
-// A soldier drawn into a formation keeps part of his offset along the route.
-export function approach(p, side = 0, slot = 2, offset) {
-  const lateral = offset === undefined ? undefined : clamp(offset, -8, 8)
-  if (p.via?.length) {
-    return p.via.map((point) => {
-      const wp = { x: point.x + (lateral === undefined ? (slot - 2) * 1.03 : lateral * 0.6), z: point.z }
-      move(wp, 0, 0)
-      return wp
-    })
-  }
-  if (p.tactic !== 'Flank') return []
-  const f = route(p)
-  const sign = side ? -1 : 1,
-    flank = p.x >= f.x ? 1 : -1
-  const spread = lateral === undefined ? (slot - 2) * 0.86 : lateral * 0.35
-  return [
-    { x: f.x + flank * (11 + spread), z: f.z + sign * 10 },
-    { x: f.x + flank * (9 + spread), z: f.z + sign * (-8 + spread * 0.65) },
-  ]
+// The places an order passes on the way. A soldier drawn into a formation
+// keeps part of his offset along the route.
+export function approach({ via = [] }, slot, offset) {
+  const beside = offset === undefined ? (slot - 2) * 1.03 : clamp(offset, -8, 8) * 0.6
+  return via.map((point) => {
+    const wp = { x: point.x + beside, z: point.z }
+    move(wp, 0, 0)
+    return wp
+  })
 }
 
 // Clearance allows for the body collider. Test line segments against the
@@ -243,7 +213,6 @@ export function pathTo(from, goal, obstacles = cover) {
 // Infantry spread inside the capture radius. A plotted hold ends at the
 // last rally point, even when the automatic objective would be elsewhere.
 export function post(p, hold, side = 0, slot = 2) {
-  const f = route(p)
   const sign = side ? -1 : 1
   const spread = slot - 2
   if (p.tactic === 'Hold') {
@@ -252,24 +221,36 @@ export function post(p, hold, side = 0, slot = 2) {
     move(goal, 0, 0)
     return goal
   }
-  const flank = p.tactic === 'Flank' ? -1 : 1
+  const f = route(p)
   const bias = clamp(((p.via?.at(-1) ?? p).x - f.x) * 0.44, -9, 9)
   const anchor = hold >= 8
   const goal = {
     x: f.x + (anchor ? bias : 0) + spread * (anchor ? 2.6 : 1.67),
-    z: f.z + sign * flank * (hold + (slot % 2) * 1.16),
+    z: f.z + sign * (hold + (slot % 2) * 1.16),
   }
   move(goal, 0, 0)
   return goal
 }
 
-export function preview(p, hold = 0) {
-  if (p.tactic === 'Hold' && !p.via?.length) return [p]
-  const start = { x: p.x, z: p.z }
-  move(start, 0, 0)
-  const points = [start]
-  const goals = approach(p)
-  if (p.tactic !== 'Hold') goals.push(post(p, hold))
-  for (const goal of goals) points.push(...pathTo(points.at(-1), goal))
-  return points
+// A short bound to the sheltered face of a nearby obstacle. No global
+// search or path rebuild for cover a soldier cannot reach directly.
+export function shelter(u, target, obstacles) {
+  let best = 5.5,
+    site
+  for (const c of obstacles) {
+    if (Math.abs(c.x - u.x) > 7 || Math.abs(c.z - u.z) > 7) continue
+    const point = {
+      x: clamp(u.x, c.x - c.w * 0.42, c.x + c.w * 0.42),
+      z: clamp(u.z, c.z - c.d * 0.42, c.z + c.d * 0.42),
+    }
+    if (c.w >= c.d) point.z = c.z + Math.sign(c.z - target.z) * (c.d / 2 + 0.63)
+    else point.x = c.x + Math.sign(c.x - target.x) * (c.w / 2 + 0.63)
+    move(point, 0, 0, obstacles)
+    const cost = distance(u, point)
+    if (cost < best && !walkable(target, point, [c]) && walkable(u, point, obstacles)) {
+      best = cost
+      site = point
+    }
+  }
+  return site
 }

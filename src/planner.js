@@ -506,7 +506,7 @@ export class Planner {
         const post = strongpoint(home.name, 0).posts.find((p) => distance(p, at) < 1.4)
         if (!post) return
         const r = (v) => Math.round(v * 100) / 100
-        Object.assign(m.slot, { dx: r(post.x - q.order.x), dz: r(post.z - q.order.z), watch: { x: r(post.x), z: r(post.z), yaw: r(post.yaw), low: false } })
+        Object.assign(m.slot, { dx: r(post.x - q.order.x), dz: r(post.z - q.order.z), watch: { x: r(post.x), z: r(post.z), yaw: r(post.yaw) } })
       }
   }
   up(e) {

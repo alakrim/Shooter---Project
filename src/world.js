@@ -19,7 +19,6 @@ const rnd = Math.random,
 const blue = 0x65d6ff,
   red = 0xff6345
 const trackLimit = 64
-const flagColor = (owner) => (owner === 0 ? blue : owner === 1 ? red : 0xffe6af)
 
 function texture(stops) {
   const c = document.createElement('canvas')
@@ -1259,8 +1258,8 @@ export class World {
     fabric.needsUpdate = true
     this.flags.geometry.computeVertexNormals()
     for (const f of s.flags) {
-      const drop = s.teams ? 2.75 * Math.min(1, f.held[1 - f.side] / lowering(s)) : 0
-      put(this.flags, f.x, height(f.x, f.z) + 4.42 - drop, f.z, 0, 0, 0, 1, 1, 1, flagColor(s.teams ? f.side : f.owner))
+      const drop = 2.75 * Math.min(1, f.held[1 - f.side] / lowering(s))
+      put(this.flags, f.x, height(f.x, f.z) + 4.42 - drop, f.z, 0, 0, 0, 1, 1, 1, f.side ? red : blue)
     }
     this.marks.draw(s.tick)
     this.showTracks()
