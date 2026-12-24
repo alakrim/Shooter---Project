@@ -243,9 +243,9 @@ fades, splitting breaths, layering the blasts and looping rain. Cues are
 packed into one 32 kHz Ogg Vorbis stream. In-game pitch, mixing and timing vary.
 
 Soldiers
-The bodies start from the MakeHuman base mesh and targets, CC0 1.0,
-http://www.makehumancommunity.org. Uniforms, equipment and weapons were
-modelled for Ashline with the scripts in scripts/blender.
+Made for Ashline by scripts/infantry.js, the weapons by scripts/blender/guns.py.
+Where the joints sit was measured on the MakeHuman base mesh, CC0 1.0,
+http://www.makehumancommunity.org.
 
 Movement
 The data used in this project was obtained from mocap.cs.cmu.edu.
@@ -270,11 +270,11 @@ down, recoloured, worn and lit for Ashline.
 
 Your hands start from the Human Base Meshes by the Blender Studio, CC0 1.0,
 https://download.blender.org/demo/asset-bundles/human-base-meshes/, made by Dan
-Ulrich, Julien Kaspar, Paul Kotelevets and Tonatiuh de San Julián. The dead start
-from the MakeHuman base mesh and targets, CC0 1.0. How they move comes from
-mocap.cs.cmu.edu, see Movement. The six weapons, the clothes, the wounds, the
-marks on the walls and the papers were made for Ashline with the scripts in
-scripts/cellar. Signs and papers are pictures of text set in Besley and in
+Ulrich, Julien Kaspar, Paul Kotelevets and Tonatiuh de San Julián. The dead and
+your comrade start from the MakeHuman base mesh and targets, CC0 1.0. How they
+move comes from mocap.cs.cmu.edu, see Movement. The nine weapons, the clothes,
+the wounds, the marks on the walls and the papers were made for Ashline with the
+scripts in scripts/cellar. Signs and papers are pictures of text set in Besley and in
 Courier 10 Pitch by Bitstream.
 
 Sounds, all CC0 1.0 from https://opengameart.org/content/ and the name given:

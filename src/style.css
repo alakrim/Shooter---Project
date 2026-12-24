@@ -638,10 +638,6 @@ input[type='range'] {
   height: 44px;
   accent-color: var(--red);
 }
-.code {
-  font-size: 46px;
-  letter-spacing: 0.06em;
-}
 .names {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
@@ -738,17 +734,6 @@ td:first-child {
   display: flex;
   gap: 5px;
 }
-#score i {
-  width: 12px;
-  height: 12px;
-  border: 1.5px solid var(--chalk);
-}
-#score .ours {
-  background: #3f86dd;
-}
-#score .lost {
-  background: #d8402d;
-}
 /* a flag on a pole, lowered as far as it really is */
 #score .pole {
   position: relative;
@@ -762,7 +747,6 @@ td:first-child {
   left: 0;
   width: 14px;
   height: 9px;
-  border: 0;
 }
 #score .pole.blue i {
   background: #3f86dd;

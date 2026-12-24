@@ -118,8 +118,6 @@ for gait, clips in CLIPS.items():
             for s in 'lr':
                 f = np.einsum('nij,nj->ni', A, P[s + 'foot'][seg] - root[seg])
                 chan[s + 'Ahead'] = -f[:, 2] / leg
-                chan[s + 'Side'] = f[:, 0] / leg
-                chan[s + 'Lift'] = P[s + 'foot'][seg][:, 1] / leg
                 toe = np.einsum('nij,nj->ni', A, P[s + 'toes_end'][seg] - P[s + 'foot'][seg])
                 chan[s + 'Toe'] = np.arctan2(toe[:, 1], -toe[:, 2])
             x = np.linspace(0, 1, k - i + 1)
@@ -141,24 +139,18 @@ for gait, clips in CLIPS.items():
                 out += [0.0, 0.0]
         return [round(q, 4) for q in out]
 
-    g = dict(cycles=len(cycles), speed=round(float(np.median([c[0] for c in cycles]) * 0.84), 2), period=round(float(np.median([c[1] for c in cycles])), 3))
+    g = dict(speed=round(float(np.median([c[0] for c in cycles]) * 0.84), 2))
+    period = np.median([c[1] for c in cycles])
     for q in ('sway', 'hipYaw', 'hipRoll', 'chestYaw', 'chestRoll', 'headYaw', 'headRoll'):
         g[q] = series(med(q), True)
     for q in ('surge', 'bob', 'hipPitch', 'chestPitch', 'headPitch'):
         g[q] = series(med(q), False)
     # The right foot is the left one half a cycle later, mirrored.
-    for q, sign in (('Ahead', 1), ('Side', -1), ('Lift', 1), ('Toe', 1)):
-        l, r = med('l' + q), np.roll(med('r' + q), -half) * sign
-        g['foot' + q] = (l + r) / 2
-    g['footLift'] = g['footLift'] - np.sort(g['footLift'])[:6].mean()
-    ground = g['footToe'][np.argsort(g['footLift'])[:8]].mean()
-    g['footToe'] = g['footToe'] - np.median(g['footToe'][(ph > 0.5) & (ph < 1.6)])
+    both = lambda q: (med('l' + q) + np.roll(med('r' + q), -half)) / 2
+    toe = both('Toe')
     # Stance: from the strike until the foot stops travelling back.
-    lift_off = int(np.argmin(g['footAhead']))
-    g['stance'] = round(lift_off / N, 3)
-    for q in ('footAhead', 'footSide', 'footLift', 'footToe'):
-        g[q] = [round(float(x), 3) for x in g[q][::2]]
+    g['footToe'] = [round(float(x), 3) for x in (toe - np.median(toe[(ph > 0.5) & (ph < 1.6)]))[::2]]
+    g['stance'] = round(int(np.argmin(both('Ahead'))) / N, 3)
     out[gait] = g
-    print(gait, 'cycles', len(cycles), 'speed', g['speed'], 'period', g['period'], 'step', round(g['speed'] * g['period'] / 2, 2), 'stance', g['stance'], 'bob', g['bob'][:5], 'chestPitch', g['chestPitch'][0], 'hipPitch', g['hipPitch'][0], 'headPitch', g['headPitch'][0])
-    print('   lift', g['footLift'], '\n   toe', g['footToe'])
+    print(gait, 'cycles', len(cycles), 'speed', g['speed'], 'period', round(period, 3), 'step', round(g['speed'] * period / 2, 2), 'stance', g['stance'], 'bob', g['bob'][:5], 'chestPitch', g['chestPitch'][0], 'hipPitch', g['hipPitch'][0], 'headPitch', g['headPitch'][0])
 json.dump(out, open(sys.argv[2], 'w'), separators=(',', ':'))

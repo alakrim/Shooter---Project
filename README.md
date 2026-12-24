@@ -187,17 +187,7 @@ Run `node scripts/infantry.js` to regenerate the two shipped soldier meshes from
 - With `npm run dev` running, `/scripts/pictures.html` draws fixed scenes for comparing changes: the men, the weapons, the field, shells and falls.
 - **Settings → Speed test** measures frame rate on a phone at 5 to 50 a side and copies the result as CSV. Paste it into [the offline viewer](docs/benchmark.html) to compare phones.
 
-**Rendering workload** of version 0.10.2 across the six views of the men in `scripts/pictures.html` at 1280 × 720, with the same units, seed and tick counts in Chromium with SwiftShader. Each revision uses its own shoulder camera.
-
-| Version | Mean triangles | Mean draw calls | Rain lines |
-| --- | ---: | ---: | ---: |
-| 0.10.0 (`6e850ae`) | 217,166 | 27.8 | 1,960 |
-| 0.10.1 (`0f8cf18`) | 183,000 | 28.0 | 1,960 |
-| 0.10.2 | 173,284 | 27.7 | 1,960 |
-
-The 0.10.2 views submit 5.3% fewer triangles on average than 0.10.1. Draw counts depend on the weapons and detail levels in view. These measurements cover geometry and submission work. Phone FPS, thermal throttling and battery life still need a device run.
-
-**Simulation cost.** [Three isolated runs at all ten sizes](docs/v102/simulation.csv) using `node scripts/scale.js` on the cloud CPU with Node 24.22.3. Each run samples 900 ticks per size in the benchmark drill. At 50 a side, the 95th percentile ranged from 1.42 to 2.15 ms per tick. The slowest tick across all sizes took 61.7 ms at 35 a side, above the 33.3 ms budget. An earlier run during software rendering had larger spikes. These timings exclude graphics and sound. Use the in-game speed test to check frame pacing on a phone.
+**Simulation cost.** `node scripts/scale.js` on the cloud computer: 0.17 ms per tick on average with ten a side, 1.6 ms with fifty. One tick in a hundred took more than 3 ms at fifty a side, and the slowest of all 12.5 ms. There are 33 ms to a tick. A phone is several times slower: use the speed test in the game to see how it does.
 
 **Campaign trial.** Scripted players without quick reactions went through 24 campaigns each way in this version. Careful ones, who guard their flag and go round, win the first four missions 100, 87, 83 and 75% of the time and the last four between 50 and 70%. The same soldiers sent straight at the front lose most of them. A person at the controls should do better than either.
 
