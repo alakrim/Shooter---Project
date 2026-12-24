@@ -69,7 +69,7 @@ With `npm run dev` running and Playwright at hand:
 
 ## State on 23 December
 
-Version 0.13.0. Two places (the mill with the sugar works, the quarry), each with its own light, marks, papers and way out. Six kinds of dead and number nine, nine weapons with hands that fit and reloads in steps, money, lockers, bottles, the bench, the hatch, the telephone and its jobs, the counting room, sounds, scares. All of it for one or for two, with touch, keys or a controller. Everything in English, Spanish and Portuguese.
+Version 0.13.1. Two places (the mill with the sugar works, the quarry), each with its own light, marks, papers and way out. Six kinds of dead and number nine, nine weapons with hands that fit and reloads in steps, money, lockers, bottles, the bench, the hatch, the telephone and its jobs, the counting room, sounds, scares. All of it for one or for two, with touch, keys or a controller. Everything in English, Spanish and Portuguese.
 
 Measured with scripted men: in the mill one who knows the house by heart and goes straight for the lift gets out about one time in three, before round four. In the quarry he gets as far as the last stand in more than half of the nights and out in one of six or seven. One who does not know the place dies in round three to five after five to ten minutes. Calling the lift or pushing the plunger brings the strength of round five at least, so the way out is the worst of it.
 
