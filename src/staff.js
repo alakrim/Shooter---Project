@@ -368,7 +368,7 @@ export function direct(s) {
       if (!led || u.lead !== lead.id) u.lead = led && distance(u, lead) < 34 ? lead.id : undefined
       u.file = i
     })
-    if (!q.blown && q.how === 'quiet' && men.some((u) => u.suppression > 0.3 || u.hp < u.maxHp || u.seen > s.tick - 15)) expose(s, q, men)
+    if (!q.blown && q.how === 'quiet' && men.some((u) => u.suppression > 0.3 || u.hp < u.maxHp || u.seen > s.tick - 15)) expose(q, men)
     if (led) follow(s, q, free, lead)
     else {
       if (drills.includes(q.phase)) contact(s, q, free)
@@ -463,7 +463,7 @@ function avoid(s, q, men) {
   }
 }
 // Somebody saw them. No more creeping.
-function expose(s, q, men) {
+function expose(q, men) {
   q.blown = true
   for (const u of men) u.hush = false
 }
@@ -522,10 +522,6 @@ const stages = {
     })
     hunt(s, q, men, f)
   },
-  // Too few left to go on. Back to our own wire, and hold that.
-  broken(s, q, men) {
-    if (s.tick - q.since < 900 || men.length < 3 || s.teams.some((o) => o !== q && o.side === q.side && o.phase === 'broken' && o.k < q.k)) return
-  },
   hold(s, q, men, all) {
     const f = flagAt(s, q.side)
     if (!f) return
@@ -537,7 +533,7 @@ const stages = {
     else q.called ||= s.tick + (q.apart ? 75 : 15)
     if (ringing && s.tick >= q.called && (near.length || !s.teams.some((o) => o.side === q.side && ['guard', 'reserve', 'hold'].includes(o.job) && alive(s, o).length))) {
       enter(s, q, 'counter')
-      counter(s, q, men, f)
+      counter(q, men, f)
       return
     }
     // A listening post that has lost half its men goes home while it can.
@@ -553,13 +549,13 @@ const stages = {
       }
       return
     }
-    listen(s, q, men)
+    listen(s, men)
   },
   patrol(s, q, men, all) {
     const f = flagAt(s, q.side)
     if (f?.inside) {
       enter(s, q, 'counter')
-      counter(s, q, men, f)
+      counter(q, men, f)
       return
     }
     if (all.some((u) => u.target >= 0)) return
@@ -587,7 +583,7 @@ const stages = {
     const f = flagAt(s, q.side)
     if (f.inside) {
       q.since = s.tick
-      if ((s.tick / 15) % 6 < 1) counter(s, q, men, f)
+      if ((s.tick / 15) % 6 < 1) counter(q, men, f)
       clear(s, q, men, f)
       hunt(s, q, men, f)
       return
@@ -668,7 +664,7 @@ function storm(s, q, men) {
     if (i < 2) u.throwAt = { x: d.in.x + (f.x - d.in.x) * 0.45, z: d.in.z + (f.z - d.in.z) * 0.45, until: s.tick + 45 }
   })
 }
-function counter(s, q, men, f) {
+function counter(q, men, f) {
   const site = strongpoint(f.name, f.side)
   men.forEach((u, i) => {
     u.home ??= { x: u.gx, z: u.gz, watch: u.watch }
@@ -722,7 +718,7 @@ function hunt(s, q, men, f) {
   }
 }
 // A noise nobody can explain. One man goes to look, the rest stay.
-function listen(s, q, men) {
+function listen(s, men) {
   if (men.some((u) => u.probe)) return
   const ear = men.find((u) => u.heard && s.tick - u.heard.tick < 60 && s.tick - u.heard.tick > 20 && u.target < 0 && u.role !== 2 && s.tick > (u.probed ?? 0))
   if (!ear || men.length < 2 || distance(ear, ear.heard) > 22) return

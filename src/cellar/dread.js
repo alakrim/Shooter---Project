@@ -1,5 +1,5 @@
 import { cage, call, each, engine, holes, machine, map, spots, ways } from './plan.js'
-import { ahead, cell, cellOf, centre, cols, doorOf, flow, limit, ray, reached, roomAt, rows, sees, shut, walkable } from './ground.js'
+import { ahead, cell, cellOf, cols, doorOf, flow, limit, ray, reached, roomAt, rows, sees, shut, walkable } from './ground.js'
 import { bearing, clamp, distance, lampAt, lit, seen, step, tell, upright, wrap } from './senses.js'
 
 // What the house does to you while nobody is trying to kill you. Small sounds

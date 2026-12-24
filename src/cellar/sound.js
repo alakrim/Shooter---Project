@@ -845,16 +845,10 @@ export function createSound() {
   const sound = {
     // Anything that should shake when he walks.
     tread: null,
-    get context() {
-      return ctx
-    },
     get out() {
       return end_
     },
     voices,
-    get threat() {
-      return threat
-    },
     play,
     async begin() {
       await loadSound()

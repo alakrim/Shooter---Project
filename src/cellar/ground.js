@@ -92,7 +92,7 @@ export function move(p, dx, dz, r = body, doors = null) {
         if (b.base) return
         const cx = Math.max(b.x0, Math.min(p.x, b.x1)),
           cz = Math.max(b.z0, Math.min(p.z, b.z1))
-        let ox = p.x - cx,
+        const ox = p.x - cx,
           oz = p.z - cz
         const l = Math.hypot(ox, oz)
         if (l >= r) return

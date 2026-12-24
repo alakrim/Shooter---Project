@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { advance, armsLength, create, distance, heir, inReach, lowering, mateWait } from '../src/battle.js'
-import { door, doors, garrisonPosts, homePost, lanes, postOf, raidPost, tangled, way, wayCount, wire, works } from '../src/bases.js'
+import { door, doors, garrisonPosts, homePost, lanes, raidPost, tangled, way, wayCount, wire, works } from '../src/bases.js'
 import { cover, pathTo, walkable } from '../src/navigation.js'
 import { basePlan, goals, settle } from '../src/orders.js'
 import { schemes, waiting } from '../src/staff.js'
@@ -26,7 +26,7 @@ function duel(gap = 12) {
 test('each side has a post with its flag, turned round for the other, and four doors a man can walk through', () => {
   assert.equal(works(0).length, works(1).length)
   for (const side of [0, 1]) {
-    const flag = postOf(side)
+    const flag = side ? raidPost : homePost
     for (let i = 0; i < doors.length; i++) {
       const d = door(side, i)
       assert.ok(walkable(d.out, d.at, cover), `${d.name} ${side} outside`)

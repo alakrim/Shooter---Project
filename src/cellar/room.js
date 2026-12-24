@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { ring } from './trade.js'
-import { hatches, holes, lamps, lockers, map, phones, props, roomAt, roomOf, shaft, stand, tonics, ways } from './plan.js'
+import { hatches, holes, lamps, lockers, map, props, roomAt, roomOf, shaft, stand, tonics, ways } from './plan.js'
 import { chairs } from './wheels.js'
 import { loadThings } from './things.js'
 import { shared, treat } from './look.js'

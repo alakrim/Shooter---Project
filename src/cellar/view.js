@@ -259,7 +259,7 @@ export async function createView(renderer, progress, two = false) {
     },
     draw(r, s) {
       post.uTime.value = s.time % 60
-      mate?.shade(r, scene, s, house, near)
+      mate?.shade(r, scene, house, near)
       r.shadowMap.needsUpdate = true
       r.setRenderTarget(target)
       r.render(scene, camera)

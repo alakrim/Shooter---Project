@@ -9,7 +9,7 @@ import { strideLength } from './stride.js'
 // coloured their maps. Each casting is a single small mesh.
 const linear = (v) => (v / 255) ** 2.2
 const paint = [
-  { cloth: [0.085, 0.3, 0.72], key: (r, g, b) => b > r * 0.96 },
+  { cloth: [0.085, 0.3, 0.72], key: (r, _g, b) => b > r * 0.96 },
   { cloth: [0.74, 0.06, 0.035], key: (r, g, b) => g > r * 0.93 && r + g + b < 1.6 },
 ]
 // Stances a commander would recognise at arm's length.

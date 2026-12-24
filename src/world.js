@@ -10,7 +10,7 @@ import { Army, kit, loadArmy, outfit } from './army.js'
 import { drive, lie, newMotion, stand } from './skeleton.js'
 import { weapons } from './arsenal.js'
 import { flareAge, flareX, flareLight } from './conditions.js'
-import { clamp, distance, wall, roles, sight, smokeRadius, cover, dustRadius, lowering } from './battle.js'
+import { clamp, distance, wall, sight, smokeRadius, cover, dustRadius, lowering } from './battle.js'
 
 const rnd = Math.random,
   vec = new T.Vector3(),
@@ -121,9 +121,7 @@ export class World {
     this.weather = weather
     this.sky = sky
     this.time = time
-    const firstTile = scene.children.length
     this.field = landscape(scene, solid)
-    this.terrain = scene.children.slice(firstTile)
     scene.children.forEach((m) => {
       if (m.material === solid) m.receiveShadow = m.castShadow = true
     })

@@ -214,8 +214,8 @@ export function newMotion(u) {
     vx: 0, vz: 0, speed: 0, stride: 0.8,
     packPitch: 0, packRoll: 0,
     weight: +u.walking, run: 0, sprint: 0, crouch: +u.crouch,
-    aim: 0, ready: 0, load: 0, bank: 0, lean: 0, sag: 0, twist: 0, gait: 0, hipY: null, drop: 0,
-    glance: 0, nod: 0, shot: -100,
+    aim: 0, ready: 0, load: 0, bank: 0, lean: 0, sag: 0, twist: 0, hipY: null, drop: 0,
+    glance: 0, shot: -100,
     feet: [-1, 1].map((side) => ({
       x: u.x + side * 0.11 * right, z: u.z + side * 0.11 * ahead, y: 0,
       fx: 0, fz: 0, yaw: u.yaw, fromYaw: u.yaw, swing: -1, air: 0, pitch: 0,
@@ -415,7 +415,7 @@ export function stand(rig, g, u, { ground, gun, pitch = 0, facing = g.yaw, time 
   }
   g.hipY = g.hipY === null || Math.abs(g.hipY - y) > 0.6 ? y : g.hipY + (y - g.hipY) * (1 - Math.exp(-g.dt * 22))
   const sway = motion.sway * L * w + shift
-  const { p, q, j } = rig
+  const { p, q } = rig
   p[0].set(g.x + sway * legCos + legSin * motion.surge * -L * w, g.hipY, g.z + sway * legSin - legCos * motion.surge * -L * w)
   const crouchLean = crouch * mix(0.16, 0.52, w)
   const lean = 0.03 + 0.13 * alert * (1 - 0.5 * run) + 0.05 * w + 0.17 * run * w + 0.12 * g.sprint + crouchLean + 0.2 * g.sag * (1 - kneel) + g.lean

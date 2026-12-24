@@ -5,8 +5,7 @@ import { limbs, solveLeg, stepPose, strideLength } from './stride.js'
 
 const up = new T.Vector3(0, 1, 0),
   down = new T.Vector3(0, -1, 0)
-const right = new T.Vector3(1, 0, 0),
-  forward = new T.Vector3(0, 0, 1)
+const right = new T.Vector3(1, 0, 0)
 const delta = new T.Vector3(),
   axis = new T.Vector3(),
   pivot = new T.Vector3()

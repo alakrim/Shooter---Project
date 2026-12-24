@@ -13,8 +13,6 @@ import { fresh, hire, jobs, pay, ring, trade } from '../src/cellar/trade.js'
 // The same rules hold in every building: MAP=quarry node --test test/cellar.test.js
 plan.use(process.env.MAP ?? 'mill')
 const mill = plan.map.id === 'mill'
-// What only the mill has: the chapel under it, the cells, the lift.
-const below = mill ? test : test.skip
 const run = (s, seconds, input = {}, each) => {
   for (let i = 0; i < seconds * 60 && !s.over; i++) {
     advance(s, typeof input === 'function' ? input(s, i) : input)

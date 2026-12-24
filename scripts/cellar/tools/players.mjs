@@ -21,16 +21,16 @@ const res=[]
 const stand=new Map();{const s=m.create(5),f=new Uint16Array(g.cols*g.rows);s.doors.forEach(d=>{d.locked=false;d.barred=0;d.open=true});g.flow(f,s.p.x,s.p.z,s.doors)
   pl.spots.forEach((v,i)=>{let b=9;for(let a=-6;a<=6;a++)for(let c=-6;c<=6;c++){const x=v.x+a*.25,z=v.z+c*.25,d=Math.hypot(a,c)*.25;if(d>=b||f[g.cellOf(x,z)]>=65000)continue;Object.assign(s.p,{x,z,yaw:Math.atan2(v.x-x,z-v.z)});const it=m.reachable(s);if(it&&it.kind==='search'&&it.id===i){b=d;stand.set(v.x+','+v.z,{x,z})}}})}
 for(let k=+from;k<+from+ +n;k++){
-  const s=m.create((k*79190113+5)>>>0);let path=null,goal=null,react=0,last=-1,stuck=0,px=0,pz=0;const field=new Uint16Array(g.cols*g.rows);const seenK={},dmg={}
+  const s=m.create((k*79190113+5)>>>0);let goal=null,react=0,last=-1;const field=new Uint16Array(g.cols*g.rows);const dmg={}
   const wantAt=(x,z)=>{g.flow(field,x,z,s.doors.map(d=>({...d,barred:0,locked:d.locked&&!d.barred})))}
-  let refresh=0,held=false,maxLive=0,t0=performance.now()
+  let refresh=0,held=false,maxLive=0;const t0=performance.now()
   while(!s.over&&s.time<1500){
     const p=s.p,inp={x:0,z:0,yaw:p.yaw,pitch:p.pitch}
     // choose target
     let t=null,best=99
     for(const u of s.dead){if(u.hp<=0||['dig','sleep'].includes(u.state))continue;const d=m.distance(u,p);if(d<best&&d<(m.lit(s,u,1.2)||d<3?13:0)&&g.sees(p.x,p.z,u.x,u.z,s.doors)){best=d;t=u}}
     maxLive=Math.max(maxLive,s.dead.filter(u=>u.hp>0&&u.state!=='sleep').length)
-    let aimYaw=p.yaw,walkTo=null
+    let aimYaw=p.yaw
     if(t){if(t.id!==last){react=s.time+(C?.75:.35);last=t.id}
       const parts=m.anatomy(t);const c=parts.find(q=>q[0]===(best<6&&!t.low&&t.kind!=='stoker'?'head':'chest'))[1]
       aimYaw=Math.atan2(c[0]-p.x,p.z-c[2])+Math.sin(s.time*3.1)*(C?.075:.02);inp.pitch=Math.atan2(c[1]-1.62,Math.hypot(c[0]-p.x,c[2]-p.z))+Math.cos(s.time*2.7)*(C?.05:.015)
@@ -64,7 +64,7 @@ for(let k=+from;k<+from+ +n;k++){
     inp.yaw=p.yaw+Math.max(-.075,Math.min(.075,wrap(aimYaw-p.yaw)))
     held=!!inp.act
     m.advance(s,inp)
-    for(const e of s.events){if(e.kind==='hurt'){dmg[e.kind2]=(dmg[e.kind2]??0)+Math.round(e.amount)}
+    for(const e of s.events){if(e.kind==='hurt'){dmg[e.who]=(dmg[e.who]??0)+Math.round(e.amount)}
       if(V&&['round','quiet','power','lift','silence','sister','vanish','over','loot','door','take','spend','phone','job','hatch','drop','drink','tune','again'].includes(e.kind))console.log(s.time.toFixed(0),e.kind,e.n??e.how??e.item??e.gun??'',e.kind==='door'?pl.ways[e.id].id:'',e.amount??e.what??e.say??'','hp',p.hp|0,'fr',p.money,'ammo',p.guns.map(q=>q.ammo+'/'+q.spare).join(' '))}
     if(!Number.isFinite(p.x+p.z)||s.dead.some(u=>!Number.isFinite(u.x+u.z+u.yaw+u.y))){console.log('NaN',s.dead.filter(u=>!Number.isFinite(u.x+u.z+u.yaw+u.y)));process.exit(1)}
   }

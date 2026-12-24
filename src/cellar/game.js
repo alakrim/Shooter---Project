@@ -48,7 +48,6 @@ export async function cellar({ leave, map = 'mill', pair = null }) {
     hud = null,
     controls = null,
     phase = 'above',
-    dt60 = 0,
     left = 0,
     clock = 0,
     from = null

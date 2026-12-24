@@ -1,4 +1,3 @@
-import { sprintFactor } from './arsenal.js'
 import { report } from './report.js'
 import { Relief } from './relief.js'
 import { Planner } from './planner.js'

@@ -5,7 +5,6 @@ import { linkX } from './ground.js'
 
 export const homePost = { name: 'H', site: 'our flag', side: 0, x: -9, z: 47 }
 export const raidPost = { name: 'D', site: 'Command post', side: 1, x: 9, z: -47 }
-export const postOf = (side) => (side ? raidPost : homePost)
 // Metres around the flagpole that count as standing at it.
 export const reach = 5.5
 export const turned = (side, p) => (side ? { ...p, x: -p.x, z: -p.z } : { ...p })
@@ -167,17 +166,3 @@ const outposts = [
 ]
 export const outpostCount = outposts.length
 export const outpost = (side, i) => turned(side, outposts[i])
-// The way in that a man coming from here would find first.
-export function nearestDoor(side, from) {
-  let best = null,
-    cost = Infinity
-  for (let i = 0; i < doors.length; i++) {
-    const d = door(side, i),
-      l = Math.hypot(d.out.x - from.x, d.out.z - from.z)
-    if (l < cost) {
-      cost = l
-      best = d
-    }
-  }
-  return best
-}

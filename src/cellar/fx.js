@@ -364,7 +364,7 @@ export function createFx() {
   }
 
   const fx = {
-    group, spit, lay, puff,
+    group,
     hear(events, s, view) {
       for (const e of events) {
         const d = [e.dx ?? 0, e.dy ?? 0, e.dz ?? 0]

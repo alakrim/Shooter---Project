@@ -9,7 +9,7 @@ import { quarry } from './maps/quarry.js'
 export const thick = 0.4
 export { sizes }
 
-export let map, rooms, roomOf, shaft, ways, wayOf, holes, gaps, props, spots, lamps, start, engine, machine, cage, call, walls, furniture, bounds
+export let map, rooms, roomOf, shaft, ways, holes, gaps, props, spots, lamps, start, engine, machine, cage, call, walls, furniture, bounds
 // What can be bought: guns in lockers, bottles, the hatch, a better gun; and
 // the telephones.
 export let lockers, tonics, hatches, tuner, phones
@@ -36,7 +36,6 @@ function build(m) {
   roomOf = Object.fromEntries(rooms.map((r) => [r.id, r]))
   shaft = m.shaft
   ways = m.ways.map((d) => gap({ ...d }))
-  wayOf = Object.fromEntries(ways.map((d) => [d.id, d]))
   // `nx, nz` points into the room.
   holes = number(
     m.holes.map(([room, side, at, w = 1.3]) => {

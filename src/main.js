@@ -191,7 +191,7 @@ const kinds = {
 }
 const store = 'ashline.battle.v3'
 const fresh = (kind, size) => ({ orders: planFor[kind](size), commander: '1:0' })
-let battle = load() ?? { kind: 'bases', perSide: 25, plans: { bases: fresh('bases', 25) } }
+const battle = load() ?? { kind: 'bases', perSide: 25, plans: { bases: fresh('bases', 25) } }
 function load() {
   try {
     const v = JSON.parse(localStorage.getItem(store))

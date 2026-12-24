@@ -689,12 +689,6 @@ export function landscape(scene, material) {
       geo.setDrawRange(0, refresh || d < 17 ? Infinity : d < 39 ? base : horizon)
     }
   }
-  // Share the combat buffers with the orthographic table. The wider
-  // views do not need individual stones, loose cartridges or small kit.
-  function prepareMap(detail) {
-    drawBarriers([], frustum, true)
-    for (const { geo, base } of chunks) geo.setDrawRange(0, detail ? Infinity : base)
-  }
   // Scorch the ground itself so the burn follows every slope. Keep a clean
   // copy only for tiles which take a hit, and restore them on redeploy.
   function scorch(x, z, radius = 4) {
@@ -734,5 +728,5 @@ export function landscape(scene, material) {
         chunk.clean = null
       }
   }
-  return { cull, prepareMap, surface: surface.at, scorch, reset }
+  return { cull, surface: surface.at, scorch, reset }
 }

@@ -3,7 +3,7 @@ import { near, shut, leaves } from './ground.js'
 
 // A skeleton: recorded motion laid on it, limbs bent to a point, and what is
 // left of it when nobody holds it up any more.
-const { PI, abs, atan2, floor, hypot, max, min, sqrt } = Math
+const { abs, atan2, floor, hypot, max, min, sqrt } = Math
 export const bones = ['pelvis', 'spine', 'chest', 'neck', 'head', 'jaw', 'clavicleL', 'armL', 'foreL', 'handL', 'gripL', 'clavicleR', 'armR', 'foreR', 'handR', 'gripR', 'thighL', 'calfL', 'footL', 'toeL', 'thighR', 'calfR', 'footR', 'toeR']
 export const B = Object.fromEntries(bones.map((n, i) => [n, i]))
 export const parent = [-1, 0, 1, 2, 3, 4, 2, 6, 7, 8, 9, 2, 11, 12, 13, 14, 0, 16, 17, 18, 0, 20, 21, 22]
@@ -17,7 +17,7 @@ const front = V(0, 0, -1),
   rear = V(0, 0, 1)
 const v1 = V(), v2 = V(), v3 = V(), v4 = V(), v5 = V(), v6 = V(), n1 = V(), q1 = new T.Quaternion(), q2 = new T.Quaternion(), q3 = new T.Quaternion(), m1 = new T.Matrix4()
 
-export function makeRig(k, head, tracks) {
+export function makeRig(k, head) {
   const rest = k.rest.map((v) => V(...v))
   const off = rest.map((v, b) => (b ? v.clone().sub(rest[parent[b]]) : v.clone()))
   const end = (b) => {
@@ -116,7 +116,7 @@ export class Pose {
     const keep = this.l.map((q) => q.clone()),
       hips = this.hips.clone(),
       c = this.motion.clips[name]
-    let low = []
+    const low = []
     for (let f = c.speed > 0 ? 0 : c.n - 8; f < c.n; f += 3) {
       this.play(name, f / this.motion.hz)
       this.fk()
@@ -460,4 +460,4 @@ export class Fall {
     }
   }
 }
-export { V, PI }
+export { V }

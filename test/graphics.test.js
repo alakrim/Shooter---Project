@@ -1,4 +1,4 @@
-import { cover, field } from '../src/navigation.js'
+import { cover } from '../src/navigation.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
@@ -6,10 +6,10 @@ import { readFile } from 'node:fs/promises'
 import { gunGeometry, kit, outfit, soldierGeometry } from '../src/army.js'
 import { bone, boneCount, Rig } from '../src/skeleton.js'
 import { casting } from '../src/figures.js'
-import { weapons, issue } from '../src/arsenal.js'
+import { weapons } from '../src/arsenal.js'
 import { landscape } from '../src/landscape.js'
 import { World } from '../src/world.js'
-import { advance, create, roles, sight, visible } from '../src/battle.js'
+import { advance, create, roles, sight } from '../src/battle.js'
 import { height } from '../src/ground.js'
 import { basePlan } from '../src/orders.js'
 
@@ -202,19 +202,6 @@ test('camera culling preserves breaches and a full shadow refresh restores offsc
   assert.equal(barrier.index.version, version)
   field.cull(cam, true, [0])
   assert.ok(scene.children.every((m) => m.visible))
-  assert.deepEqual(indices(), breached)
-  // The map shares the combat buffers. Returning to the table after a
-  // breach must put the barricades back, even on the cheaper overview.
-  const mapVertices = (detail) => {
-    field.prepareMap(detail)
-    assert.deepEqual(indices(), intact)
-    return scene.children.reduce((sum, { geometry: g }) => {
-      return sum + Math.min(g.drawRange.count, g.index?.count ?? g.attributes.position.count)
-    }, 0)
-  }
-  const wide = mapVertices(false)
-  assert.ok(wide > 0 && wide < mapVertices(true))
-  field.cull(cam, true, [0])
   assert.deepEqual(indices(), breached)
   field.cull(cam, true, [])
   assert.deepEqual(indices(), intact)

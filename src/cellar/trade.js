@@ -1,13 +1,13 @@
 import { arms, stats } from './arms.js'
 import { fail } from './dread.js'
 import { hatches, holes, lockers, map, phones, roomAt, roomOf, spots, tonics, tuner, ways } from './plan.js'
-import { as, bearing, clamp, distance, inside, step, tell, upright, wrap } from './senses.js'
+import { as, clamp, distance, inside, step, tell, upright, wrap } from './senses.js'
 
 // Money. The Bureau pays for every tag that is hung on something that has
 // stopped moving, and takes it back at once: whatever is worth having down
 // there has a slot in it, with a chute behind the slot. A coin rolls down for
 // a long time. Nobody has ever heard one land.
-const { PI, abs, floor, hypot, max, min, round, sin, cos } = Math
+const { PI, abs, floor, max, min, round, sin, cos } = Math
 
 export const pay = { start: 500, hit: 10, kill: 60, head: 40, club: 70, board: 10, boards: 6, round: 100, find: 100 }
 const extra = { runner: 10, dodger: 30, crawler: 20, stoker: 400 }

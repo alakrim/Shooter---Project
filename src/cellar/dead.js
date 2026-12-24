@@ -8,7 +8,7 @@ import { bearing, distance, nineOf, wrap } from './senses.js'
 
 // The dead as you see them. The rules say where somebody is and what they are
 // about; everything they do with their arms, their neck and their mouth is here.
-const { PI, abs, atan2, cos, exp, floor, hypot, max, min, sin } = Math
+const { PI, abs, cos, exp, floor, hypot, max, min, sin } = Math
 const clamp = (v, a, b) => max(a, min(b, v))
 const smooth = (a, b, v) => {
   const t = clamp((v - a) / (b - a), 0, 1)
@@ -151,7 +151,7 @@ export async function loadDead(progress = () => {}, name = 'dead', list = looks)
         g.setDrawRange(first, n)
         return g
       }
-      stock[look] = { rig: makeRig(k, head, tracks), material: cloth(look === 'comrade' ? { color: new T.Color(0.2, 0.25, 0.33) } : {}), body: geometry(k.first, k.count), low: k.low, full: [k.first, k.count], pieces: Object.fromEntries(Object.entries(k.pieces).map(([n, [a, c]]) => [n, geometry(a, c)])) }
+      stock[look] = { rig: makeRig(k, head), material: cloth(look === 'comrade' ? { color: new T.Color(0.2, 0.25, 0.33) } : {}), body: geometry(k.first, k.count), low: k.low, full: [k.first, k.count], pieces: Object.fromEntries(Object.entries(k.pieces).map(([n, [a, c]]) => [n, geometry(a, c)])) }
       // He keeps himself clean. Nobody knows where.
       if (look === 'patient') stock.nine = { ...stock.patient, material: cloth({ color: new T.Color(1.45, 1.6, 1.75) }) }
       progress(0.3 + (0.7 * ++done) / list.length)
@@ -174,8 +174,8 @@ function skin(geometry, material, unit, low = null, full = null) {
   mesh.customDepthMaterial = depth
   if (low) {
     // Shadows are cut from a plainer copy.
-    mesh.onBeforeShadow = (r, o, c, sc, g) => g.setDrawRange(...low)
-    mesh.onAfterShadow = (r, o, c, sc, g) => g.setDrawRange(...full)
+    mesh.onBeforeShadow = (_r, _o, _c, _sc, g) => g.setDrawRange(...low)
+    mesh.onAfterShadow = (_r, _o, _c, _sc, g) => g.setDrawRange(...full)
   }
   return { mesh, data, boneTexture }
 }
@@ -224,7 +224,7 @@ export const facing = (yaw, out) => out.setFromAxisAngle(up, -yaw)
 const gone = (u, n) => (u.gone & part[n]) !== 0
 
 // --- what a body does -----------------------------------------------------------
-function act(f, u, s, dt, eye) {
+function act(f, u, dt, eye) {
   const { pose: P, rig, seed } = f,
     k = kinds[u.kind]
   if (f.state !== u.state || f.low !== u.low) {
@@ -248,7 +248,7 @@ function act(f, u, s, dt, eye) {
   const crawl = u.kind === 'crawler' || (u.low && u.state !== 'fall' ? true : u.low && u.t > 0.12)
   const t = f.t + seed * 40
 
-  if (crawl && !['drop', 'climb', 'dig', 'tear'].includes(u.state)) return scuttle(f, u, s, dt, you, far)
+  if (crawl && !['drop', 'climb', 'dig', 'tear'].includes(u.state)) return scuttle(f, u, dt, you, far)
 
   const g = gaits[u.kind][floor(seed * 97) % gaits[u.kind].length],
     flip = floor(seed * 1931) % 2 === 1
@@ -586,8 +586,8 @@ export function knock(f, dt) {
 
 // --- on all fours ------------------------------------------------------------
 const corners = [['armL', -1, 1], ['armR', 1, 0], ['legL', -1, 0], ['legR', 1, 1]]
-function scuttle(f, u, s, dt, you, far) {
-  const { pose: P, rig, seed } = f
+function scuttle(f, u, dt, you, far) {
+  const { pose: P, seed } = f
   const own = u.kind === 'crawler',
     t = f.t + seed * 40
   const room = roomAt(u.x, u.z),
@@ -763,7 +763,6 @@ export async function createDead(renderer, progress) {
     const f = spare[look].pop() ?? new Figure(look, lib)
     if (!f.mesh.parent) group.add(f.mesh)
     f.reset(id, seed)
-    f.lib = lib
     return f
   }
   const drop = (f) => {
@@ -782,7 +781,7 @@ export async function createDead(renderer, progress) {
 
   const dead = {
     paints: Object.values(lib.stock).flatMap((q) => [q.material, q.body, ...Object.values(q.pieces)]),
-    group, lib, active, still, flying,
+    group, active, still,
     // Called with what the rules said happened since the last picture.
     hear(events, s) {
       for (const e of events) {
@@ -849,7 +848,7 @@ export async function createDead(renderer, progress) {
           if (!f.fall) {
             if (!f.fresh) {
               // He went down while nobody was looking.
-              act(f, { ...u, state: 'hunt', hp: 1, y: 0 }, s, 0.016, eye)
+              act(f, { ...u, state: 'hunt', hp: 1, y: 0 }, 0.016, eye)
               f.pose.settle()
             }
             const e = f.last
@@ -873,7 +872,7 @@ export async function createDead(renderer, progress) {
         }
         f.fall = null
         f.rested = false
-        act(f, u, s, min(dt, 0.05), eye)
+        act(f, u, min(dt, 0.05), eye)
         f.end()
       }
       for (const [id, f] of active)
@@ -882,7 +881,7 @@ export async function createDead(renderer, progress) {
           active.delete(id)
         }
       for (const b of resting) {
-        const show = seen.has(b.room) && !s.dead.some((u) => u.prop === b.id) && !s.risen?.has(b.id)
+        const show = seen.has(b.room) && !s.dead.some((u) => u.prop === b.id)
         let f = still.get(b.id)
         if (show && !f) {
           const l = lying(b)

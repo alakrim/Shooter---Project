@@ -1,5 +1,5 @@
 import { cage, call, engine, gaps, holes, machine, map, props, rooms, spots, start, ways } from './plan.js'
-import { ahead, body, cellOf, cols, doorOf, flow, limit, move, open, ray, reached, roomAt, rows, sees, shut, walkable } from './ground.js'
+import { ahead, body, cellOf, cols, doorOf, flow, limit, move, open, ray, roomAt, rows, sees, shut, walkable } from './ground.js'
 import { club, stats } from './arms.js'
 import { notes as papers } from './notes.js'
 import { anyone, as, clamp, distance, eye, inside, lampAt, lit, seen, step, tell, upright, wrap } from './senses.js'
@@ -10,9 +10,8 @@ import { standing, wheels } from './wheels.js'
 // Everything that happens in the cellar, sixty times a second and without a
 // screen. The view reads this state; it never changes it. One man goes down,
 // or two: `s.men`, and `s.p` is the one the rules are about just now.
-const { PI, abs, atan2, cos, exp, floor, hypot, max, min, round, sin, sqrt } = Math
+const { PI, abs, atan2, cos, exp, floor, hypot, max, min, round, sin } = Math
 export { as, distance, eye, lampAt, lit, step, upright }
-const far = { x: -200, z: -200 }
 
 function random(seed) {
   let a = seed >>> 0
@@ -36,7 +35,6 @@ export const kinds = {
 }
 // Parts of a body, as bits in `gone`.
 export const part = { head: 1, armL: 2, armR: 4, legL: 8, legR: 16 }
-const limbs = ['head', 'armL', 'armR', 'legL', 'legR']
 
 // Who comes in a round, in order. The first ones teach you the new one.
 export function wave(n, rng = () => 0.5, men = 1) {
@@ -110,7 +108,7 @@ export function create(seed = floor(Math.random() * 2 ** 32), men = 1) {
     seed, rng, tick: 0, time: 0, round: 0, phase: 'quiet', until: 46, queue: [], next: 0, killed: 0, shots: 0, hits: 0, over: null,
     p: null, men: Array.from({ length: men }, (_, id) => newcomer(id, arrival(id))),
     doors: ways.map((d) => ({ open: d.kind === 'arch', broken: d.kind === 'arch', barred: d.barred ?? 0, locked: !!(d.power || d.cell || d.price), price: d.price ?? 0, hp: { iron: 320, gate: 240, double: 130, heap: 1 }[d.kind] ?? 100, swing: d.kind === 'arch' ? 1 : 0 })),
-    holes: holes.map((h, i) => ({ boards: i < 3 ? 3 : 1 + floor(rng() * 4), busy: 0 })),
+    holes: holes.map((_, i) => ({ boards: i < 3 ? 3 : 1 + floor(rng() * 4), busy: 0 })),
     spots: spots.map(() => ({ open: false, item: null, at: 0 })),
     dead: [], events: [], fuses: 0, power: false, tone: true, lift: 'dead', liftAt: 0, notes: 0, field: null, fields: [], sister: { next: 0 }, noise: 0, chairs: standing(), fear: calm(), nine: null, out: 0, cells: [], shop: purse(),
   }
@@ -174,7 +172,7 @@ export function hurt(s, amount, from) {
   p.hurt = s.time
   p.by = from ? atan2(from.x - p.x, p.z - from.z) : null
   p.act = null
-  tell(s, 'hurt', { amount, x: p.x, z: p.z, kind2: from?.kind })
+  tell(s, 'hurt', { amount, x: p.x, z: p.z, who: from?.kind })
   if (p.hp <= 0 && p.tonics.ration) {
     // Not yet. Whoever stands around you did not expect it either.
     delete p.tonics.ration
@@ -862,7 +860,7 @@ function director(s) {
   }
 }
 // How far they walk to a place: the one who is nearer to it.
-const way = (s, x, z) => min(...s.fields.filter((f, i) => !s.men[i].out).map((f) => f[cellOf(x, z)])) / 40
+const way = (s, x, z) => min(...s.fields.filter((_, i) => !s.men[i].out).map((f) => f[cellOf(x, z)])) / 40
 function arrive(s, kind) {
   const doors = []
   const place = (x, z, it) => {
@@ -1366,4 +1364,3 @@ export function purpose(s) {
 }
 // Whether the lamps on the wall have current.
 export const mains = (s) => (map.current ? s.lift === 'dead' : s.power) && s.out <= 0
-export { limit, far, sqrt }

@@ -74,7 +74,7 @@ class Man {
   }
   reset() {
     this.figure.reset(1, 0.31)
-    Object.assign(this, { set: false, x: 0, z: 0, yaw: 0, pitch: 0, feet: 0, vx: 0, vz: 0, cycle: 0, twist: 0, sink: 0, knee: 0, flat: 0, aim: 0, runs: 0, work: 0, load: 0, dip: 0, kick: 0, kickV: 0, since: 9, flash: 0, gun: '', step: false, time: 0, fall: null })
+    Object.assign(this, { set: false, x: 0, z: 0, yaw: 0, pitch: 0, feet: 0, vx: 0, vz: 0, cycle: 0, twist: 0, knee: 0, flat: 0, aim: 0, runs: 0, work: 0, load: 0, dip: 0, kick: 0, kickV: 0, since: 9, flash: 0, gun: '', step: false, time: 0, fall: null })
     this.at = [0, 0, 0, 0, 0, 0]
   }
   shot(id) {
@@ -156,7 +156,7 @@ class Man {
     P.root.set(this.x, 0, this.z)
     facing(this.yaw, P.turn)
     if (flat) this.floored(m)
-    else this.stand(m, dt)
+    else this.stand(dt)
     this.arms(m, item, dt, flat)
     if (f.mixed < 1) P.ease((1 - f.mixed) ** 2)
     knock(f, dt)
@@ -168,7 +168,7 @@ class Man {
   }
 
   // --- on his feet
-  stand(m, dt) {
+  stand(dt) {
     const P = this.pose,
       f = this.figure,
       { walk, jog } = f.clips
@@ -223,10 +223,10 @@ class Man {
       P.bend('leg' + sd, feet[i][0], 1, i && this.knee > 0.5 ? b3.set(0.1, -0.9, -0.5) : null)
       P.turnTip(B['foot' + sd], B['toe' + sd], feet[i][1], 1)
     })
-    this.head(m, 0.88)
+    this.head(0.88)
   }
   // Eyes where he looks, whatever the rest is doing.
-  head(m, k) {
+  head(k) {
     const P = this.pose
     eu.set(this.pitch - 0.04 - this.knee * 0.35, -0.0, 0)
     const target = qb.setFromEuler(eu)
@@ -255,7 +255,7 @@ class Man {
       P.bend('leg' + sd, a3.set(i * 0.17 + 0.05, 0.07, (i < 0 ? -0.62 : -0.44) + 0.13 * pull), 1, b3.set(i * 0.25, 1, -0.15))
       P.foot(sd, c3.set(i * 0.45, 0.75, -0.5), d3.set(0, 0.5, 0.75), 0.9)
     }
-    this.head(m, 0.8)
+    this.head(0.8)
   }
 
   // --- what his hands do
@@ -442,7 +442,7 @@ export async function createMate(renderer, hands, cookie) {
   let odd = 0,
     lit = false
   const mate = {
-    group, bodies, lamp, bounce, lib,
+    group, bodies, lamp, bounce,
     // Everything that belongs to the pictures of it, for the end.
     paints: [lib.stock.comrade.material, lib.stock.comrade.body, nothing, ...Object.values(lib.stock.comrade.pieces)],
     hear(events, s) {
@@ -516,7 +516,7 @@ export async function createMate(renderer, hands, cookie) {
       shared.uReach2.value = far + lamp.position.distanceTo(lens)
     },
     // His shadows are cut with the walls around him, not with those around you.
-    shade(r, scene, s, house, near) {
+    shade(r, scene, house, near) {
       if (!group.visible) return
       odd++
       lit = mate.on > 0 && near.touch

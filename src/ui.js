@@ -1,7 +1,5 @@
 // The few pieces every screen is made of.
 export const $ = (q) => document.querySelector(q)
-export const esc = (t) =>
-  String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch])
 export function el(tag, text = '', name = '') {
   const node = document.createElement(tag)
   if (text) node.textContent = text

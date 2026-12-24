@@ -45,7 +45,7 @@ export function foley(ctx) {
   })
   const breath = buffer(
     1.13,
-    (t, n, m, l) =>
+    (t, _n, m, l) =>
       ((m - l) * 0.32 + l * 0.61) *
       (Math.exp(-((t - 0.18) ** 2) * 76) + 0.89 * Math.exp(-((t - 0.69) ** 2) * 29)),
   )

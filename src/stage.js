@@ -57,5 +57,4 @@ export function show(next) {
   last = performance.now()
   raf = requestAnimationFrame(frame)
 }
-export const showing = () => view
 if (typeof addEventListener === 'function') addEventListener('resize', fit)

@@ -284,13 +284,6 @@ export function createMenuBackdrop(canvas) {
     }
   }
 
-  function triggerZombieSurge() {
-    zState = 'sputter'
-    zStateTimer = rand(0.85, 1.35)
-    zPower = 1.2
-    spawnZombieSparks(22)
-  }
-
   function updateClassical(dt) {
     // Artillery cadence
     nextBlast -= dt
@@ -976,10 +969,6 @@ export function createMenuBackdrop(canvas) {
         spawnBlast(BLAST_SITES[6])
         activeBurst = { left: false, shots: 5, cd: 0.04 }
       }
-    },
-    surgeLights: triggerZombieSurge,
-    get lightPower() {
-      return zPower
     },
   }
 }

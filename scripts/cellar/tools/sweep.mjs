@@ -5,7 +5,7 @@ const kinds=(process.argv[2]??'walker,runner,dodger,crawler,stoker').split(','),
 // Do the dead get stuck? node sweep.mjs <kinds> <n> [open|shut] [offset], MAP=quarry for the other place
 let seed=1234+from*77; const rnd=()=>{seed=(seed*1103515245+12345)&0x7fffffff;return seed/0x7fffffff}; for(let i=0;i<9;i++) rnd()
 const free=[]; for(let i=0;i<g.cols*g.rows;i++) if(!g.kindOf[i]) free.push(g.centre(i))
-for (const kind of kinds) { let bad=0,times=[]
+for (const kind of kinds) { const times=[]; let bad=0
   for (let k=0;k<n;k++) {
     const s=m.create(k+1); s.until=1e9; s.dead.length=0; s.fear.next=s.fear.omen=1e9
     for (const q of s.doors) Object.assign(q,{barred:0,locked:false,open:!shutDoors||q.open,swing:1})

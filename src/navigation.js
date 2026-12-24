@@ -164,8 +164,7 @@ export function pathTo(from, goal, obstacles = cover) {
   if (walkable(from, to, obstacles)) return [to]
   if (!graphs.has(obstacles)) graphs.set(obstacles, corners(obstacles))
   const nodes = graphs.get(obstacles)
-  let best = Infinity,
-    finish
+  let finish
   for (const v of nodes) {
     v.g = walkable(from, v, obstacles) ? distance(from, v) : Infinity
     v.h = distance(v, to)
@@ -174,7 +173,7 @@ export function pathTo(from, goal, obstacles = cover) {
   }
   for (;;) {
     let next,
-      score = best
+      score = Infinity
     for (const v of nodes)
       if (!v.closed && v.g + v.h < score) {
         score = v.g + v.h
@@ -182,7 +181,6 @@ export function pathTo(from, goal, obstacles = cover) {
       }
     if (!next) break
     if (walkable(next, to, obstacles)) {
-      best = score
       finish = next
       break
     }

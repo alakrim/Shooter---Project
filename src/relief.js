@@ -16,7 +16,7 @@ const halfX = 72,
   rise = 1.55
 const land = (x, z) => height(Math.max(-halfX, Math.min(halfX, x)), Math.max(-halfZ, Math.min(halfZ, z))) * rise
 const trench = (x) => 19 + Math.sin(x * 0.5)
-const ink = { blue: '#1c4f9c', red: '#b5281c', sepia: '#5b4632' }
+const ink = { blue: '#1c4f9c', red: '#b5281c' }
 
 // Everything a cartographer would print on the plaster.
 function print(sites = objectives) {
@@ -357,11 +357,6 @@ export class Relief {
       y += (land(x, z) - y) * 0.7
     }
     return { x, z }
-  }
-  pixelsPerMetre() {
-    const a = this.project(this.eye.x, this.eye.z, 0),
-      b = this.project(this.eye.x + 10, this.eye.z, 0)
-    return (b[0] - a[0]) / 10
   }
   // figures: [{ id, side, x, z, size, yaw, lift, ring, base, cast: {...} }]
   // Anything not in the list leaves the table.

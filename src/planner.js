@@ -3,7 +3,7 @@ import { distance } from './navigation.js'
 import { arrowOf, arrowOfMan, drillNames, drills, flagsOf, goals, inRing, manArrow, muster, sentence, setArrow, settle, stand, waits, zone } from './orders.js'
 import { curve } from './relief.js'
 import { strongpoint } from './staff.js'
-import { button, el, esc } from './ui.js'
+import { button, el } from './ui.js'
 import { later, t } from './words.js'
 
 const blue = 0x1550a8,
@@ -11,7 +11,6 @@ const blue = 0x1550a8,
   red = 0xb5281c
 const far = { span: 116, size: 3.7, spread: 2.25 },
   near = { span: 33, size: 1.95, spread: 1 }
-const colours = ['Rifle', 'Raider', 'Gunner', 'Marksman', 'Bearer']
 const when = (w) => (w < 0 ? t('My whistle') : w ? t('{n} s later', { n: w }) : t('At once'))
 const paces = [
   ['quiet', later('Quietly')],
@@ -329,7 +328,7 @@ export class Planner {
     if (model.sections) {
       sheet.append(el('h3', t('Section')))
       const row = el('div', '', 'pick')
-      model.sections.forEach((name, i) =>
+      model.sections.forEach((_, i) =>
         row.append(
           button(String(i + 1), () => {
             model.assign(m.key, i)
@@ -541,6 +540,4 @@ function dots(name) {
     cz = (Math.min(...zs) + Math.max(...zs)) / 2
   return '<svg viewBox="-7 -4 14 8" aria-hidden="true">' + p.map((v) => '<circle cx="' + (v[0] - cx) * 1.15 + '" cy="' + (v[1] - cz) * 1.15 + '" r=".95"/>').join('') + '</svg>'
 }
-export const trade = (role) => colours[role]
-void esc
 void red
