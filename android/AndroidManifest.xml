@@ -3,13 +3,19 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.VIBRATE"/>
+    <!-- No naps for the Wi-Fi while two play, and a network of our own where there is none. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE"/>
+    <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" android:usesPermissionFlags="neverForLocation"/>
+    <uses-feature android:name="android.hardware.wifi" android:required="false"/>
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
     <uses-feature android:glEsVersion="0x00030000" android:required="true"/>
     <application android:allowBackup="false" android:hardwareAccelerated="true"
         android:label="Ashline" android:icon="@drawable/insignia"
         android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
         <activity android:name=".BattleActivity" android:screenOrientation="sensorLandscape"
-            android:configChanges="orientation|screenSize|keyboardHidden" android:exported="true">
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|navigation|touchscreen|uiMode|fontScale|locale|layoutDirection|colorMode|mcc|mnc" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>

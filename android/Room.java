@@ -10,7 +10,7 @@ import java.util.concurrent.*;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
-// One room for two on the same Wi-Fi. The phone that opens it serves the game
+// One room for two on the same network, which needs no internet. The phone that opens it serves the game
 // itself, so the other device needs nothing but a browser; another phone with
 // the app can knock as well. The words are those of src/link.js, and server.js
 // does the same on a computer. Nothing leaves the local network, and nobody is
@@ -18,10 +18,12 @@ import java.util.regex.Pattern;
 final class Room implements Closeable {
     interface Files { InputStream open(String path) throws IOException; }
     // Android has more than one network at a time and has to be told which.
-    interface Road { void take(Socket socket) throws IOException; }
+    interface Road { void take(Socket socket, InetAddress to); }
 
     static final int PORT = 8080;
-    private static final int LARGEST = 1 << 18, CROWD = 40;
+    // How long nobody has to say anything: whoever takes a call says nothing for a
+    // while. The page gives up much sooner when the other one is really gone.
+    private static final int LARGEST = 1 << 18, CROWD = 40, SILENCE = 660000;
     private static final Pattern PATH = Pattern.compile("([\\w-]+/)*[\\w-][\\w.-]*");
     private static final Pattern NUMBERS = Pattern.compile("\\d{1,3}(\\.\\d{1,3}){3}(:\\d{1,5})?");
     private static final Map<String, String> KINDS = new HashMap<>();
@@ -216,8 +218,7 @@ final class Room implements Closeable {
         }
         ascii(out, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + answer(key) + "\r\n\r\n");
         out.flush();
-        // The page says that it is still there every few seconds.
-        s.setSoTimeout(60000);
+        s.setSoTimeout(SILENCE);
         Peer peer = new Peer(s, in, out, false);
         try {
             for (String text; (text = peer.read()) != null; ) heard(peer, text);
@@ -247,6 +248,9 @@ final class Room implements Closeable {
         }
         say.accept(peer == guest ? "data " + text : "knock");
     }
+
+    // Whether somebody could still come in, or stands outside already.
+    synchronized boolean idle() { return !closed && door != null && guest == null && waiting == null; }
 
     void admit() {
         synchronized (this) {
@@ -278,7 +282,7 @@ final class Room implements Closeable {
                 InetAddress to = InetAddress.getByName(part[0]);
                 if (!to.isSiteLocalAddress() && !to.isLoopbackAddress()) throw new IOException("Not on this network");
                 sockets.add(s);
-                if (road != null) road.take(s);
+                if (road != null) road.take(s, to);
                 s.connect(new InetSocketAddress(to, part.length > 1 ? Integer.parseInt(part[1]) : PORT), 6000);
                 s.setTcpNoDelay(true);
                 s.setSoTimeout(8000);
@@ -301,7 +305,7 @@ final class Room implements Closeable {
                     if (open) say.accept("data " + text);
                     else if (text.equals("open")) {
                         open = true;
-                        s.setSoTimeout(60000);
+                        s.setSoTimeout(SILENCE);
                         synchronized (this) { guest = peer; }
                         say.accept("open");
                     } else {

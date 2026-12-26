@@ -13,6 +13,8 @@ import { t } from './words.js'
 const version = typeof __VERSION__ === 'undefined' ? 'dev' : __VERSION__
 let l = null,
   port = null,
+  // Whether this phone can make a network of its own.
+  builds = false,
   lead = false,
   games = null,
   // The game that is being played: { hear(what), lost() }.
@@ -21,8 +23,9 @@ let l = null,
   early = []
 
 // `games` is what the title screen can start: cellar(options), battle(options), home().
-export function enable(channel, ways) {
+export function enable(channel, ways, own = false) {
   port = channel
+  builds = own
   games = ways
 }
 export const inRoom = () => l?.state === 'open'
@@ -46,8 +49,9 @@ export function friend() {
   ask(
     [
       el('h2', t('Play with a friend')),
-      el('p', t('Two of you, each on your own screen, on the same Wi-Fi. The other one needs nothing but a browser.')),
-      button(t('Open the door'), open, { kind: 'primary' }),
+      el('p', t('Two of you, each on your own screen, on the same Wi-Fi. No internet is needed, and the other one needs nothing but a browser.')),
+      button(t('Open the door'), () => open(), { kind: 'primary' }),
+      ...(builds ? [button(t('No Wi-Fi here'), alone)] : []),
       ...(port ? [button(t('Join somebody'), join)] : []),
       back('Back', shut),
     ],
@@ -59,16 +63,47 @@ function leave() {
   l = null
   shut()
 }
-function open() {
+// The phone makes a Wi-Fi of its own for the two of them.
+function alone() {
+  ask(
+    [
+      el('h2', t('No Wi-Fi here')),
+      el('p', t('Then this phone makes a small one of its own, just for the two of you. If Android asks about nearby devices, allow it. It is needed for this and nothing else.')),
+      button(t('Make our own'), () => open(true), { kind: 'primary' }),
+      back('Back', friend),
+    ],
+    friend,
+  )
+}
+function open(own) {
   lead = true
-  let at = ''
+  let at = '',
+    net = null
   const read = () => {
+    if (at && net) {
+      const steps = el('ol', '', 'steps')
+      for (const [text, ...what] of [
+        [t('On the other device, join this Wi-Fi. It has no internet, so stay on it if the device complains.'), [t('Name'), net.name], [t('Password'), net.key]],
+        [t('Then type this into its browser. You are asked before anybody is let in.'), ['', at]],
+      ]) {
+        const step = el('li', text)
+        for (const [name, value] of what) {
+          const row = el('p')
+          if (name) row.append(el('span', name))
+          row.append(el('b', value))
+          step.append(row)
+        }
+        steps.append(step)
+      }
+      return ask([steps, back('Close the door', leave)], leave)
+    }
     const head = el('h2', at || t('One moment…'))
     head.classList.toggle('address', !!at)
     ask([head, el('p', at && t('Type this into the browser of the other device: Edge, Chrome, whatever is on it. You are asked before anybody is let in.')), back('Close the door', leave)], leave)
   }
   read()
   l = line(port, {
+    net: (what) => (net = what),
     door(address) {
       at = address
       read()
@@ -82,7 +117,7 @@ function open() {
     data: hear,
     closed: gone,
   })
-  l.host()
+  own ? l.build() : l.host()
 }
 // From the app: there is no address bar, so it is asked for here.
 function join() {
@@ -101,11 +136,16 @@ function gone(why) {
   const was = playing
   playing = null
   if (was) return was.lost()
+  const [head, text] = {
+    busy: [t('Somebody else is in there'), t('Only two can meet in one room.')],
+    wifi: [t('No Wi-Fi'), t('Join the Wi-Fi your friend is on, or turn on the hotspot of this phone and let the other device join that.')],
+    stuck: [t('This phone would not do it'), t('Turn on the hotspot in the settings of the phone, let the other device join that, and then open the door.')],
+  }[why] ?? [t('The door is shut'), t('Nobody opened, or the connection dropped. Check that both of you are on the same Wi-Fi.')]
   ask(
     [
-      el('h2', t(why === 'busy' ? 'Somebody else is in there' : why === 'wifi' ? 'No Wi-Fi' : 'The door is shut')),
-      el('p', t(why === 'busy' ? 'Only two can meet in one room.' : why === 'wifi' ? 'Join the Wi-Fi your friend is on, or turn on the hotspot of this phone and let the other device join that.' : 'Nobody opened, or the connection dropped. Check that both of you are on the same Wi-Fi.')),
-      button(t('Back'), shut, { kind: 'primary' }),
+      el('h2', head),
+      el('p', text),
+      ...(why === 'wifi' && builds ? [button(t('Make our own'), alone, { kind: 'primary' }), back('Back', shut)] : [button(t('Back'), shut, { kind: 'primary' })]),
     ],
     shut,
   )

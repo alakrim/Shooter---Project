@@ -907,6 +907,29 @@ body:not(.touch) :is(#stick, .pad) {
   letter-spacing: 0.02em;
   white-space: nowrap;
 }
+/* a network of our own: what to type on the other device, large */
+.steps {
+  margin: 0;
+  padding-left: 1.3em;
+  display: grid;
+  gap: 10px;
+  text-align: left;
+}
+.steps p {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin: 2px 0 0;
+}
+.steps span {
+  min-width: 5.5em;
+  color: #b9c6d2;
+}
+.steps b {
+  font-size: min(6.4vh, 26px);
+  letter-spacing: 0.03em;
+  user-select: text;
+}
 #modal.lobby {
   gap: 10px;
 }

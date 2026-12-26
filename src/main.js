@@ -16,7 +16,7 @@ import { Planner } from './planner.js'
 import { onLeave, prepareWorld, quit, start } from './play.js'
 import { by, stepBack, watch } from './pad.js'
 import { Relief } from './relief.js'
-import { enable, friend, knock } from './room.js'
+import { enable, friend, inRoom, knock } from './room.js'
 import { Bench } from './bench.js'
 import { createMenuBackdrop } from './backdrop.js'
 import { maps, records } from './cellar/kept.js'
@@ -490,15 +490,16 @@ const together = {
     start(msg.start, { connection: { socket, msg } })
   },
 }
-function meet(port) {
-  enable(port, together)
-  coop = friend
+function meet(port, own) {
+  enable(port, together, own)
+  // Who came through a door knocks on it again, he has none of his own.
+  coop = () => (door !== 'guest' || inRoom() ? friend() : guest())
   if (!$('#title').hidden) title()
 }
 if (door) meet(null)
 if (location.origin === 'https://appassets.androidplatform.net') {
   window.addEventListener('message', (e) => {
-    if (e.data === 'ashline-lan' && e.ports.length === 1) meet(e.ports[0])
+    if (/^ashline-lan( build)?$/.test(e.data) && e.ports.length === 1) meet(e.ports[0], e.data.endsWith('build'))
   })
 }
 // Somebody typed in the address their friend read out. The first touch is also
