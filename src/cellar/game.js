@@ -12,6 +12,7 @@ import { by, pad, plays } from '../pad.js'
 import { createHud, phrase, tally } from './hud.js'
 import { createSound } from './sound.js'
 import { audio } from '../sound.js'
+import { whole } from '../glass.js'
 import { keep, kept } from './kept.js'
 import { clamp, wrap } from '../sums.js'
 
@@ -513,6 +514,7 @@ export async function cellar({ leave, map = 'mill', pair = null }) {
       ...(Object.keys(s.p.tonics).length ? [el('p', Object.keys(s.p.tonics).map((k) => t(bottles[k].name) + ': ' + t(bottles[k].does)).join('. ') + '.', 'soft')] : []),
       label,
       noise,
+      ...whole(),
       el('p', by.pad ? t('Left stick walks, press it to run. {a} works, {x} reloads, {y} changes the weapon, {lb} dresses a wound, {rb} is the lamp.', letters()) : t(by.touch ? 'Push the stick all the way to run. Hold the word in the middle to work on something.' : 'WASD to walk, Shift to run, E to work, F lamp, R reload, Q change weapon, H dressing.'), 'soft'),
       button(t('Go on'), () => $('#modal').close(), { kind: 'primary' }),
       sure(t('Give up'), t('Tap again to leave the cellar'), () => {

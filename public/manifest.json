@@ -1,0 +1,1 @@
+{ "name": "Ashline", "short_name": "Ashline", "start_url": "./", "display": "fullscreen", "orientation": "landscape", "background_color": "#141d27", "theme_color": "#141d27", "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png" }] }

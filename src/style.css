@@ -17,6 +17,14 @@
   box-sizing: border-box;
   margin: 0;
   -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  /* Said to everything, because Safari does not pass it on: no double tap. */
+  touch-action: manipulation;
+}
+/* The browser has zoomed after all, see glass.js: let two fingers undo it. */
+.zoomed,
+.zoomed * {
+  touch-action: auto !important;
 }
 [hidden] {
   display: none !important;
@@ -569,6 +577,7 @@ dialog {
   margin: auto;
   width: min(560px, calc(100vw - 48px));
   max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
   padding: 20px 26px;
   border: 0;
   border-radius: 4px;
@@ -622,8 +631,11 @@ dialog select {
   background: var(--night);
   color: inherit;
   font: inherit;
+  /* Below 16 an iPhone zooms in on it. */
+  font-size: 16px;
 }
 dialog input:not([type='range']) {
+  font-size: 16px;
   min-height: 48px;
   padding: 0 14px;
   border: 1px solid var(--line);

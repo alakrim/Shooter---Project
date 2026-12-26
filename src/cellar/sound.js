@@ -1,4 +1,5 @@
 import { audio } from '../sound.js'
+import { decode } from '../decode.js'
 import { ahead, cellOf, limit, roomAt, sees } from './ground.js'
 import { arms } from './arms.js'
 import { cage, engine, machine, map, phones, ways } from './plan.js'
@@ -22,7 +23,7 @@ export function loadSound() {
       const [file, list] = await Promise.all([fetch(base + 'sounds.ogg'), fetch(base + 'sounds.json')])
       const index = await list.json()
       // One decode, at the rate it was made. Contexts may come and go.
-      bank = await new OfflineAudioContext(1, 1, 32000).decodeAudioData(await file.arrayBuffer())
+      bank = await decode(await file.arrayBuffer(), 32000)
       cues = index
     } catch (error) {
       loading = null

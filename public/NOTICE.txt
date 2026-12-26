@@ -300,3 +300,7 @@ sinny: old-elevator-door
 They were cut, slowed, layered and levelled into one 32 kHz mono stream
 together with parts of the field audio above. The note in the chapel, the hum,
 the bell and the squeak of the wheelchairs were synthesized for Ashline.
+
+For browsers that cannot read Ogg Vorbis: @wasm-audio-decoders/ogg-vorbis by
+Ethan Halsall (MIT License), built from libvorbis and libogg, copyright
+Xiph.Org Foundation (BSD License).

@@ -15,6 +15,7 @@ import { World } from './world.js'
 import { advance, blastShielded, assign, create, distance, fuze, step, visible, identified, sight, trace, smokeRadius, weapons, lead, leaderless, lowering, heir, mateWait, inReach, dispatch } from './battle.js'
 import { footfall } from './stride.js'
 import { height } from './ground.js'
+import { whole } from './glass.js'
 import { audio } from './sound.js'
 import { by, pad, plays } from './pad.js'
 import { Mud } from './mud.js'
@@ -184,6 +185,7 @@ function pause() {
     ),
     el('p', t(weapons[p.weapon].name) + '. ' + t(weapons[p.weapon].detail), 'soft'),
     mix,
+    ...whole(),
     button(t('Back to the fight'), resume, { kind: 'primary' }),
     leave,
   )
@@ -277,7 +279,7 @@ field.onpointerdown = (e) => {
   field.setPointerCapture(e.pointerId)
   if (e.pointerType === 'mouse') {
     if (e.button === 2) {
-      toggle('zoom', '#aim')
+      if (!input.zoom) toggle('zoom', '#aim')
       return
     }
     if (!document.pointerLockElement) field.requestPointerLock?.()?.catch(() => {})
@@ -340,9 +342,12 @@ document.addEventListener('mousemove', (e) => {
 })
 document.addEventListener('mousedown', (e) => {
   if (document.pointerLockElement && e.button === 0) input.fire = true
+  // With another button down already there is no pointerdown for this one.
+  if (document.pointerLockElement && e.button === 2 && !input.zoom) toggle('zoom', '#aim')
 })
-document.addEventListener('mouseup', () => {
-  if (document.pointerLockElement) input.fire = false
+document.addEventListener('mouseup', (e) => {
+  if (e.button === 2 && input.zoom) toggle('zoom', '#aim')
+  else if (document.pointerLockElement) input.fire = false
 })
 document.addEventListener('keydown', (e) => {
   if (reading && !e.repeat && ['KeyM', 'Escape'].includes(e.code)) return closeMap()

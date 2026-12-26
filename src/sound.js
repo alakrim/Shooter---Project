@@ -7,6 +7,7 @@ import { flareAge, flareX, rainfall } from './conditions.js'
 import cues from './sounds.json' with { type: 'json' }
 import whispers from './whispers.json' with { type: 'json' }
 import { clamp } from './sums.js'
+import { decode } from './decode.js'
 
 // Keep the near microphone for the listener's own weapon. Walls and distance
 // roll off high frequencies, while smoke only affects sight.
@@ -69,8 +70,7 @@ export const audio = {
     try {
       const file = await fetch(new URL('./field.ogg', import.meta.url))
       if (!file.ok && file.status !== 0) throw new Error('Audio request failed')
-      const decoder = new OfflineAudioContext(1, 1, 32000)
-      const bank = await decoder.decodeAudioData(await file.arrayBuffer())
+      const bank = await decode(await file.arrayBuffer(), 32000)
       if (bank.duration < cues.downpour[0] + cues.downpour[1]) throw new Error('Incomplete audio')
       this.bank = bank
     } catch (error) {
@@ -78,8 +78,7 @@ export const audio = {
     }
     try {
       const file = await fetch(new URL('./whispers.ogg', import.meta.url))
-      const decoder = new OfflineAudioContext(1, 1, 16000)
-      this.whispers = await decoder.decodeAudioData(await file.arrayBuffer())
+      this.whispers = await decode(await file.arrayBuffer(), 16000)
     } catch (error) {
       console.warn('Using breath alone for first contact', error)
     }

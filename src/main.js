@@ -9,6 +9,7 @@ import './style.css'
 import { sizes, weapons } from './battle.js'
 import { create } from './battle.js'
 import { currentPlan, deployed, dutyOf, duties, fit, mission, missionName, ranks, sections, setup, task } from './campaign.js'
+import { alone, fill, iphone, whole } from './glass.js'
 import { hub } from './hub.js'
 import { icon } from './icons.js'
 import { manNames, muster, observed, planFor, resize, squadNames } from './orders.js'
@@ -446,6 +447,7 @@ function options() {
     flip(t('Show who is about to notice you'), () => settings.glance, () => remember({ glance: !settings.glance })),
     speed,
     flip(t('The controller shakes'), () => settings.rumble, () => remember({ rumble: !settings.rumble })),
+    ...whole(),
     row(
       button(t('Speed test'), async () => {
         if (!(await bench())) return
@@ -510,13 +512,14 @@ function guest() {
   const hint = el('p', '', 'soft'),
     say = () => (hint.textContent = by.pad ? t('Your controller is ready.') : t('With a controller, press one of its buttons now. If nothing changes here, the device is in desktop mode: switch it to gamepad mode.')),
     off = watch(() => (hint.isConnected ? say() : off()))
-  say()
+  if (iphone) hint.textContent = alone() ? '' : t('For the whole screen: tap Share, then Add to Home Screen, and open Ashline from there.')
+  else say()
   dialog(
     el('h2', t('Your friend is behind this door')),
     el('p', t('Knock, and wait until you are let in. A controller works, and so do a mouse and keys, or your thumbs.')),
     hint,
     button(t('Knock'), () => {
-      document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })?.catch?.(() => {})
+      fill()
       audio.init()
       knock()
     }, { kind: 'primary' }),
