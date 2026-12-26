@@ -1,6 +1,6 @@
 # Ashline: Black Ridge
 
-**Version 0.13.1** is an Android-first tactical shooter set on the Western Front in November 1917, with a horror mode under it. You run a small company on a quiet stretch of the line where a secret Russian programme has left something behind. Your flag hangs in your command post, theirs hangs in theirs. Plan who guards and who goes, give one man the whistle, and cross the wire as one of them. Then, when you are ready, open the mill cellar. Everything but the campaign can be played by two, each on their own device. The whole game speaks English, Spanish and Portuguese.
+**Version 0.14.0** is an Android-first tactical shooter set on the Western Front in November 1917, with a horror mode under it. You run a small company on a quiet stretch of the line where a secret Russian programme has left something behind. Your flag hangs in your command post, theirs hangs in theirs. Plan who guards and who goes, give one man the whistle, and cross the wire as one of them. Then, when you are ready, open the mill cellar. Everything but the campaign can be played by two, each on their own device. The whole game speaks English, Spanish and Portuguese.
 
 [Campaign story](LORE.md) · [Working notes for the cellar](docs/cellar/README.md) · [Compare devices offline](docs/benchmark.html)
 
@@ -98,10 +98,12 @@ Each gun has its own damage, range, accuracy, rate, recoil and handling. Some lo
 | --- | --- |
 | ![Your comrade in the quarry, his lamp towards you](docs/v130/comrade.webp) | ![He is down, with 45 seconds and a revolver](docs/v130/help.webp) |
 
-One of you needs the app. The other one needs a browser on the same Wi-Fi: a handheld PC, a laptop, a second phone. No Wi-Fi? Turn on the hotspot of the phone and let the other device join that.
+One of you needs the app. The other one needs a browser on the same Wi-Fi: an iPhone, a handheld PC, a laptop, a second phone. No internet is needed at any point.
+
+No Wi-Fi either? Press **No Wi-Fi here** and the phone makes a small one of its own (Android 13 or newer). It shows the name and the password the other device needs. On older phones, turn on the hotspot in the settings instead.
 
 1. In the app choose **Play with a friend**, then **Open the door**. It shows an address, something like `192.168.1.20:8080`.
-2. Type the address into the browser of the other device (Edge or Chrome). The phone sends it the whole game. Press **Knock**.
+2. Type the address into the browser of the other device (Safari, Edge, Chrome). The phone sends it the whole game. Press **Knock**.
 3. **Let them in** on the phone. Then choose where the two of you go: the mill cellar, the chalk quarry or the ridge.
 
 Two phones with the app do the same: the second one chooses **Join somebody** and types the address. Both need the same version.
@@ -115,6 +117,10 @@ Two phones with the app do the same: the second one chooses **Join somebody** an
 - Scares are not shared. What one of you sees the other may not.
 
 **On the ridge** both of you lead men of the same side with the plan of whoever opened the door. The live map stays closed, because time cannot slow down for two.
+
+**iPhone:** Safari gives no page the whole screen. Tap Share, then **Add to Home Screen**, and open Ashline from there. The icon keeps working as long as the phone that opens the door has the same address.
+
+If one of you takes a call or looks at another app, the line is kept for up to ten minutes. An iPhone may cut it sooner by itself when its screen locks.
 
 The two devices talk directly, without encryption and without any server on the internet. Use a network you trust. The address only answers while the door is open, and nobody gets in without being let in. If the browser finds nothing, look for a guest network that keeps its devices apart, or a VPN.
 

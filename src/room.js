@@ -229,7 +229,9 @@ async function battle() {
   let their = false,
     own = false
   const { plan, size } = games.plan(),
-    b = battleLine((m) => mine.send({ k: 'battle', m }), lead ? plan : null, size)
+    // Somebody who hears nothing gets no pictures he would have to catch up on,
+    // only the last one, which says how it ended.
+    b = battleLine((m) => (!lead || mine.silence < 4000 || m.state.winner !== -1) && mine.send({ k: 'battle', m }), lead ? plan : null, size)
   const began = (msg) => {
     shut()
     games.battle(msg, b, mine.done)

@@ -69,13 +69,13 @@ With `npm run dev` running and Playwright at hand:
 
 ## State on 23 December
 
-Version 0.13.1. Two places (the mill with the sugar works, the quarry), each with its own light, marks, papers and way out. Six kinds of dead and number nine, nine weapons with hands that fit and reloads in steps, money, lockers, bottles, the bench, the hatch, the telephone and its jobs, the counting room, sounds, scares. All of it for one or for two, with touch, keys or a controller. Everything in English, Spanish and Portuguese.
+Version 0.14.0. Two places (the mill with the sugar works, the quarry), each with its own light, marks, papers and way out. Six kinds of dead and number nine, nine weapons with hands that fit and reloads in steps, money, lockers, bottles, the bench, the hatch, the telephone and its jobs, the counting room, sounds, scares. All of it for one or for two, with touch, keys or a controller. Everything in English, Spanish and Portuguese.
 
 Measured with scripted men: in the mill one who knows the house by heart and goes straight for the lift gets out about one time in three, before round four. In the quarry he gets as far as the last stand in more than half of the nights and out in one of six or seven. One who does not know the place dies in round three to five after five to ten minutes. Calling the lift or pushing the plunger brings the strength of round five at least, so the way out is the worst of it.
 
 A picture is 60 to 230 draw calls and up to 300,000 triangles (half of them for the shadow of the lamp), half a millisecond of script. Only what stands in the visible part of a room is drawn (`within` in `room.js`). In 0.11.0 the pictures took 420 MB on the card, a quarter of that on a phone with 4 GB or less; not measured again since. If a phone is slow the picture gets coarser by itself (`pacing` in `game.js`).
 
-Not checked: a real phone, a real handheld, a real Wi-Fi and a controller plugged into the phone (all of it was tried with browsers, a pretended controller and the app's own server on one computer), and the sound by ear. Loudness was only measured. Not balanced with scripted men: nights for two.
+Not checked: a real phone, a real handheld, a real Wi-Fi and a controller plugged into the phone (all of it was tried with browsers, a pretended controller and the app's own server on one computer; the network side of the app also on an emulated Android 14, the page also in WebKit, the engine of Safari), and the sound by ear. Loudness was only measured. Not balanced with scripted men: nights for two.
 
 Ideas for later: lending the comrade money, coming back into a night after the line broke. If the line breaks now, the night is over for both. A shared screen for a projector was built and taken out again, because the owner did not want it: it is in the git history at `2af5993` (`src/both.js`, `src/remote.js`).
 
